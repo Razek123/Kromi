@@ -35,6 +35,7 @@ import { addXp, XP, touchStreak, setLevelUpHook } from './progress.js';
 import { ensureToday, track, setMissionHook } from './missions.js';
 import { grantBossCrown } from './customization.js';
 import { initOrientation } from './orient.js';
+import { initFastTap } from './tap.js';
 import { drawAimGuide } from './render/aim.js';
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
@@ -49,6 +50,7 @@ initInput(canvasEl);
 initHud();
 loadSave();
 initAudio({ sfx: save.sfx, music: save.music });
+initFastTap();
 initShop(player);
 const syncRes = () => setWorldResolution(view.scale * view.dpr);
 syncRes();
@@ -462,7 +464,7 @@ function buildDrawList() {
   }
 }
 
-let last = performance.now();
+let last = performance.now(), modalSkip = 0;
 function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
@@ -476,8 +478,9 @@ function frame(now) {
   if (state === 'lobby') {
     updateLobby(dt);
     tickSave(dt, player.essence);
-    resetTransform();
-    drawLobby(ctx);
+    // Con un panel a pantalla completa encima (Ajustes, Códice, Tienda) la escena, tapada por el fondo
+    // oscuro, se redibuja solo ~4 veces por segundo: el celular atiende los toques sin competir con el dibujo.
+    if (!document.body.classList.contains('modal') || ++modalSkip % 15 === 0) { resetTransform(); drawLobby(ctx); }
   } else {
     if (clock.stop > 0 && !paused) clock.stop -= raw;
     else update(dt);

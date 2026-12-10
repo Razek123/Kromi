@@ -41,6 +41,7 @@ export function setAimHome(x, y, r) { aimHome.x = x; aimHome.y = y; aimHome.r = 
 export function addButton(id, el) {
   const b = { el, ptr: -1, held: false, pressed: false };
   input.buttons.set(id, b);
+  el.dataset.hold = '1';   // tap.js no lo trata como botón de menú
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -102,6 +103,7 @@ export function initInput(canvas) {
 
 // El stick de disparo también puede tomarse directamente desde su elemento del HUD
 export function bindAimStick(el) {
+  el.dataset.hold = '1';
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();

@@ -171,6 +171,7 @@ Kromi absorbe automáticamente gotas, frutas y cristales al acercarse (efecto im
   - *Mezcla (`src/audio.js`):* dos buses independientes, Música y Efectos. En Pausa los efectos se silencian y la música baja al 25 %; al ocultar la pestaña o la app (`visibilitychange`) todo se silencia y el AudioContext se suspende (cero CPU en segundo plano). Con la música apagada el secuenciador se detiene por completo. La música arranca en el primer toque (desbloqueo de iOS/Android).
   - *Ajustes:* interruptores independientes **Música (BGM)**, **Efectos (SFX)** y **Vibración**, guardados en `localStorage` (los guardados viejos con "silencio" se migran). El menú de Pausa también tiene MÚSICA y EFECTOS por separado. Etiqueta discreta de versión (`VERSION_LABEL` en `src/config.js`, hoy "v2.0 Beta").
   - *Despliegue:* `public/_headers` (Netlify) y `public/vercel.json` evitan que el navegador guarde en caché `sw.js`, `manifest.json` e `index.html`, así cada versión nueva llega a los testers.
+- **v2.5.1 — Toques de menú más firmes (Beta):** `src/tap.js` activa los botones de menú al levantar el dedo (tolera ~26 px de deslizamiento y descarta el click nativo duplicado); antes un toque con un pequeño deslizamiento se perdía y había que repetirlo. Los controles de juego (sticks, Rayo, Dash) no cambian (`data-hold`). Con Ajustes, Códice o Tienda abiertos, la escena del Santuario se redibuja ~4 veces por segundo en vez de 60.
 - **Sprint futuro (Empaquetado):** configuración de Capacitor para Android/iOS.
 
 ## 7. Historia Ligera y Biomas
