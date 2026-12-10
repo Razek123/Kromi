@@ -1,0 +1,127 @@
+// Guardado en localStorage (kromi_save_v1): Esencia, mejoras, Grietas purificadas, Fragmentos, sonido
+// y (v2) progreso de Pintor, racha, misiones diarias, vestidor, ajustes, bestiario y récord del Abismo.
+// Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
+// Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
+const KEY = 'kromi_save_v1';
+export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
+
+const defaults = () => ({
+  v: 2,
+  essence: 0,
+  upgrades: { stomach: 0, magnet: 0, rainbow: 0, heart: 0, speed: 0 },
+  purified: [],    // ids de portal (0, 1)
+  fragments: [],   // ids de fragmento ('rift0', 'totem2', …)
+  music: true,     // música de fondo (BGM)
+  sfx: true,       // efectos de sonido
+  puzzles: [],     // puzles de color resueltos ('bramble', 'core', 'totem')
+  chests: [],      // cofres abiertos
+  boss: false,     // El Tintero Mayor vencido
+  dash: false,     // Dash Cromático desbloqueado
+  tutorial: false, // mini-guía inicial completada
+  // ---- v2 (Pro Mobile Edition) ----
+  prologue: false,  // prólogo narrativo visto
+  vibration: true,
+  xp: 0,            // XP total de Pintor (el nivel se deriva)
+  streak: { day: '', count: 0 },
+  missions: { day: '', list: [], bonus: false },   // list: { kind, n, prog, claimed }
+  cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none' },
+  kills: {},        // bestiario: derrotas por tipo
+  abyssBest: 0,     // mejor oleada del Abismo Infinito
+});
+
+export const save = defaults();
+
+const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo);
+
+export function loadSave() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { raw = null; }
+  if (!raw || typeof raw !== 'object') return save;
+  save.essence = int(raw.essence, 0, 1e7);
+  for (const id of UPGRADE_IDS) save.upgrades[id] = int(raw.upgrades?.[id], 0, 5);
+  save.purified = Array.isArray(raw.purified) ? [...new Set(raw.purified.filter(Number.isInteger))] : [];
+  save.fragments = Array.isArray(raw.fragments) ? [...new Set(raw.fragments.filter((s) => typeof s === 'string'))] : [];
+  // v2.5: el antiguo "Sonido" (muted) se separa en Música y Efectos; quien lo tenía apagado arranca con ambos apagados
+  save.music = typeof raw.music === 'boolean' ? raw.music : !raw.muted;
+  save.sfx = typeof raw.sfx === 'boolean' ? raw.sfx : !raw.muted;
+  const strs = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'string'))] : []);
+  save.puzzles = strs(raw.puzzles);
+  save.chests = strs(raw.chests);
+  save.boss = !!raw.boss;
+  save.dash = !!raw.dash;
+  save.tutorial = !!raw.tutorial;
+  // ---- v2 ----
+  const legacy = raw.v !== 2;   // guardado del Sprint 4 o anterior
+  // Quien ya jugaba no vuelve a ver el prólogo
+  save.prologue = !!raw.prologue || (legacy && (save.tutorial || save.purified.length > 0 || save.essence > 0));
+  save.vibration = raw.vibration !== false;
+  save.xp = int(raw.xp, 0, 1e8);
+  const day = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
+  save.streak = { day: day(raw.streak?.day), count: int(raw.streak?.count, 0, 1e5) };
+  const ml = Array.isArray(raw.missions?.list) ? raw.missions.list : [];
+  save.missions = {
+    day: day(raw.missions?.day),
+    list: ml.filter((m) => m && typeof m.kind === 'string').slice(0, 3)
+      .map((m) => ({ kind: m.kind, n: int(m.n, 1, 1e5), prog: int(m.prog, 0, 1e5), claimed: !!m.claimed })),
+    bonus: !!raw.missions?.bonus,
+  };
+  const c = raw.cos || {};
+  save.cos = {
+    colors: [...new Set(['mint', ...strs(c.colors)])],
+    hats: [...new Set(['none', ...strs(c.hats)])],
+    color: typeof c.color === 'string' ? c.color : 'mint',
+    hat: typeof c.hat === 'string' ? c.hat : 'none',
+  };
+  if (!save.cos.colors.includes(save.cos.color)) save.cos.color = 'mint';
+  if (save.boss && !save.cos.hats.includes('crown')) save.cos.hats.push('crown');   // jefe vencido antes de v2
+  if (!save.cos.hats.includes(save.cos.hat)) save.cos.hat = 'none';
+  save.kills = {};
+  if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
+  save.abyssBest = int(raw.abyssBest, 0, 9999);
+  if (legacy) writeSave();      // deja el guardado migrado a v2
+  return save;
+}
+
+let resetting = false;
+export function writeSave() {
+  if (resetting) return;
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* modo privado / sin espacio: se juega igual */ }
+  dirtyT = -1;
+}
+
+// Guardado diferido para cambios frecuentes (Esencia al recoger monedas): como mucho cada 2 s.
+let dirtyT = -1;
+export function markDirty() { if (dirtyT < 0) dirtyT = 2; }
+export function tickSave(dt, essence) {
+  if (essence !== save.essence) { save.essence = essence; markDirty(); }
+  if (dirtyT >= 0 && (dirtyT -= dt) <= 0) writeSave();
+}
+
+export function addFragment(id) {
+  if (save.fragments.includes(id)) return false;
+  save.fragments.push(id);
+  writeSave();
+  return true;
+}
+
+// Agrega un id a una lista del guardado (puzzles, chests) y guarda.
+export function addTo(list, id) {
+  if (!save[list].includes(id)) save[list].push(id);
+  writeSave();
+}
+
+export function addPurified(id) {
+  if (!save.purified.includes(id)) save.purified.push(id);
+  writeSave();
+}
+
+// Borra la partida y recarga: el arranque vuelve a generar todo desde cero.
+export function resetSave() {
+  resetting = true;
+  try { localStorage.removeItem(KEY); } catch { /* nada que borrar */ }
+  location.reload();
+}
+
+// Al minimizar o cerrar la app, se escribe lo pendiente.
+addEventListener('visibilitychange', () => { if (document.hidden && dirtyT >= 0) writeSave(); });
+addEventListener('pagehide', () => { if (dirtyT >= 0) writeSave(); });

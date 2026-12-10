@@ -1,0 +1,658 @@
+// Santuario (Lobby vivo, horizontal): pradera animada en Canvas con Kromi sobre su pedestal + interfaz DOM caramelo
+// (barra superior delgada, columna de accesos a la izquierda, Kromi al centro, modos + JUGAR abajo a la derecha,
+// Vestidor partido en 2, Misiones panorámicas, Ajustes).
+// El mundo queda en pausa mientras el Santuario está abierto (solo se dibuja esta escena).
+import { view } from './canvas.js';
+import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
+import { TAU, rand, clamp } from './utils/math.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl } from './assets.js';
+import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
+import { animate } from './animator.js';
+import { OUT, floorShadow } from './render/toon.js';
+import { burst, sparkles, updateParticles, drawParticles, clearFx, haptic } from './fx.js';
+import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } from './audio.js';
+import { save, writeSave, resetSave } from './storage.js';
+import { levelInfo, msToMidnight } from './progress.js';
+import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, BONUS_ESS } from './missions.js';
+import { JELLY, HATS, jellyById, hatById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip } from './customization.js';
+import { UPGRADE_IDS, nextCost } from './upgrades.js';
+import { openShop, closeShop } from './shop.js';
+import { openCodex } from './codex.js';
+import { showToast } from './hud.js';
+
+// Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
+const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
+// (las url() en variables CSS se resuelven contra la hoja de estilos: por eso van absolutas)
+// Medidas de la interfaz en unidades --u (deben coincidir con lobby.css)
+const TOP_H = 52, SIDE_W = 84, HOME_W = 312;
+
+// ---------- Modos de juego ----------
+const MODES = [
+  { id: 'adventure', name: 'AVENTURA', desc: 'Explora la Pradera', img: 'crystal-cyan.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
+  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Arena · 3 oleadas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
+  { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5',
+    lock: () => (save.purified.length < 2 ? 'Purifica las 2 Grietas' : '') },
+  { id: 'abyss', name: 'ABISMO INFINITO', desc: '', img: 'portal-grieta.webp', c: '#3B2D54',
+    lock: () => (!save.boss ? 'Vence al Tintero Mayor' : '') },
+];
+const modeLock = (m) => m.lock?.() || '';
+
+// ---------- Íconos SVG (contorno grueso, colores planos) ----------
+const O = COLORS.outline;
+const SVG = {
+  flame: `<svg viewBox="-20 -24 40 46"><path d="M0-20C6-10 14-6 14 6A14 14 0 0 1-14 6C-14-2-8-6-6-14C-4-8-2-6 0-6C2-10 1-15 0-20Z" fill="#FF9F43" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-2C4 3 7 5 7 9A7 7 0 0 1-7 9C-7 5-3 3 0-2Z" fill="#FFD23F"/></svg>`,
+  gear: `<svg viewBox="-20 -20 40 40"><path d="M-3-17H3L4-12L8-10L12-13L16-9L13-5L15-1L19 0V5L14 6L12 10L15 14L11 18L7 15L3 17L2 21H-3L-4 17L-8 15L-12 18L-16 14L-13 10L-15 6L-19 5V0L-15-1L-13-5L-16-9L-12-13L-8-10L-4-12Z" transform="scale(.9) translate(0 -2)" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><circle cx="0" cy="0" r="5.5" fill="#9B5DE5" stroke="${O}" stroke-width="3"/></svg>`,
+  book: `<svg viewBox="-22 -20 44 40"><path d="M0-12C-6-16-14-16-19-13V15C-14 12-6 12 0 16C6 12 14 12 19 15V-13C14-16 6-16 0-12Z" fill="#FFF3C4" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-12V16" stroke="${O}" stroke-width="3"/><path d="M-14-6H-5M-14 0H-5M5-6H14M5 0H11" stroke="#9B5DE5" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  home: `<svg viewBox="-20 -20 40 40"><path d="M-15 0L0-15L15 0V15H5V5H-5V15H-15Z" fill="#57D9A3" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-3-6A3 3 0 0 1 3-6" stroke="#fff" stroke-width="3" fill="none"/></svg>`,
+  shirt: `<svg viewBox="-20 -20 40 40"><path d="M-6-15C-4-11 4-11 6-15L17-9L12 0L8-2V15H-8V-2L-12 0L-17-9Z" fill="#FF6B81" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><circle cx="0" cy="4" r="3.5" fill="#FFD23F" stroke="${O}" stroke-width="2.5"/></svg>`,
+  up: `<svg viewBox="-20 -20 40 40"><path d="M0-17L15 0H6V15H-6V0H-15Z" fill="#FFD23F" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-2-8L4-8" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`,
+  scroll: `<svg viewBox="-20 -20 40 40"><rect x="-13" y="-15" width="26" height="30" rx="4" fill="#29C5F6" stroke="${O}" stroke-width="3.5"/><path d="M-7-6L-4-3L1-9M-7 5L-4 8L1 2" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4-5H8M4 6H8" stroke="${O}" stroke-width="3" stroke-linecap="round"/></svg>`,
+  lock: `<svg viewBox="-20 -20 40 40"><path d="M-8-3V-8A8 8 0 0 1 8-8V-3" fill="none" stroke="${O}" stroke-width="5"/><path d="M-8-3V-8A8 8 0 0 1 8-8V-3" fill="none" stroke="#C9C3DA" stroke-width="2"/><rect x="-12" y="-4" width="24" height="19" rx="4" fill="#FFD23F" stroke="${O}" stroke-width="3.5"/><circle cx="0" cy="5" r="2.6" fill="${O}"/></svg>`,
+  check: `<svg viewBox="-20 -20 40 40"><path d="M-11 0L-3 8L12-9" fill="none" stroke="${O}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M-11 0L-3 8L12-9" fill="none" stroke="#57D9A3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  none: `<svg viewBox="-20 -20 40 40"><circle r="13" fill="#fff" stroke="${O}" stroke-width="3.5"/><path d="M-9 9L9-9" stroke="#FF4D6D" stroke-width="4" stroke-linecap="round"/></svg>`,
+};
+const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦' };
+
+// Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
+const TABS = [
+  { id: 'wardrobe', name: 'VESTIDOR', icon: SVG.shirt },
+  { id: 'upgrades', name: 'MEJORAS', icon: SVG.up },
+  { id: 'missions', name: 'MISIONES', icon: SVG.scroll },
+  { id: 'codex', name: 'CÓDICE', icon: SVG.book },
+];
+
+// ---------- Estado ----------
+const L = {
+  open: false, tab: 'home', mode: 'adventure', t: 0,
+  kromi: makeKromiState({ r: 58, lookY: 0.2, facing: 1 }),
+  z: 0, vz: 0, k: 1, base: 0, stageY: -1, sx: 0, turnT: 5, timerT: 0,
+  wkind: 'color', sel: { color: 'mint', hat: 'none' },
+};
+let hooks = {}, player = null, root = null;
+const el = {};
+const motes = [];
+
+export function initLobby(o) {
+  hooks = o;
+  player = o.player;
+  for (let i = 0; i < 26; i++) motes.push({ x: Math.random(), y: Math.random(), s: rand(2.2, 5.5), sp: rand(10, 26), ph: rand(0, TAU), c: RAINBOW[i % RAINBOW.length], star: i % 5 === 0 });
+  build();
+  o.canvas.addEventListener('pointerdown', onCanvasTap);
+}
+
+// ---------- DOM ----------
+function build() {
+  root = document.createElement('div');
+  root.id = 'lobby';
+  root.className = 'hidden';
+  root.innerHTML = `
+    <div class="lb-top">
+      <button class="lv candy" type="button" aria-label="Nivel de Pintor">
+        <span class="badge"><small>NV</small><b>1</b></span>
+        <span class="info"><small>NIVEL DE PINTOR</small><span class="xpbar"><i></i></span><em>0 / 150 XP</em></span>
+      </button>
+      <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
+      <div class="ess candy">${ESS_IMG}<b>0</b></div>
+      <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
+    </div>
+    <nav class="lb-nav lb-side">
+      ${TABS.map((t) => `<button class="tab candy" type="button" data-tab="${t.id}"><span class="ic">${t.icon}</span><span class="nm">${t.name}</span><i class="dot"></i></button>`).join('')}
+    </nav>
+    <div class="lb-home">
+      <div class="modes">
+        ${MODES.map((m) => `
+          <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
+            <span class="pic"><img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()"></span>
+            <b>${m.name}</b><span class="d">${m.desc}</span>
+            <span class="lockv">${SVG.lock}<span class="why"></span></span>
+          </button>`).join('')}
+      </div>
+      <button class="play btn-big candy" type="button"><span>JUGAR</span><small>Aventura</small></button>
+    </div>
+    <div class="sheet candy wardrobe hidden">
+      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="hat">ACCESORIOS</button></div>
+      <div class="grid scroll"></div>
+      <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
+    </div>
+    <div class="sheet candy missions hidden">
+      <div class="sh-head"><b class="toon-text">MISIONES DIARIAS</b><span class="timer"></span><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="cols">
+        <div class="mlist scroll"></div>
+        <div class="bonus candy">
+          <img src="${spriteUrl('prop-chest.webp')}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'chest-fb'}))">
+          <div class="bi"><b>COFRE DIARIO</b><span class="bt"></span><span class="pips"><i></i><i></i><i></i></span></div>
+          <button class="open candy" type="button">${ESS_IMG}<b>+${BONUS_ESS}</b></button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(root);
+  root.addEventListener('pointerdown', (e) => { if (e.target !== root) e.stopPropagation(); });
+
+  el.lvBadge = root.querySelector('.lv .badge b');
+  el.xpFill = root.querySelector('.lv .xpbar i');
+  el.xpTxt = root.querySelector('.lv em');
+  el.streak = root.querySelector('.streak b');
+  el.ess = root.querySelector('.lb-top .ess b');
+  el.essBox = root.querySelector('.lb-top .ess');
+  el.play = root.querySelector('.play');
+  el.playSub = el.play.querySelector('small');
+  el.home = root.querySelector('.lb-home');
+  el.wardrobe = root.querySelector('.sheet.wardrobe');
+  el.missions = root.querySelector('.sheet.missions');
+  el.tabs = {};
+  for (const b of root.querySelectorAll('.lb-nav .tab')) {
+    el.tabs[b.dataset.tab] = b;
+    b.onclick = () => {
+      sfxTap();
+      const id = b.dataset.tab;
+      if (id === 'codex') { openCodex(); return; }
+      setTab(L.tab === id ? 'home' : id);
+    };
+  }
+  for (const x of root.querySelectorAll('.sheet .x')) x.onclick = () => { sfxTap(); setTab('home'); };
+  el.modes = {};
+  for (const b of root.querySelectorAll('.mode')) { el.modes[b.dataset.m] = b; b.onclick = () => pickMode(b.dataset.m); }
+
+  el.play.onclick = play;
+  root.querySelector('.gear').onclick = () => { sfxTap(); openSettings(); };
+  root.querySelector('.lv').onclick = () => {
+    sfxTap();
+    const I = levelInfo();
+    showToast(`NIVEL DE PINTOR ${I.lv}`, `${I.cur} / ${I.need} XP · Gana XP derrotando enemigos, purificando Grietas y con misiones.`, 3);
+  };
+  root.querySelector('.streak').onclick = () => {
+    sfxTap();
+    const n = save.streak.count;
+    showToast('RACHA DIARIA', `${n} ${n === 1 ? 'día' : 'días'} seguidos pintando Cromalia. ¡Vuelve mañana para sumar!`, 3);
+  };
+  for (const b of el.wardrobe.querySelectorAll('.seg button')) b.onclick = () => { sfxTap(); L.wkind = b.dataset.k; renderWardrobe(); };
+  el.wardrobe.querySelector('.act').onclick = wardrobeAction;
+  el.missions.querySelector('.open').onclick = openBonus;
+  buildSettings();
+}
+
+// ---------- Apertura / cierre ----------
+export function openLobby(tab = 'home') {
+  L.open = true;
+  document.body.classList.add('lobby');
+  clearFx();
+  ensureToday();
+  root.classList.remove('hidden');
+  L.stageY = -1;
+  L.z = 0; L.vz = 0;
+  setTab(tab);
+  refreshLobby();
+}
+export function closeLobby() {
+  L.open = false;
+  document.body.classList.remove('lobby');
+  clearPreview();
+  closeShop();
+  root.classList.add('hidden');
+  clearFx();
+}
+export const lobbyOpen = () => L.open;
+
+function setTab(id) {
+  if (id === 'upgrades') {
+    // MEJORAS: la tienda de mejoras de siempre, sobre el Santuario
+    L.tab = 'upgrades';
+    paintTabs();
+    openShop(() => { if (L.open) { setTab('home'); refreshLobby(); } });
+    return;
+  }
+  if (L.tab === 'wardrobe' && id !== 'wardrobe') clearPreview();
+  L.tab = id;
+  paintTabs();
+  root.dataset.tab = id;
+  el.home.classList.toggle('hidden', id !== 'home');
+  el.wardrobe.classList.toggle('hidden', id !== 'wardrobe');
+  el.missions.classList.toggle('hidden', id !== 'missions');
+  if (id === 'wardrobe') { L.sel.color = save.cos.color; L.sel.hat = save.cos.hat; renderWardrobe(); }
+  if (id === 'missions') renderMissions();
+}
+function paintTabs() { for (const [k, b] of Object.entries(el.tabs)) b.classList.toggle('on', k === L.tab); }
+
+// Contadores, barra de XP, candados y puntos rojos
+export function refreshLobby() {
+  if (!root) return;
+  const I = levelInfo();
+  el.lvBadge.textContent = I.lv;
+  el.xpFill.style.width = (I.frac * 100).toFixed(1) + '%';
+  el.xpTxt.textContent = `${I.cur} / ${I.need} XP`;
+  el.streak.textContent = save.streak.count || 1;
+  el.ess.textContent = player.essence;
+  el.wardrobe.querySelector('.bal b').textContent = player.essence;
+  for (const m of MODES) {
+    const b = el.modes[m.id], why = modeLock(m);
+    b.classList.toggle('locked', !!why);
+    b.querySelector('.why').textContent = why;
+    if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
+  }
+  if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
+  for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
+  el.playSub.textContent = MODES.find((m) => m.id === L.mode).name;
+  // Puntos rojos: algo para reclamar o comprar
+  el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
+  el.tabs.upgrades.classList.toggle('notify', UPGRADE_IDS.some((id) => { const c = nextCost(id); return c !== null && player.essence >= c; }));
+  const affordable = (kind, list) => list.some((it) => !owned(kind, it.id) && !locked(kind, it.id) && it.cost > 0 && player.essence >= it.cost);
+  el.tabs.wardrobe.classList.toggle('notify', affordable('color', JELLY) || affordable('hat', HATS));
+  if (L.tab === 'missions') renderMissions();
+}
+
+function pickMode(id) {
+  const m = MODES.find((x) => x.id === id), why = modeLock(m);
+  if (why) {
+    sfxDeny();
+    const b = el.modes[id];
+    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    showToast('BLOQUEADO', why + ' para desbloquear este modo.', 2.2);
+    return;
+  }
+  sfxTap();
+  L.mode = id;
+  refreshLobby();
+  el.modes[id].animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+}
+
+function play() {
+  if (!L.open || modeLock(MODES.find((m) => m.id === L.mode))) return;
+  sfxTap();
+  haptic(12);
+  hop(true);
+  const p = L.kromi;
+  hooks.onPlay?.(L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
+}
+
+// ---------- Vestidor ----------
+function renderWardrobe() {
+  const kind = L.wkind, list = kind === 'color' ? JELLY : HATS;
+  for (const b of el.wardrobe.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.k === kind);
+  const grid = el.wardrobe.querySelector('.grid');
+  grid.innerHTML = list.map((it) => {
+    const own = owned(kind, it.id), eq = equipped(kind, it.id), lk = locked(kind, it.id);
+    const pic = kind === 'color'
+      ? `<span class="sw" style="background:${it.swatch}"></span>`
+      : it.id === 'none' ? `<span class="hatpic">${SVG.none}</span>` : `<span class="hatpic"><img src="${spriteUrl(fileOf(it.id))}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
+    const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
+      : own ? '<span class="tag own">TUYO</span>'
+      : lk ? `<span class="tag lk">${SVG.lock}</span>`
+      : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
+    return `<button class="item candy ${L.sel[kind] === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''}" type="button" data-id="${it.id}">${pic}<span class="nm">${it.name}</span>${tag}</button>`;
+  }).join('');
+  for (const b of grid.querySelectorAll('.item')) b.onclick = () => selectItem(b.dataset.id);
+  el.wardrobe.querySelector('.bal b').textContent = player.essence;
+  paintAction();
+}
+const HAT_FILES = { beret: 'hat-beret.webp', shades: 'hat-shades.webp', wizard: 'hat-wizard.webp', halo: 'hat-halo.webp', crown: 'hat-crown.webp' };
+const fileOf = (id) => HAT_FILES[id] || '';
+
+function selectItem(id) {
+  const kind = L.wkind;
+  sfxTap();
+  L.sel[kind] = id;
+  setPreview(kind, id);   // Kromi se lo prueba al instante
+  hop(false);
+  const c = kind === 'color' ? jellyById(id).swatch : '#FFFFFF';
+  sparkAround(c.startsWith('#') ? c : null, 10);
+  for (const b of el.wardrobe.querySelectorAll('.item')) b.classList.toggle('sel', b.dataset.id === id);
+  paintAction();
+}
+
+function paintAction() {
+  const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
+  btn.className = 'act btn-big candy';
+  if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
+  else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
+  else if (locked(kind, id)) { span.textContent = hatById(id).lockBtn || 'BLOQUEADO'; btn.classList.add('lk'); }
+  else {
+    const cost = price(kind, id);
+    span.innerHTML = `COMPRAR ${ESS_IMG} ${cost}`;
+    btn.classList.add('buy');
+    btn.classList.toggle('poor', player.essence < cost);
+  }
+}
+
+function wardrobeAction() {
+  const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act');
+  if (equipped(kind, id)) return;
+  if (owned(kind, id)) {
+    equip(kind, id);
+    setPreview(kind, null);
+    sfxFanfare(); haptic(15);
+    hop(true);
+    renderWardrobe(); refreshLobby();
+    return;
+  }
+  const r = buy(kind, id, player);
+  if (r === 'ok') {
+    setPreview(kind, null);
+    sfxFanfare(true); haptic([15, 30, 15]);
+    hop(true);
+    sparkAround(null, 26);
+    showToast('¡NUEVO ESTILO!', `${kind === 'color' ? jellyById(id).name : hatById(id).name} equipado`, 2);
+    renderWardrobe(); refreshLobby();
+    return;
+  }
+  sfxDeny();
+  btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
+  if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
+  else if (r === 'locked') { const m = hatById(id).lockMsg || ['', 'Aún bloqueado']; showToast(m[0], m[1], 2.4); }
+}
+
+// ---------- Misiones ----------
+function renderMissions() {
+  ensureToday();
+  const list = el.missions.querySelector('.mlist');
+  list.innerHTML = save.missions.list.map((m, i) => {
+    const done = missionDone(m), r = missionReward(m), f = Math.min(1, m.prog / m.n);
+    const btn = m.claimed ? `<span class="claimed">${SVG.check}</span>`
+      : done ? `<button class="claim candy" type="button" data-i="${i}"><span>RECLAMAR</span></button>`
+      : `<span class="prog">${m.prog}/${m.n}</span>`;
+    return `<div class="mis candy ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
+      <span class="mi">${MISSION_ICON[m.kind] || '★'}</span>
+      <div class="mt"><b>${missionText(m)}</b><span class="bar"><i style="width:${(f * 100).toFixed(1)}%"></i></span>
+        <span class="rw">${ESS_IMG}+${r.ess} · <em>+${r.xp} XP</em></span></div>
+      ${btn}</div>`;
+  }).join('');
+  for (const b of list.querySelectorAll('.claim')) b.onclick = () => claim(+b.dataset.i, b);
+  const claimed = save.missions.list.filter((m) => m.claimed).length;
+  const B = el.missions.querySelector('.bonus');
+  B.classList.toggle('ready', bonusReady());
+  B.classList.toggle('opened', save.missions.bonus);
+  B.querySelector('.bt').textContent = save.missions.bonus ? '¡Abierto! Vuelve mañana' : bonusReady() ? '¡Listo para abrir!' : 'Reclama las 3 misiones';
+  B.querySelectorAll('.pips i').forEach((p, k) => p.classList.toggle('on', k < claimed));
+  paintTimer();
+}
+
+function paintTimer() {
+  const ms = msToMidnight(), h = Math.floor(ms / 3.6e6), m = Math.floor((ms % 3.6e6) / 6e4), s = Math.floor((ms % 6e4) / 1000);
+  el.missions.querySelector('.timer').textContent = `Nuevas en ${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+}
+
+function claim(i, btn) {
+  const r = claimMission(i, player);
+  if (!r) return;
+  sfxFanfare(); haptic([12, 25, 12]);
+  flyCoins(btn, 6);
+  hop(true);
+  renderMissions(); refreshLobby();
+}
+
+function openBonus() {
+  const btn = el.missions.querySelector('.open');
+  const got = claimBonus(player);
+  if (!got) {
+    sfxDeny();
+    btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
+    return;
+  }
+  sfxFanfare(true); haptic([20, 30, 20, 30, 60]);
+  flyCoins(btn, 10);
+  sparkAround(null, 30);
+  hop(true);
+  showToast('¡COFRE DIARIO!', `+${got} de Esencia`, 2);
+  renderMissions(); refreshLobby();
+}
+
+// Monedas de Esencia que vuelan del botón al contador (DOM, solo transform)
+function flyCoins(from, n) {
+  const a = from.getBoundingClientRect(), b = el.essBox.getBoundingClientRect();
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('img');
+    c.src = ESSENCE_URL; c.className = 'fly-coin';
+    const x0 = a.left + a.width / 2 + rand(-20, 20), y0 = a.top + a.height / 2 + rand(-10, 10);
+    c.style.left = x0 + 'px'; c.style.top = y0 + 'px';
+    document.body.appendChild(c);
+    const dx = b.left + b.width * 0.25 - x0, dy = b.top + b.height / 2 - y0;
+    const anim = c.animate([
+      { transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${rand(-40, 40)}px), calc(-50% + ${rand(-60, -20)}px)) scale(1.1)`, opacity: 1, offset: 0.3 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.7)`, opacity: 1 },
+    ], { duration: 650 + i * 60, easing: 'cubic-bezier(.5,0,.6,1)' });
+    anim.onfinish = () => { c.remove(); sfxCoin(); if (i === n - 1) { el.essBox.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 300 }); } };
+  }
+}
+
+// ---------- Ajustes ----------
+let set = null;
+function buildSettings() {
+  set = document.createElement('div');
+  set.id = 'settings';
+  set.className = 'lb-modal hidden';
+  set.innerHTML = `
+    <div class="panel candy">
+      <div class="head"><div class="ttl toon-text">AJUSTES</div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
+      <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
+      <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
+      <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
+      <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
+      <button class="reset" type="button">Reiniciar progreso</button>
+      <div class="confirm hidden">
+        <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
+        <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
+      </div>
+      <div class="ver">KROMI · ${VERSION_LABEL}</div>
+    </div>`;
+  document.body.appendChild(set);
+  set.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const close = () => { set.classList.add('hidden'); document.body.classList.remove('modal'); };
+  set.querySelector('.x').onclick = () => { sfxTap(); close(); };
+  set.addEventListener('click', (e) => { if (e.target === set) close(); });
+  set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
+  set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
+  set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
+  set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
+  const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
+  rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
+  set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
+  set.querySelector('.yes').onclick = () => resetSave();
+}
+function paintSettings() {
+  set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
+  set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
+  set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
+}
+function openSettings() {
+  paintSettings();
+  set.querySelector('.confirm').classList.add('hidden');
+  set.querySelector('.reset').classList.remove('hidden');
+  set.classList.remove('hidden');
+  document.body.classList.add('modal');
+}
+
+// ---------- Escena en Canvas ----------
+// Zona libre para Kromi (unidades lógicas del canvas): entre la columna de accesos y el panel de la derecha
+// (modos + JUGAR, o el Vestidor que ocupa el 58 % derecho), bajo la barra superior.
+function stageBounds() {
+  const U = view.ui / view.scale, sf = view.safe;
+  const l = sf.l + SIDE_W * U;
+  const r = L.tab === 'wardrobe' ? view.w * 0.42 : view.w - sf.r - HOME_W * U;
+  return { l, r: Math.max(r, l + 160), top: sf.t + TOP_H * U, bot: view.h - sf.b - 8 * U };
+}
+
+function hop(big) {
+  if (L.z > 4 && !big) return;
+  L.vz = big ? 640 : 420;
+  L.kromi.attackT = big ? 0.5 : 0.3;
+  L.kromi.squashV -= 6;
+  L.moveT = big ? 1.1 : 0.6;            // al tocarlo: animación de move (rebote feliz) un momento
+}
+
+function sparkAround(color, n) {
+  const p = L.kromi, y = kromiBaseY(p) - L.z - 60 * L.k;
+  for (let i = 0; i < 6; i++) burst(p.x, y, color || RAINBOW[i], Math.ceil(n / 6), 300, { size: 4.5, life: 0.7 });
+  sparkles(p.x, y, 4, 260);
+}
+
+function onCanvasTap(e) {
+  if (!L.open) return;
+  const x = e.clientX / view.scale, y = e.clientY / view.scale;
+  const p = L.kromi, W = p.r * 2.55, base = kromiBaseY(p) - L.z;
+  if (Math.abs(x - p.x) < W * 0.55 && y > base - W * 1.05 && y < base + 14) {
+    // ¡Toque a Kromi! salto con squash & stretch, cara de ataque, chispas de color y sonido feliz
+    p.facing = x >= p.x ? 1 : -1;
+    hop(true);
+    sfxJoy();
+    haptic(15);
+    sparkAround(null, 24);
+    L.turnT = rand(5, 8);
+  } else {
+    sparkles(x, y, 3, 140);
+  }
+}
+
+const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1 };
+
+export function updateLobby(dt) {
+  if (!L.open) return;
+  L.t += dt;
+  const { l, r, top, bot } = stageBounds();
+  // Tamaño de Kromi según el espacio libre; posición suavizada al abrir/cerrar el Vestidor
+  const k = clamp(Math.min((bot - top) / 330, (r - l) / 300), 0.5, 1.25);
+  const total = 300 * k;
+  const targetBase = top + Math.max(0, (bot - top - total) / 2) + 170 * k;
+  const targetX = (l + r) / 2;
+  if (L.stageY < 0) { L.stageY = targetBase; L.k = k; L.sx = targetX; }
+  const f = Math.min(1, dt * 9);
+  L.stageY += (targetBase - L.stageY) * f;
+  L.sx += (targetX - L.sx) * f;
+  L.k += (k - L.k) * f;
+  const p = L.kromi;
+  p.r = 58 * L.k;
+  p.x = L.sx;
+  p.y = L.stageY - p.r * 0.74;          // kromiBaseY(p) = base del pedestal
+  // Salto
+  if (L.z > 0 || L.vz > 0) {
+    L.vz -= 1900 * dt;
+    L.z += L.vz * dt * L.k;
+    if (L.z <= 0) { L.z = 0; if (L.vz < -200) { p.squashV += 9; haptic(8); } L.vz = 0; }
+  }
+  // Muelle de squash
+  p.squashV += (-120 * p.squash - 9 * p.squashV) * dt;
+  p.squash = clamp(p.squash + p.squashV * dt, -0.3, 0.35);
+  p.moveAngle = -Math.PI / 2;
+  p.stretch = L.z > 0 ? 1 + clamp(L.vz / 2600, -0.12, 0.2) : 1;
+  if (p.attackT > 0) p.attackT -= dt;
+  // Pedestal: idle con pausas entre parpadeos; move mientras salta tras tocarlo
+  L.moveT = Math.max(0, (L.moveT || 0) - dt);
+  LOBBY_ANIM.moving = L.moveT > 0;
+  animate(p.anim, dt, LOBBY_ANIM);
+  // De vez en cuando se da la vuelta (los accesorios siguen el volteo)
+  L.turnT -= dt;
+  if (L.turnT <= 0) { L.turnT = rand(5, 9); p.facing *= -1; p.squashV -= 4; }
+  updateParticles(dt);
+  // Contador de misiones
+  if (L.tab === 'missions' && (L.timerT -= dt) <= 0) { L.timerT = 1; paintTimer(); }
+}
+
+let pat = null, patSrc = null, over = null, overKey = '';
+// Capa de luz (cielo, halo detrás del pedestal, rayos y viñeta) horneada a media resolución:
+// un solo drawImage por frame en vez de varios rellenos a pantalla completa.
+function lightOverlay(W, H, cx, cy) {
+  const q = Math.max(0.5, view.scale * view.dpr * 0.5);
+  const cw = Math.ceil(W * q), ch = Math.ceil(H * q);
+  if (!over) over = document.createElement('canvas');
+  if (over.width !== cw || over.height !== ch) { over.width = cw; over.height = ch; }
+  const c = over.getContext('2d');
+  c.setTransform(q, 0, 0, q, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const g1 = c.createLinearGradient(0, 0, 0, H);
+  g1.addColorStop(0, 'rgba(143,227,245,0.78)'); g1.addColorStop(0.32, 'rgba(143,227,245,0.22)');
+  g1.addColorStop(0.7, 'rgba(110,200,94,0.05)'); g1.addColorStop(1, 'rgba(35,33,54,0.35)');
+  c.fillStyle = g1; c.fillRect(0, 0, W, H);
+  const g2 = c.createRadialGradient(cx, cy - 70, 10, cx, cy - 70, 260);
+  g2.addColorStop(0, 'rgba(255,255,240,0.55)'); g2.addColorStop(1, 'rgba(255,255,240,0)');
+  c.fillStyle = g2; c.fillRect(0, 0, W, H);
+  // Rayos de luz suaves detrás de Kromi
+  c.save();
+  c.translate(cx, cy - 80);
+  const g3 = c.createRadialGradient(0, 0, 40, 0, 0, 430);
+  g3.addColorStop(0, 'rgba(255,255,255,0.16)'); g3.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g3;
+  for (let i = 0; i < 9; i++) {
+    c.rotate(TAU / 9);
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(-44, -430); c.lineTo(44, -430); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+
+function background(ctx) {
+  const W = view.w, H = view.h;
+  if (grassTile) {
+    if (patSrc !== grassTile) { pat = ctx.createPattern(grassTile, 'repeat'); patSrc = grassTile; }
+    const s = GRASS_TILE_SIZE / grassTile.width, o = (L.t * 9) % GRASS_TILE_SIZE;   // la pradera "respira"
+    pat.setTransform?.(new DOMMatrix([s, 0, 0, s, -o, -o * 0.6]));
+    ctx.fillStyle = pat;
+  } else ctx.fillStyle = COLORS.grass;
+  ctx.fillRect(0, 0, W, H);
+  const cy = Math.round(L.stageY / 6) * 6, cx = Math.round(L.sx / 6) * 6;
+  const key = `${W}|${H}|${cx}|${cy}|${view.dpr}`;
+  if (key !== overKey) { overKey = key; lightOverlay(W, H, cx, cy); }
+  ctx.drawImage(over, 0, 0, W, H);
+}
+
+function drawMotes(ctx) {
+  const W = view.w, H = view.h;
+  for (const m of motes) {
+    const y = ((m.y * H - L.t * m.sp) % H + H) % H;
+    const x = m.x * W + Math.sin(L.t * 0.7 + m.ph) * 18;
+    const a = 0.45 + 0.45 * Math.sin(L.t * 2 + m.ph);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = m.c;
+    if (m.star) {
+      const s = m.s * 1.6;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.28, y - s * 0.28); ctx.lineTo(x + s, y); ctx.lineTo(x + s * 0.28, y + s * 0.28);
+      ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.28, y + s * 0.28); ctx.lineTo(x - s, y); ctx.lineTo(x - s * 0.28, y - s * 0.28); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(x, y, m.s, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath(); ctx.arc(x - m.s * 0.3, y - m.s * 0.3, m.s * 0.35, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPedestal(ctx, x, base, k) {
+  const s = sprites.pedestal;
+  const PW = 270 * k;
+  if (s) {
+    const PH = PW / s.aspect;
+    floorShadow(ctx, x, base + PH * 0.7, PW * 0.5, PH * 0.12);
+    ctx.drawImage(s.cv, x - PW / 2, base - PH * 0.28, PW, PH);
+    return;
+  }
+  // Respaldo procedural: pedestal de piedra con runa arcoíris
+  const rx = PW * 0.46, ry = rx * 0.32, h = PW * 0.26;
+  floorShadow(ctx, x, base + h + ry * 0.4, rx * 1.05, ry * 0.5);
+  ctx.lineWidth = OUTLINE_W * 1.2; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
+  ctx.fillStyle = '#8E86A8';
+  ctx.beginPath(); ctx.ellipse(x, base + h, rx, ry, 0, 0, Math.PI); ctx.lineTo(x - rx, base); ctx.ellipse(x, base, rx, ry, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#B7AFCF';
+  ctx.beginPath(); ctx.ellipse(x, base, rx, ry, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 3;
+  RAINBOW.forEach((c, i) => { ctx.strokeStyle = c; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(L.t * 2 + i); ctx.beginPath(); ctx.ellipse(x, base, rx * (0.72 - i * 0.04), ry * (0.72 - i * 0.04), 0, 0, TAU); ctx.stroke(); });
+  ctx.globalAlpha = 1;
+}
+
+export function drawLobby(ctx) {
+  background(ctx);
+  drawMotes(ctx);
+  const p = L.kromi, base = L.stageY;
+  drawPedestal(ctx, p.x, base, L.k);
+  // Brillo de la runa del pedestal
+  ctx.globalAlpha = 0.25 + 0.15 * Math.sin(L.t * 2.4);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath(); ctx.ellipse(p.x, base + 2, 66 * L.k, 18 * L.k, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = 1;
+  // Sombra que se encoge con el salto
+  const zk = 1 - Math.min(0.5, L.z / 220);
+  floorShadow(ctx, p.x, base + 2, p.r * (1.0 + p.squash * 0.8) * zk, p.r * 0.24 * zk);
+  const y0 = p.y;
+  p.y = y0 - L.z;
+  drawKromi(ctx, p, L.t);
+  p.y = y0;
+  drawParticles(ctx);
+}

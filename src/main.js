@@ -1,0 +1,497 @@
+import './style.css';
+import './lobby.css';
+import { COLORS, DEBUG } from './config.js';
+import { initCanvas, onResize, resetTransform, view } from './canvas.js';
+import { input, initInput, updateInput, consumePress, releaseAll } from './input.js';
+import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
+import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
+import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock } from './fx.js';
+import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer } from './player.js';
+import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
+import { tintBudgetReset } from './render/tint.js';
+import { setMusic, setBossPhase2, musicState } from './music.js';
+import { nodes, initPigments, updatePigments, drawCrystal, drawCrystalShadow } from './pigments.js';
+import { enemies, removeZoneEnemies, initWorldEnemies, updateEnemies, drawEnemy, drawEnemyShadow, drawEnemyBars, setKillHandler, spawnEnemy, clearEnemies, damageEnemy } from './enemies.js';
+import { updateProjectiles, drawProjectiles, drawBeam, beam, updateInk, drawInk } from './projectiles.js';
+import { props, initProps, propVisible, drawProp, drawPropShadow } from './props.js';
+import { walls, wallVisible, drawWall, drawWallShadow, initWorldWalls } from './walls.js';
+import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePortal, bossPortal, riftPortals, activateBossPortal } from './portals.js';
+import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
+import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
+import { loadAssets, spriteUrl } from './assets.js';
+import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, denyShop, showToast, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
+import { showTitle, titleLoading } from './title.js';
+import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
+import { applyUpgrades } from './upgrades.js';
+import { initShop, openShop, shopOpen } from './shop.js';
+import { totems, initTotems, updateTotems, totemVisible, drawTotem, drawTotemShadow, FRAGMENT_TOTAL } from './lore.js';
+import { initAudio, setSfxOn, setMusicOn, setAudioPaused, beamSound, sfxCoin, sfxTap, sfxFanfare, sfxFragment } from './audio.js';
+import { puzzles, chests, initPuzzles, updatePuzzles, puzzleVisible, chestVisible, drawPuzzle, drawPuzzleShadow, drawChest, drawChestShadow } from './puzzles.js';
+import { updateCompass, drawCompass } from './compass.js';
+import { initGuide, updateGuide } from './guide.js';
+import { playStory } from './story.js';
+import { initLobby, openLobby, closeLobby, updateLobby, drawLobby, refreshLobby, lobbyOpen } from './lobby.js';
+import { addXp, XP, touchStreak, setLevelUpHook } from './progress.js';
+import { ensureToday, track, setMissionHook } from './missions.js';
+import { grantBossCrown } from './customization.js';
+import { initOrientation } from './orient.js';
+import { drawAimGuide } from './render/aim.js';
+import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts } from './reactions.js';
+import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
+import { tickPaint, freshPaintAt } from './world.js';
+import { rainbowOnClean, addRainbowCharge } from './player.js';
+import { run, grantCard, perk } from './blessings.js';
+import { blessShown } from './hud.js';
+
+const canvasEl = document.getElementById('game');
+const ctx = initCanvas(canvasEl);
+initInput(canvasEl);
+initHud();
+loadSave();
+initAudio({ sfx: save.sfx, music: save.music });
+initShop(player);
+const syncRes = () => setWorldResolution(view.scale * view.dpr);
+syncRes();
+onResize(syncRes);
+
+let state = 'title';     // title | story | lobby | play
+let time = 0, playTime = 0, fps = 60, lastDt = 0;
+let near = null;
+const hudInfo = { inDungeon: false, wave: 1, waves: 3, remaining: 0, nearPortal: false, shopOk: false };
+let paused = false;      // menú de pausa o tienda abiertos: la simulación se congela
+let rotated = false;     // celular en vertical: overlay "gira tu celular" y todo congelado
+let beamWas = false;
+let bossCallT = -1;      // cuenta atrás para que aparezca el Portal Dorado
+const SPAWN_DY = 110;    // Kromi aparece al sur de la plaza (lejos del Portal Dorado)
+
+// Esencia por enemigo: en la Grieta, según su tamaño; en el mundo, la mitad.
+// Cada derrota también da XP de Pintor, cuenta para el Bestiario y para las misiones diarias.
+setKillHandler((e) => {
+  dropCoins(e.x, e.y, dungeon.active ? e.T.coins : Math.ceil(e.T.coins / 2));
+  save.kills[e.type] = (save.kills[e.type] || 0) + 1;
+  markDirty();
+  addXp(XP[e.type] || 0);
+  track('kill');
+  if (e.type === 'bruto') track('brute');
+});
+const collect = (n) => { player.essence += n; sfxCoin(); track('essence', n); };
+const absorbTracked = (type, x, y) => { absorb(type, x, y); track('crystal'); };
+setPaintHook(() => { if (state === 'play') track('paint'); });
+setMissionHook((text) => { sfxFragment(); showToast('✓ MISIÓN COMPLETADA', text + ' · ¡Reclámala en el Santuario!', 2.8); });
+setLevelUpHook((lv) => { sfxFanfare(true); showToast(`★ ¡NIVEL DE PINTOR ${lv}!`, 'Tu pincel brilla más que nunca', 2.6); if (lobbyOpen()) refreshLobby(); });
+setCrownUrl(spriteUrl('hat-crown.webp'));
+// v2.2: Reacciones Cromáticas, escudos y Guerra de Pintura
+initReactions();
+setInkCleanHook(rainbowOnClean);
+setInkRate(0.4);
+setReactionHooks({
+  reaction: () => {
+    track('react');
+    if (run.vampire && !player.dead) {   // Vampiro de Reacciones
+      const h = perk.vampHeal();
+      player.hp = Math.min(player.maxHp, player.hp + h);
+      burst(player.x, player.y - player.r, '#FF4D6D', 5, 140, { size: 4, up: 60 });
+    }
+  },
+  shield: () => track('shield'),
+});
+setDungeonHooks({
+  toLobby: (openShop) => goLobby(openShop ? 'upgrades' : 'home'),
+  event: (name, d) => {
+    if (name === 'win') {
+      track('arena');
+      if (d === 'assault') addXp(XP.assault);
+      if (d === 'boss') { grantBossCrown(); syncBossPortal(); }
+    } else if (name === 'purify') addXp(XP.rift);
+    else if (name === 'abyssWave') addXp(XP.abyssWave);
+    else if (name === 'halo') {   // Abismo, Oleada 10: ¡Halo Prisma!
+      sfxFanfare(true); setTimeout(() => sfxFanfare(true), 500);
+      showToast('✦ ¡HALO PRISMA DESBLOQUEADO! ✦', `Llegaste a la Oleada ${d} del Abismo · Ya está en tu Vestidor`, 4);
+      for (let i = 0; i < 3; i++) setTimeout(() => { burst(player.x, player.y - 60, '#FFE27A', 14, 320, { size: 6, life: 0.9, up: 120 }); sparkles(player.x, player.y - 60, 8, 300); }, i * 260);
+    }
+  },
+});
+
+// ---------- Música de fondo: pista según la pantalla (crossfade en music.js) ----------
+function syncMusic() {
+  const fight = state === 'play' && dungeon.active;
+  setMusic(fight ? (dungeon.bossFight ? 'boss' : 'combat') : 'calm');
+  if (fight && dungeon.bossFight) setBossPhase2(!!dungeon.boss?.p2);
+}
+
+// ---------- Pausa y tienda ----------
+function freeze(on) {
+  paused = on;
+  input.enabled = !on;
+  releaseAll();
+}
+// La tienda abre en exploración sin combate cerca (o directo desde la victoria del calabozo).
+function canShop() {
+  if (state !== 'play' || paused || dungeon.active || dungeon.busy || player.dead || beam.active) return false;
+  if (player.sinceHurt < 2.5) return false;
+  for (const e of enemies) if (e.alive && e.aggro) return false;
+  return true;
+}
+function openShopNow() {
+  if (paused) return;
+  freeze(true);
+  openShop(() => freeze(false));
+}
+function openPause() {
+  if (state !== 'play' || paused || homeBusy || dungeon.busy || dungeon.state === 'defeat' || dungeon.state === 'cleared' || blessShown()) return;
+  freeze(true);
+  setAudioPaused(true);
+  const m = dungeon.active ? dungeon.mode : 'adventure';
+  const stats = m === 'abyss' ? `Abismo Infinito · Oleada <b>${dungeon.wave + 1}</b> · Récord <b>${save.abyssBest}</b>`
+    : m === 'assault' ? `Asalto Rápido · Oleada <b>${Math.min(3, dungeon.wave + 1)}/3</b>`
+    : m === 'boss' ? 'Jefe: <b>El Tintero Mayor</b>' : '';
+  showPause({
+    music: save.music, sfx: save.sfx, fragments: save.fragments.length, total: FRAGMENT_TOTAL,
+    purified: save.purified.length, rifts: riftPortals().length, stats,
+    onResume: () => { setAudioPaused(false); freeze(false); },
+    onMusic: () => { save.music = !save.music; setMusicOn(save.music); writeSave(); return save.music; },
+    onSfx: () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); return save.sfx; },
+    onHome: goHome,
+  });
+}
+
+// ---------- Santuario (Lobby) ----------
+const center = () => ({ x: view.cssW / 2, y: view.cssH / 2 });
+let homeBusy = false, guideReady = false;
+
+// Abre el Santuario (el mundo queda en pausa: solo se dibuja la escena del lobby)
+function goLobby(tab = 'home') {
+  state = 'lobby';
+  hideHud();
+  releaseAll();
+  input.enabled = false;
+  paused = false;
+  if (beam.active) { beam.active = false; }
+  if (beamWas) { beamWas = false; beamSound(false); }
+  setAudioPaused(false);
+  if (!dungeon.active && player.dead) { revivePlayer(plaza.x, plaza.y + SPAWN_DY); snapCamera(player.x, player.y); }
+  touchStreak();
+  ensureToday();
+  writeSave();
+  openLobby(tab);
+}
+
+// "Volver al Santuario" desde la pausa (en cualquier modo)
+async function goHome() {
+  if (homeBusy) return;
+  homeBusy = true;
+  input.enabled = false;
+  setAudioPaused(false);
+  const c = center();
+  await iris(true, c.x, c.y);
+  if (dungeon.active) abortDungeon();
+  goLobby('home');
+  await new Promise((r) => setTimeout(r, 90));
+  await iris(false, c.x, c.y);
+  homeBusy = false;
+}
+
+// JUGAR desde el Santuario. at: centro del iris (Kromi en su pedestal, px CSS)
+async function startMode(mode, at) {
+  if (homeBusy || dungeon.busy || state !== 'lobby') return;
+  const begin = () => {
+    closeLobby();
+    state = 'play';
+    playTime = 0;
+    releaseAll();
+    showHud();
+    if (!guideReady) { guideReady = true; initGuide(document.getElementById('hud'), player); }
+  };
+  if (mode === 'adventure') {
+    homeBusy = true;
+    await iris(true, at.x, at.y);
+    begin();
+    snapCamera(player.x, player.y);
+    await new Promise((r) => setTimeout(r, 90));
+    const c = center();
+    await iris(false, c.x, c.y);
+    input.enabled = true;
+    homeBusy = false;
+    return;
+  }
+  enterDungeon({ lobby: true, mode, boss: mode === 'boss', x: player.x, y: player.y - 140 }, { at, onSwap: begin });
+}
+
+// Tras vencer al jefe (en Aventura o desde el Santuario) el Portal Dorado queda como flor dorada
+function syncBossPortal() {
+  if (!save.boss) return;
+  const bp = activateBossPortal(true);
+  if (bp && !bp.closed) { closePortal(bp); bp.bloom = 1; }
+  bossCallT = -1;
+}
+setHudHooks({
+  shop: () => {
+    if (dungeon.active) return;
+    if (canShop()) { sfxTap(); openShopNow(); }
+    else { denyShop(); showToast('', '¡Aléjate de la Tinta para abrir la tienda!', 1.6); }
+  },
+  pause: openPause,
+});
+setDungeonShop(openShopNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) openPause(); });
+// Celular en vertical: se congela todo; al volver a horizontal, en partida se abre la pausa
+initOrientation((blocked) => {
+  rotated = blocked;
+  releaseAll();
+  if (blocked) setAudioPaused(true);
+  else {
+    last = performance.now();
+    if (state === 'play' && !paused) openPause();
+    else if (!pauseShown()) setAudioPaused(false);
+  }
+});
+initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory() });
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }
+});
+
+// Arranque: los sprites quedan listos (o en null → fallback procedural) ANTES del game loop.
+async function boot() {
+  titleLoading(true);
+  await loadAssets(view.scale * view.dpr);
+  syncRes();
+  initWorldWalls();       // muros que enmarcan la plaza
+  initPortals();          // portales + sus recintos de muro
+  initTotems();           // 3 tótems de memoria escondidos
+  initPuzzles();          // 3 mini-zonas secretas con obstáculos de color
+  initProps();            // arbustos y barriles (evitan muros, portales, tótems y puzles)
+  applyUpgrades(player);  // mejoras guardadas → estadísticas reales
+  resetPlayer(plaza.x, plaza.y + SPAWN_DY);
+  player.essence = save.essence;
+  player.canDash = save.dash;
+  snapCamera(player.x, player.y);
+  initWorldEnemies();
+  // Grietas ya purificadas en partidas anteriores: cerradas, zona con color y sin enemigos
+  for (const id of save.purified) {
+    const p = portals[id];
+    if (!p) continue;
+    closePortal(p); p.bloom = 1;
+    purifyZone(p.zone); removeZoneEnemies(p.zone);
+  }
+  // Portal Dorado: abierto si las 2 Grietas están selladas; flor dorada si el jefe ya cayó
+  if (riftPortals().every((p) => p.closed)) {
+    const bp = activateBossPortal(true);
+    if (save.boss) { closePortal(bp); bp.bloom = 1; }
+  }
+  initPigments(player);
+  titleLoading(false);
+  touchStreak();          // racha diaria y misiones del día
+  ensureToday();
+  last = performance.now();
+  requestAnimationFrame(frame);
+  await showTitle();
+  // Primera vez: prólogo narrativo. Después, siempre directo al Santuario.
+  if (!save.prologue) { state = 'story'; await playStory(); }
+  goLobby('home');
+}
+
+// Cuando se sella la 2.ª Grieta aparece el Portal Dorado en la plaza
+function checkBossPortal(dt) {
+  const bp = bossPortal();
+  if (!bp || bp.active || dungeon.active || dungeon.busy) return;
+  if (bossCallT < 0) { if (riftPortals().every((p) => p.closed)) bossCallT = 3.4; return; }
+  bossCallT -= dt;
+  if (bossCallT > 0) return;
+  activateBossPortal(false);
+  showBanner('¡PORTAL DORADO!', 'El Tintero Mayor te espera en la plaza', 3);
+  sfxFanfare(true);
+  addShake(0.5);
+  sparkles(bp.x, bp.y, 14, 320);
+}
+
+function update(dt) {
+  if (paused || blessShown()) return;   // Bendición Prisma: pausa mientras se elige carta
+  time += dt;
+  const playing = state === 'play';
+  if (playing) { playTime += dt; updateInput(); }
+  const frozen = dungeon.state === 'defeat' || dungeon.busy;
+  const control = playing && !frozen;
+
+  if (!frozen) {
+    updatePlayer(dt, control, time);
+    updatePigments(dt, player, absorbTracked, control, !dungeon.active);
+    updateEnemies(dt, player, dungeon.active ? 'arena' : 'world');
+    updateProjectiles(dt);
+    updateInk(dt);
+    updateReactions(dt);
+    updateInkPools(dt);
+    tickPaint(dt);
+    updateCoins(dt, player, collect, dungeon.allMagnet && dungeon.active);
+  }
+  if (!frozen && !dungeon.active) { updateTotems(dt, player); updatePuzzles(dt, player); }
+  checkBossPortal(dt);
+  updatePortals(dt);
+  updateDungeon(dt);
+  if (beam.active !== beamWas) { beamWas = beam.active; beamSound(beamWas); if (beamWas) track('beam'); }
+  tickSave(dt, player.essence);
+
+  // Mundo: botón contextual al lado de una Grieta activa (evita entrar por accidente)
+  near = !dungeon.active && !dungeon.busy && !player.dead && playing ? nearPortal(player) : null;
+  if (consumePress('enter') && near) enterDungeon(near);
+
+  // Mundo: si Kromi cae, reaparece en la plaza sin perder Esencia
+  if (!dungeon.active && player.dead && player.deadT > 1.3) {
+    revivePlayer(plaza.x, plaza.y + SPAWN_DY);
+    snapCamera(player.x, player.y);
+    burst(player.x, player.y, COLORS.mint, 14, 260, { size: 5 });
+    sparkles(player.x, player.y, 6, 220);
+    showBanner('¡KROMI SE REARMA!', '', 1.6);
+  }
+
+  const world = playing && !dungeon.active && !dungeon.busy;
+  updateCompass(dt, player, world && !player.dead);
+  updateGuide(dt, player, world, dungeon.active || dungeon.busy);
+  updateParticles(dt);
+  // Cámara panorámica: se adelanta hacia donde apunta/corre Kromi; contra el jefe se inclina hacia él
+  let cx = player.x + player.vx * 0.25, cy = player.y + player.vy * 0.25;
+  if (player.aimManual) { cx += player.aimX * 70; cy += player.aimY * 40; }
+  const bs = dungeon.active && dungeon.bossFight ? dungeon.boss : null;
+  if (bs && bs.alive) {
+    cx += Math.max(-200, Math.min(200, (bs.x - player.x) * 0.35));
+    cy += Math.max(-250, Math.min(150, (bs.y - 110 - player.y) * 0.55));
+  }
+  updateCamera(cx, cy, dt, bs ? 40 : 0);
+}
+
+function render() {
+  resetTransform();
+  ctx.fillStyle = COLORS.hedge;
+  ctx.fillRect(0, 0, view.w, view.h);
+
+  ctx.save();
+  applyCamera(ctx);
+  drawWorld(ctx, camera.x, camera.y, view.w, view.h);
+  // Capa de suelo plana: portales/flores y charcos de aparición
+  if (!dungeon.active) for (const p of portals) if (inView(p.x, p.y, 140)) drawPortal(ctx, p);
+  drawDungeonGround(ctx, time);
+  drawInkPools(ctx, time);
+  drawReactionGround(ctx, time);
+  drawAimGuide(ctx, player, time, beam.active);   // línea guía de puntería (stick derecho / mouse)
+  buildDrawList();
+  // 1) Sombras: todas pegadas al piso, debajo de cualquier sprite
+  for (let i = 0; i < drawN; i++) {
+    const e = drawList[i];
+    switch (e.kind) {
+      case 'prop': drawPropShadow(ctx, e); break;
+      case 'wall': drawWallShadow(ctx, e); break;
+      case 'totem': drawTotemShadow(ctx, e); break;
+      case 'puzzle': drawPuzzleShadow(ctx, e); break;
+      case 'chest': drawChestShadow(ctx, e); break;
+      case 'enemy': drawEnemyShadow(ctx, e); break;
+      case 'crystal': drawCrystalShadow(ctx, e); break;
+      case 'coin': drawCoinShadow(ctx, e); break;
+      case 'kromi': drawKromiShadow(ctx, e); break;
+    }
+  }
+  // 2) Entidades ordenadas por su Y inferior (2.5D): Kromi pasa por delante/detrás de props y muros
+  for (let i = 0; i < drawN; i++) {
+    const e = drawList[i];
+    switch (e.kind) {
+      case 'prop': drawProp(ctx, e); break;
+      case 'wall': drawWall(ctx, e); break;
+      case 'totem': drawTotem(ctx, e, time); break;
+      case 'puzzle': drawPuzzle(ctx, e, time); break;
+      case 'chest': drawChest(ctx, e, time); break;
+      case 'enemy': drawEnemy(ctx, e, time, player); break;
+      case 'crystal': drawCrystal(ctx, e); break;
+      case 'coin': drawCoin(ctx, e); break;
+      case 'kromi': drawKromi(ctx, e, time); break;
+      case 'beam': drawBeam(ctx, time); break;
+    }
+  }
+  drawProjectiles(ctx);
+  drawInk(ctx);
+  drawEnemyBars(ctx);
+  drawReactionOverlay(ctx, time);
+  drawParticles(ctx);
+  drawNumbers(ctx);
+  drawReactionTexts(ctx);
+  ctx.restore();
+  if (state === 'play') drawCompass(ctx, time);   // espacio de pantalla
+
+  if (state === 'play') {
+    dungeonInfo(hudInfo);
+    hudInfo.nearPortal = !!near;
+    hudInfo.nearBoss = !!near?.boss;
+    hudInfo.shopOk = canShop();
+    updateHud(player, playTime, fps, lastDt, hudInfo);
+  }
+}
+
+// Lista de dibujo reutilizada (sin asignaciones por frame) + orden por inserción
+// (casi ordenada frame a frame → O(n)).
+const drawList = [];
+let drawN = 0;
+const beamEnt = { kind: 'beam', sortY: 0 };
+const push = (e) => { drawList[drawN++] = e; };
+function inView(x, y, m) {
+  return Math.abs(x - camera.x) < view.w / 2 + m && Math.abs(y - camera.y) < view.h / 2 + m;
+}
+function buildDrawList() {
+  drawN = 0;
+  for (const p of props) if (propVisible(p, camera.x, camera.y)) push(p);
+  for (const w of walls) if (wallVisible(w, camera.x, camera.y)) push(w);
+  if (!dungeon.active) {
+    for (const t of totems) if (totemVisible(t, camera.x, camera.y, view.w, view.h)) push(t);
+    for (const p of puzzles) if (puzzleVisible(p, camera.x, camera.y, view.w, view.h)) push(p);
+    for (const c of chests) if (chestVisible(c, camera.x, camera.y, view.w, view.h)) push(c);
+  }
+  for (const t of enemies) if ((t.alive || t.dieT > 0) && inView(t.x, t.y, 140)) push(t);   // + derrota animada
+  for (const n of nodes) if (inView(n.x, n.y, 60)) push(n);
+  const ci = coins.items;
+  for (let i = 0; i < coins.count; i++) if (inView(ci[i].x, ci[i].y, 60)) push(ci[i]);
+  if (!player.dead) {
+    player.sortY = kromiBaseY(player);
+    push(player);
+    if (beam.active) {
+      // El rayo sale del pecho: si apunta hacia arriba va detrás de Kromi, si no, delante
+      beamEnt.sortY = player.sortY + (player.aimY < -0.2 ? -0.5 : 0.5);
+      push(beamEnt);
+    }
+  }
+  for (let i = 1; i < drawN; i++) {
+    const e = drawList[i], y = e.sortY;
+    let j = i - 1;
+    while (j >= 0 && drawList[j].sortY > y) { drawList[j + 1] = drawList[j]; j--; }
+    drawList[j + 1] = e;
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  const raw = (now - last) / 1000;
+  last = now;
+  const dt = Math.min(raw, 0.05); // cap anti-saltos físicos
+  lastDt = dt;
+  if (raw > 0) fps += (1 / raw - fps) * 0.05;
+  if (rotated) { requestAnimationFrame(frame); return; }   // en vertical no se simula ni se dibuja
+  tintBudgetReset();
+  syncMusic();
+  // Hit-stop: congela la simulación unos ms (el render sigue) para dar peso al impacto
+  if (state === 'lobby') {
+    updateLobby(dt);
+    tickSave(dt, player.essence);
+    resetTransform();
+    drawLobby(ctx);
+  } else {
+    if (clock.stop > 0 && !paused) clock.stop -= raw;
+    else update(dt);
+    if (state === 'play' && !paused) render(); // en el título solo se ve el overlay: no se gasta batería
+  }
+  requestAnimationFrame(frame);
+}
+
+boot();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+if (DEBUG) window.__kromi = { player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
+  startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
+  run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState };

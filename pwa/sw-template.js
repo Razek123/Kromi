@@ -1,0 +1,37 @@
+// Service Worker de KROMI (generado en cada build por pwa/precache-plugin.js).
+// Precarga TODO el juego (HTML, JS, CSS, sprites, íconos) → carga instantánea y juego sin internet.
+// Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
+const VERSION = '__VERSION__';
+const CACHE = 'kromi-' + VERSION;
+const FILES = __FILES__;
+const BASE = new URL('./', self.location).href;
+const URLS = FILES.map((f) => new URL(f, BASE).href);
+const INDEX = new URL('index.html', BASE).href;
+
+self.addEventListener('install', (e) => {
+  // cache: 'reload' evita copiar respuestas viejas de la caché HTTP del navegador
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(URLS.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => k.startsWith('kromi-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || !req.url.startsWith(BASE)) return;
+  // Navegación (con o sin ?debug, /, /index.html): siempre la página precargada
+  if (req.mode === 'navigate') {
+    e.respondWith(caches.match(INDEX).then((hit) => hit || fetch(req)));
+    return;
+  }
+  // Recursos: caché primero; lo no precargado se pide a la red y se guarda
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
+    if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    return res;
+  })));
+});

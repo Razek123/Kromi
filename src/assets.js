@@ -1,0 +1,190 @@
+// Precarga de sprites ilustrados (public/assets/sprites) con fallback silencioso:
+// si una imagen falta o falla, su entrada queda en null y el motor usa el dibujo procedural.
+// Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
+import { DEBUG } from './config.js';
+
+const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
+const MANIFEST = {
+  gotero: 'enemy-gotero.webp',
+  bruto: 'enemy-bruto.webp',
+  crystalRed: 'crystal-red.webp',
+  crystalCyan: 'crystal-cyan.webp',
+  crystalGold: 'crystal-gold.webp',
+  bush: 'prop-bush.webp',
+  barrel: 'prop-barrel.webp',
+  grass: 'tile-grass.webp',
+  // Paquete 2
+  manchador: 'enemy-manchador.webp',
+  wall: 'prop-wall.webp',
+  portal: 'portal-grieta.webp',
+  essence: 'item-essence.webp',
+  stone: 'tile-stone.webp',
+  // Paquete 3
+  tintero: 'boss-tintero.webp',
+  bramble: 'puzzle-bramble.webp',
+  core: 'puzzle-core.webp',
+  ptotem: 'puzzle-totem.webp',
+  chest: 'prop-chest.webp',
+  // Paquete 4 (Santuario y Vestidor)
+  pedestal: 'prop-pedestal.webp',
+  hatBeret: 'hat-beret.webp',
+  hatShades: 'hat-shades.webp',
+  hatWizard: 'hat-wizard.webp',
+  hatCrown: 'hat-crown.webp',
+  hatHalo: 'hat-halo.webp',
+};
+export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
+export const ESSENCE_URL = BASE + 'item-essence.webp';
+// Lado mayor máximo en pantalla, en unidades lógicas (se multiplica por la densidad de píxeles).
+const DISPLAY = {
+  gotero: 80, bruto: 130,
+  crystalRed: 44, crystalCyan: 44, crystalGold: 44, bush: 130, barrel: 72,
+  manchador: 80, wall: 180, portal: 200, essence: 30,
+  tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 80,
+  pedestal: 280, hatBeret: 120, hatShades: 120, hatWizard: 130, hatCrown: 110, hatHalo: 120,
+};
+export const spriteUrl = (file) => BASE + file;
+
+export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (img: original, para el logo)
+// Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):
+// nombre -> { estado: [frame], refW } | null; frame = { cv, w, h, aspect, ax, ay, top, bw }.
+// refW = ancho real (alfa) del primer frame: referencia para igualar el tamaño en pantalla de siempre.
+const ATLAS_FILES = { kromi: 'kromi-atlas', gotero: 'gotero-atlas', manchador: 'manchador-atlas', bruto: 'bruto-atlas', tintero: 'boss-tintero-atlas' };
+export const atlases = {};
+export let kromiAtlas = null;
+export let grassTile = null;    // canvas repetible sin costuras | null
+export const GRASS_TILE_SIZE = 256; // tamaño del tile en unidades lógicas
+export let stoneTile = null;    // tile-stone.webp ya es repetible: solo se reduce
+export const STONE_TILE_SIZE = 200;
+export let logoImg = null;      // logo de la pantalla de título (precargado y decodificado)
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+// Reducción progresiva a la mitad: mucho más nítida que un solo drawImage grande.
+function downscale(img, maxSide) {
+  let src = img, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const k = Math.min(1, maxSide / Math.max(w, h));
+  const tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));
+  while (w / 2 >= tw && h / 2 >= th) {
+    const c = canvas(Math.ceil(w / 2), Math.ceil(h / 2));
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    src = c; w = c.width; h = c.height;
+  }
+  const out = canvas(tw, th);
+  const x = out.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, tw, th);
+  return out;
+}
+
+// Vuelve repetible una textura: mezcla con su copia desplazada medio tile,
+// primero en X y luego en Y, con una rampa que oculta la costura central.
+function seamless(src) {
+  const S = src.width;
+  let cur = src;
+  for (const axis of ['x', 'y']) {
+    const out = canvas(S, S), x = out.getContext('2d');
+    const h = S / 2;
+    for (const [ox, oy] of axis === 'x' ? [[-h, 0], [h, 0]] : [[0, -h], [0, h]]) x.drawImage(cur, ox, oy);
+    const m = canvas(S, S), mx = m.getContext('2d');
+    mx.drawImage(cur, 0, 0);
+    mx.globalCompositeOperation = 'destination-in';
+    const g = axis === 'x' ? mx.createLinearGradient(0, 0, S, 0) : mx.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.3, 'rgba(0,0,0,1)');
+    g.addColorStop(0.7, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    mx.fillStyle = g;
+    mx.fillRect(0, 0, S, S);
+    x.drawImage(m, 0, 0);
+    cur = out;
+  }
+  return cur;
+}
+
+// Silueta de un color (parpadeo blanco al impacto, tinte de pigmento, ralentizado). Cacheada.
+export function silhouette(s, color) {
+  s.sil ||= {};
+  let c = s.sil[color];
+  if (!c) {
+    c = canvas(s.w, s.h);
+    const x = c.getContext('2d');
+    x.drawImage(s.cv, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, s.w, s.h);
+    s.sil[color] = c;
+  }
+  return c;
+}
+
+// Corta cada frame del atlas en su propio canvas (teñido y silueta por frame, sin desbordes).
+async function loadAtlas(name) {
+  const file = ATLAS_FILES[name];
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp')]);
+    if (!res.ok || !img) throw new Error('atlas no disponible');
+    const meta = await res.json();
+    const out = {};
+    for (const [state, frames] of Object.entries(meta.states)) {
+      out[state] = frames.map((f) => {
+        const cv = canvas(f.w, f.h);
+        cv.getContext('2d').drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+        return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw };
+      });
+    }
+    const f0 = (out.idle || out.move)?.[0];
+    if (!f0) throw new Error('atlas sin frames base');
+    let x0 = f0.w, x1 = 0;
+    try {
+      const d = f0.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, f0.w, f0.h).data;
+      for (let y = 0; y < f0.h; y++) for (let x = 0; x < f0.w; x++) if (d[(y * f0.w + x) * 4 + 3] > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    } catch { /* noop */ }
+    out.refW = x1 > x0 ? x1 - x0 + 1 : f0.bw * 1.1;
+    atlases[name] = out;
+  } catch (e) {
+    atlases[name] = null;
+    if (DEBUG) console.warn(`[assets] falta ${file}: se usa el respaldo`, e);
+  }
+}
+
+export async function loadAssets(pixelRatio) {
+  const pr = Math.min(2.5, Math.max(1, pixelRatio));
+  const atlasP = Promise.all(Object.keys(ATLAS_FILES).map(loadAtlas));
+  const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
+  const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
+  await logoP;
+  await atlasP;
+  kromiAtlas = atlases.kromi;
+  if (DEBUG && !logoImg) console.warn('[assets] falta logo-cartoon.webp: se usa el logo de respaldo');
+  for (const [k, img] of loaded) {
+    if (!img) {
+      sprites[k] = null;
+      if (DEBUG) console.warn(`[assets] falta ${MANIFEST[k]}: se usa el dibujo procedural`);
+      continue;
+    }
+    try {
+      if (k === 'grass') {
+        grassTile = seamless(downscale(img, Math.round(GRASS_TILE_SIZE * Math.min(2, pr))));
+        continue;
+      }
+      if (k === 'stone') {
+        stoneTile = downscale(img, Math.round(STONE_TILE_SIZE * Math.min(2, pr)));
+        continue;
+      }
+      const cv = downscale(img, DISPLAY[k] * pr);
+      sprites[k] = { cv, w: cv.width, h: cv.height, aspect: cv.width / cv.height, img };
+    } catch (e) {
+      sprites[k] = null;
+      if (DEBUG) console.warn('[assets]', k, e);
+    }
+  }
+}

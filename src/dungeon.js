@@ -1,0 +1,502 @@
+// Calabozo de la Grieta de Tinta: transición iris → arena cerrada → 3 oleadas → victoria o derrota.
+// Modos (v2): 'rift' (Grieta del mapa), 'assault' (Asalto Rápido), 'boss' (Jefe) y 'abyss' (Abismo Infinito).
+// Los modos lanzados desde el Santuario vuelven al Santuario al terminar.
+// El estado del mundo (muros, props, enemigos, cristales) se guarda al entrar y se restaura al salir.
+import { WAVES, TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
+import { TAU, rand, pick } from './utils/math.js';
+import { setArea, resetArena, purifyZone, arenaZones, area } from './world.js';
+import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
+import { saveProps, loadProps, makeProp, hitsProp } from './props.js';
+import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount, removeZoneEnemies, damageEnemy } from './enemies.js';
+import { saveNodes, loadNodes, clearNodes, spawnCrystal, safeSpot } from './pigments.js';
+import { clearProjectiles } from './projectiles.js';
+import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
+import { player, revivePlayer } from './player.js';
+import { camera, snapCamera, addShake } from './camera.js';
+import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
+import { closePortal } from './portals.js';
+import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
+import { run, resetRun, rollCards, grantCard, CARDS } from './blessings.js';
+import { giveShield, clearReactions } from './reactions.js';
+import { clearInkPools, setInkRate } from './inkpools.js';
+import { grantAbyssHalo } from './customization.js';
+import { addPurified, save, writeSave } from './storage.js';
+import { discoverFragment } from './lore.js';
+import { sfxFanfare } from './audio.js';
+import { drawBossGround } from './boss.js';
+import { view } from './canvas.js';
+import { input, releaseAll } from './input.js';
+import { OUT } from './render/toon.js';
+
+export const dungeon = {
+  active: false,     // Kromi está en la arena
+  busy: false,       // transición en curso (sin control)
+  state: 'idle',     // pre | intro | fight | between | victory | dying | defeat
+  portal: null, wave: 0, timer: 0, crystalT: 0, fxT: 0, allMagnet: false, startEss: 0,
+  bossFight: false, boss: null,   // combate contra El Tintero Mayor
+  mode: 'rift', lobby: false,     // modo de juego y si se lanzó desde el Santuario
+  firstBoss: false, xp0: 0, wins: 0,
+};
+let openShopHook = null;   // main.js: abre la tienda tras volver al mapa
+export function setDungeonShop(fn) { openShopHook = fn; }
+// main.js: volver al Santuario (dentro del iris) y eventos de progreso (misiones, XP, corona)
+const hooks = { toLobby: null, event: null };
+export function setDungeonHooks(h) { Object.assign(hooks, h); }
+const emitEv = (name, d) => hooks.event?.(name, d);
+
+// Abismo Infinito: cada oleada suma enemigos y vida (tope del pool de enemigos)
+function abyssWave(n) {
+  return { gotero: Math.min(10, 3 + n), manchador: Math.min(6, n >> 1), bruto: Math.min(5, Math.floor((n - 1) / 3)) };
+}
+const abyssHp = (n) => 1 + 0.1 * (n - 1);
+const KING_EVERY = 5;      // Abismo: mini-jefe Bruto Rey cada 5 oleadas
+const HALO_WAVE = 10;      // Abismo: llegar a la Oleada 10 regala el Halo Prisma
+const isKingWave = () => dungeon.mode === 'abyss' && (dungeon.wave + 1) % KING_EVERY === 0;
+// Escudos de Color desde la Oleada 2 (Grietas, Asalto, Abismo)
+function shieldChance() {
+  if (dungeon.bossFight || dungeon.wave < 1) return 0;
+  return dungeon.mode === 'abyss' ? Math.min(0.5, 0.15 + 0.035 * dungeon.wave) : dungeon.wave === 1 ? 0.25 : 0.35;
+}
+// Bandeja de bendiciones del HUD
+function syncPerks() { setPerks(CARDS.filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id] }))); }
+function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
+const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssWave(i + 1) : WAVES[i]);
+const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
+let worldSnap = null;
+const PUDDLE = 0.6;
+
+const screenX = () => (player.x - camera.x + view.w / 2) * view.scale;
+const screenY = () => (player.y - camera.y + view.h / 2) * view.scale;
+
+// at: centro del iris en px CSS (desde el Santuario, sobre Kromi en su pedestal)
+async function transition(swap, at = null) {
+  dungeon.busy = true;
+  input.enabled = false;
+  await iris(true, at ? at.x : screenX(), at ? at.y : screenY());
+  swap();
+  await new Promise((r) => setTimeout(r, 90));
+  await iris(false, screenX(), screenY());
+  input.enabled = true;
+  dungeon.busy = false;
+}
+
+// ---------- Arena ----------
+function setupArena() {
+  const bossFight = !!dungeon.portal?.boss;
+  setArea('arena');
+  resetArena();
+  clearWalls();
+  // Coberturas (arena panorámica 1440×900): 4 tramos de muro en los cuadrantes, fuera de la cruz de caminos
+  const cxA = area.w / 2;
+  addWallH(330, 290, 170); addWallH(area.w - 330, 290, 170);
+  addWallH(330, 630, 170); addWallH(area.w - 330, 630, 170);
+  loadProps(bossFight ? [] : [
+    makeProp('barrel', 120, 330, 1), makeProp('barrel', area.w - 120, 610, 1),
+    makeProp('bush', 130, 770, 0.9), makeProp('bush', area.w - 130, 190, 0.9),
+  ]);
+  clearEnemies(); clearNodes(); clearProjectiles(); clearCoins(); clearFx();
+  endRunState();          // cada intento es una run nueva: sin bendiciones
+  setInkRate(1);
+  dungeon.blessDue = false;
+  dungeon.bossFight = bossFight;
+  dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
+  bossBar(bossFight);
+  queue.length = 0;
+  revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
+  player.regen = false;
+  player.facing = 1; player.aimX = 0; player.aimY = -1;
+  snapCamera(player.x, bossFight ? player.y - 170 : player.y);
+  dungeon.active = true;
+  dungeon.wave = 0;
+  dungeon.cleared = 0;
+  dungeon.state = 'pre';      // breve respiro mientras se abre el iris
+  dungeon.timer = 0.55;
+  dungeon.crystalT = 0.8;
+  dungeon.allMagnet = false;
+}
+
+function startIntro() {
+  dungeon.state = 'intro';
+  dungeon.timer = 1.5;
+  const n = dungeon.wave + 1;
+  if (isKingWave()) showBanner(`OLEADA ${n}`, '¡Llega el BRUTO REY!', 2);
+  else if (dungeon.mode === 'abyss') showBanner(`OLEADA ${n}`, n === save.abyssBest + 1 && n > 1 ? '¡Por el récord!' : 'Abismo Infinito', 1.8);
+  else showBanner(`OLEADA ${n}`, n === WAVES.length ? '¡La última!' : '¡Prepárate!', 1.8);
+}
+
+function spawnPoint() {
+  const M = area.wall + 70;
+  for (let i = 0; i < 30; i++) {
+    const x = rand(M, area.w - M), y = rand(M + 30, area.h * 0.72);
+    if (Math.hypot(x - player.x, y - player.y) < 320) continue;
+    if (hitsWall(x, y, 44) || hitsProp(x, y, 40)) continue;
+    let near = false;
+    for (const q of queue) if (Math.abs(q.x - x) < 60 && Math.abs(q.y - y) < 60) { near = true; break; }
+    if (!near) return { x, y };
+  }
+  return { x: rand(M, area.w - M), y: M + 40 };
+}
+
+function queueWave() {
+  const def = waveDef(dungeon.wave);
+  const list = [];
+  for (const type of ['bruto', 'manchador', 'gotero']) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
+  list.length = Math.min(list.length, LIMITS.enemies - 3);
+  list.forEach((type, i) => {
+    const p = spawnPoint();
+    queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false });
+  });
+  if (isKingWave()) {   // el Bruto Rey aparece arriba al centro, con un charco más grande
+    queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
+  }
+}
+
+function seedCrystals() {
+  for (const k of PIGMENT_KEYS) {
+    const s = safeSpot(player.x, player.y, 200, 520);
+    if (s) { spawnCrystal(k, s.x, s.y); sparkles(s.x, s.y, 2, 120); }
+  }
+}
+
+function victory() {
+  dungeon.state = 'victory';
+  dungeon.timer = 4.8;
+  dungeon.fxT = 0;
+  for (const z of arenaZones) purifyZone(z); // ¡vuelve el color a la arena!
+  for (const c of RAINBOW) burst(player.x, player.y, c, 10, 420, { size: 6, life: 0.9 });
+  burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 220, life: 0.6 });
+  sparkles(player.x, player.y, 12, 360);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU, d = rand(80, 260);
+    splash(player.x + Math.cos(a) * d, player.y + Math.sin(a) * d * 0.8, rand(16, 30), RAINBOW[i % RAINBOW.length]);
+  }
+  dropCoins(player.x, player.y - 20, 30, true);
+  addShake(0.8);
+  haptic([40, 30, 40, 30, 90]);
+  showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
+  sfxFanfare(true);
+  emitEv('win', dungeon.mode);
+}
+
+// Abismo: oleada superada → récord, XP, un poco de vida y Esencia, y a por la siguiente
+function abyssCleared() {
+  const n = dungeon.wave + 1;
+  const record = n > save.abyssBest;
+  dungeon.cleared = n;
+  if (record) { save.abyssBest = n; writeSave(); }
+  player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2);
+  dropCoins(player.x, player.y - 20, 3 + Math.floor(n / 2), true);
+  sparkles(player.x, player.y, 8, 260);
+  emitEv('abyssWave', n);
+  if (n === WAVES.length) emitEv('win', 'abyss');   // 3 oleadas cuentan como una Arena completada
+  if (n >= HALO_WAVE && grantAbyssHalo()) emitEv('halo', n);
+  dungeon.state = 'between';
+  dungeon.timer = 2;
+  dungeon.blessDue = true;
+  showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · +Vida`, 1.8);
+  sfxFanfare(record);
+}
+
+// ---------- Bendición Prisma ----------
+function offerBlessing(cards) {
+  dungeon.state = 'bless';
+  input.enabled = false;
+  releaseAll();
+  showBlessings(cards, (id) => run[id], (id) => {
+    grantCard(id);
+    syncPerks();
+    for (const col of RAINBOW) burst(player.x, player.y, col, 3, 280, { size: 5 });
+    burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 90, life: 0.4 });
+    sparkles(player.x, player.y, 8, 260);
+    player.squashV += 9;
+    emitEv('bless', id);
+    if (dungeon.state !== 'bless') return;   // la run terminó mientras elegía
+    input.enabled = true;
+    dungeon.wave++;
+    startIntro();
+  });
+}
+
+// ---------- Jefe ----------
+const CORNERS = () => [[area.wall + 90, area.wall + 130], [area.w - area.wall - 90, area.wall + 130], [area.wall + 90, area.h - area.wall - 110], [area.w - area.wall - 90, area.h - area.wall - 110]];
+function cornerCrystals() {
+  const cs = CORNERS().sort(() => Math.random() - 0.5);
+  PIGMENT_KEYS.forEach((k, i) => { const [x, y] = cs[i]; spawnCrystal(k, x + rand(-20, 20), y + rand(-20, 20)); sparkles(x, y, 2, 120); });
+}
+
+function bossWin() {
+  const b = dungeon.boss;
+  dungeon.state = 'victory';
+  dungeon.timer = 5.6;
+  dungeon.fxT = 0;
+  for (const e of enemies) if (e.alive && e !== b) damageEnemy(e, 9999, 0, 1, {});
+  for (const z of arenaZones) purifyZone(z);
+  // Onda arcoíris masiva
+  RAINBOW.forEach((c, i) => burst(b.x, b.y, c, 16, 300 + i * 70, { size: 7, life: 1.1 }));
+  for (let i = 0; i < 4; i++) burst(b.x, b.y, i % 2 ? '#ffffff' : RAINBOW[i], 1, 0, { kind: 2, size: 260 + i * 200, life: 0.5 + i * 0.18 });
+  sparkles(b.x, b.y, 20, 480);
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * TAU, d = rand(60, 520);
+    splash(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d * 0.9, rand(18, 40), RAINBOW[i % RAINBOW.length]);
+  }
+  // 1.ª victoria: 150 de Esencia; revancha desde el Santuario: 60
+  dungeon.firstBoss = !save.boss;
+  dropCoins(b.x, b.y - 30, dungeon.firstBoss ? 50 : 20, true, 3);
+  addShake(1);
+  haptic([60, 40, 60, 40, 160]);
+  save.boss = true; save.dash = true; writeSave();
+  bossBar(false);
+  emitEv('win', 'boss');
+  showBanner('¡EL TINTERO CAE!', dungeon.firstBoss ? '+150 Esencia Cromática' : '+60 Esencia Cromática', 3.2);
+  sfxFanfare(true);
+  setTimeout(() => sfxFanfare(true), 650);
+}
+
+// Con las monedas recogidas: panel con acceso directo a la tienda.
+function cleared() {
+  dungeon.state = 'cleared';
+  dungeon.allMagnet = false;
+  player.essence += coinsValue();  // las que quedaran en el piso cuentan igual
+  clearCoins();
+  input.enabled = false;
+  const got = player.essence - dungeon.startEss, xp = save.xp - dungeon.xp0;
+  const L = dungeon.lobby;
+  const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
+  if (dungeon.bossFight) {
+    player.canDash = true;
+    if (dungeon.firstBoss) {
+      showWorldClear(got, player.essence,
+        () => { input.enabled = true; exitToWorld(true, false); },
+        () => { input.enabled = true; exitToWorld(true, true); },
+        { ...labels, crown: true, crownSrc: crownUrl });
+      return;
+    }
+    showVictory(got, player.essence,
+      () => { input.enabled = true; exitToWorld(true, true); },
+      () => { input.enabled = true; exitToWorld(true, false); },
+      { title: '¡TINTERO VENCIDO!', xp, ...labels });
+    return;
+  }
+  showVictory(got, player.essence,
+    () => { input.enabled = true; exitToWorld(true, true); },
+    () => { input.enabled = true; exitToWorld(true, false); },
+    { title: dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+}
+let crownUrl = '';
+export function setCrownUrl(u) { crownUrl = u; }
+
+// ---------- API ----------
+// portal: Grieta del mapa, o un pseudo-portal del Santuario { lobby, mode, boss, x, y }.
+// o: { at: centro del iris, onSwap: se ejecuta con la pantalla cubierta (cerrar el Santuario) }
+export function enterDungeon(portal, o = {}) {
+  if (dungeon.busy || dungeon.active) return;
+  dungeon.portal = portal;
+  dungeon.lobby = !!portal.lobby;
+  dungeon.mode = portal.mode || (portal.boss ? 'boss' : 'rift');
+  dungeon.startEss = player.essence;
+  dungeon.xp0 = save.xp;
+  transition(() => {
+    o.onSwap?.();
+    worldSnap = { walls: saveWalls(), props: saveProps(), enemies: saveEnemies(), nodes: saveNodes() };
+    setupArena();
+  }, o.at);
+}
+
+function retry() { transition(setupArena); }
+
+// Devuelve el mapa del mundo tal como estaba (las monedas del piso se cuentan igual: no se pierde Esencia)
+function restoreWorld() {
+  player.essence += coinsValue();
+  setArea('world');
+  bossBar(false);
+  loadWalls(worldSnap.walls); loadProps(worldSnap.props); loadEnemies(worldSnap.enemies); loadNodes(worldSnap.nodes);
+  clearProjectiles(); clearCoins(); clearFx();
+  queue.length = 0;
+  endRunState();
+  setInkRate(0.4);        // en Aventura los charcos de tinta salen con menos frecuencia
+  dungeon.active = false;
+  dungeon.state = 'idle';
+  dungeon.bossFight = false;
+  dungeon.boss = null;
+  dungeon.allMagnet = false;
+}
+
+// "Volver al Santuario" desde la pausa: sale de la arena sin premio de victoria (la Esencia se conserva).
+// La llama main.js con la pantalla ya cubierta por el iris.
+export function abortDungeon() {
+  if (!dungeon.active) return;
+  restoreWorld();
+  const p = dungeon.portal;
+  revivePlayer(p.x, p.y + 140);
+  player.regen = true;
+  snapCamera(player.x, player.y);
+}
+
+async function exitToWorld(purified, openShop = false) {
+  if (dungeon.lobby) {   // modos del Santuario: de vuelta al Santuario
+    await transition(() => {
+      restoreWorld();
+      const p = dungeon.portal;
+      revivePlayer(p.x, p.y + 140);
+      player.regen = true;
+      snapCamera(player.x, player.y);
+      hooks.toLobby?.(openShop);
+    });
+    return;
+  }
+  await transition(() => {
+    restoreWorld();
+    const p = dungeon.portal;
+    if (purified) { closePortal(p); if (p.zone) { purifyZone(p.zone); removeZoneEnemies(p.zone); addPurified(p.id); } }
+    revivePlayer(p.x, p.y + 140);
+    player.regen = true;
+    player.aimX = 0; player.aimY = -1;
+    snapCamera(player.x, player.y);
+    if (purified && !p.boss && p.zone) emitEv('purify', p.id);
+    if (purified && p.boss) {
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU, d = rand(60, 260);
+        splash(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, rand(12, 26), RAINBOW[i % RAINBOW.length]);
+      }
+      setTimeout(() => {
+        for (const c of RAINBOW) burst(p.x, p.y, c, 6, 340, { size: 5.5, up: 140 });
+        showBanner('¡DASH CROMÁTICO!', 'Doble toque o botón ⚡', 2.6);
+      }, 450);
+    } else if (purified) {
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * TAU, d = rand(60, p.zone.r * 0.9);
+        splash(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, rand(12, 24), RAINBOW[i % RAINBOW.length]);
+      }
+      setTimeout(() => {
+        for (const c of RAINBOW) burst(p.x, p.y, c, 6, 320, { size: 5.5, up: 120 });
+        sparkles(p.x, p.y, 10, 300);
+        showBanner('¡LA PRADERA REVIVE!', 'Una Grieta menos', 2.4);
+      }, 450);
+      discoverFragment('rift' + p.id, 900);
+    }
+  });
+  if (openShop) openShopHook?.();
+}
+
+export function dungeonInfo(out) {
+  out.inDungeon = dungeon.active;
+  const abyss = dungeon.mode === 'abyss';
+  out.wave = abyss ? dungeon.wave + 1 : Math.min(WAVES.length, dungeon.wave + 1);
+  out.waves = abyss ? '∞' : WAVES.length;
+  out.remaining = aliveCount() + queue.length;
+  out.bossFight = dungeon.active && dungeon.bossFight;
+  const b = dungeon.boss;
+  out.bossFrac = b ? Math.max(0, b.hp / b.max) : 0;
+  out.bossP2 = !!(b && b.p2);
+  return out;
+}
+
+export function updateDungeon(dt) {
+  if (!dungeon.active || dungeon.busy) return;
+  const st = dungeon.state;
+  if (player.dead && st !== 'dying' && st !== 'defeat' && st !== 'victory' && st !== 'cleared') {
+    dungeon.state = 'dying';
+    dungeon.timer = 1.1;
+    return;
+  }
+  dungeon.timer -= dt;
+  switch (st) {
+    case 'pre':
+      if (dungeon.timer <= 0) {
+        dungeon.crystalT = TUNING.crystalEvery;
+        if (dungeon.bossFight) { dungeon.state = 'boss'; showBanner('EL TINTERO MAYOR', '¡Purifica la Pradera!', 2); cornerCrystals(); }
+        else { startIntro(); seedCrystals(); }
+      }
+      break;
+    case 'boss':
+      dungeon.crystalT -= dt;
+      if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; cornerCrystals(); }
+      if (!dungeon.boss.alive) bossWin();
+      break;
+    case 'intro':
+      if (dungeon.timer <= 0) { queueWave(); dungeon.state = 'fight'; }
+      break;
+    case 'fight': {
+      // Aparición con charco de tinta como aviso
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const q = queue[i];
+        if (q.delay > 0) { q.delay -= dt; continue; }
+        q.puddle -= dt;
+        if (q.puddle <= 0) {
+          const e = spawnEnemy(q.type, q.x, q.y, { king: q.king });
+          if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
+          if (e && !q.king && Math.random() < shieldChance()) giveShield(e);
+          burst(q.x, q.y, COLORS.ink, q.king ? 24 : 10, q.king ? 300 : 180, { size: 4.5, up: 80 });
+          if (q.king) { addShake(0.6); haptic([30, 30, 60]); showBanner('¡BRUTO REY!', 'Esquiva su onda de tinta', 1.8); }
+          queue.splice(i, 1);
+        }
+      }
+      // Cristales de los 3 colores cada 5 s en puntos seguros (obliga a moverse)
+      dungeon.crystalT -= dt;
+      if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
+      if (!queue.length && aliveCount() === 0) {
+        if (dungeon.mode === 'abyss') abyssCleared();
+        else if (dungeon.wave >= WAVES.length - 1) victory();
+        else {
+          dungeon.state = 'between';
+          dungeon.timer = 1.8;
+          dungeon.blessDue = true;
+          showBanner('¡OLEADA SUPERADA!', '', 1.6);
+          sparkles(player.x, player.y, 6, 220);
+        }
+      }
+      break;
+    }
+    case 'between':
+      if (dungeon.timer <= 0) {
+        const cards = dungeon.blessDue && !player.dead ? rollCards(3) : [];
+        dungeon.blessDue = false;
+        if (cards.length) offerBlessing(cards);
+        else { dungeon.wave++; startIntro(); }
+      }
+      break;
+    case 'bless':   // esperando a que el jugador elija carta (main.js congela la simulación)
+      break;
+    case 'victory':
+      dungeon.fxT -= dt;
+      if (dungeon.fxT <= 0 && dungeon.timer > 2) { // fuegos arcoíris
+        dungeon.fxT = 0.22;
+        const x = player.x + rand(-170, 170), y = player.y + rand(-260, 40);
+        burst(x, y, pick(RAINBOW), 12, 260, { size: 5, life: 0.7 });
+        sparkles(x, y, 3, 200);
+      }
+      dungeon.allMagnet = dungeon.timer < 3.6;
+      if (dungeon.timer <= 0 || (dungeon.allMagnet && coins.count === 0 && dungeon.timer < 2.2)) cleared();
+      break;
+    case 'dying':
+      if (dungeon.timer <= 0) {
+        dungeon.state = 'defeat';
+        input.enabled = false;
+        const L = dungeon.lobby, m = dungeon.mode;
+        showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
+          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : 'REINTENTAR CALABOZO',
+          {
+            map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
+            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : 'Kromi se derramó en la Arena…',
+            extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : '',
+          });
+      }
+      break;
+  }
+}
+
+// Capa de suelo: charcos de tinta que anuncian la aparición de un enemigo.
+export function drawDungeonGround(ctx, time) {
+  if (!dungeon.active) return;
+  if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
+  for (const q of queue) {
+    if (q.delay > 0) continue;
+    const k = 1 - q.puddle / (q.king ? PUDDLE * 1.8 : PUDDLE), r = (12 + 30 * k) * (q.king ? 1.8 : 1), wob = 1 + 0.08 * Math.sin(time * 18 + q.x);
+    ctx.beginPath();
+    ctx.ellipse(q.x, q.y + 14, r * wob, r * 0.42 / wob, 0, 0, TAU);
+    ctx.fillStyle = COLORS.inkDark; ctx.fill();
+    ctx.lineWidth = OUTLINE_W * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.fillStyle = '#9B5DE5';
+    ctx.beginPath(); ctx.ellipse(q.x - r * 0.3, q.y + 10, r * 0.25, r * 0.08, 0, 0, TAU); ctx.fill();
+  }
+}

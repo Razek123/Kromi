@@ -1,0 +1,12 @@
+# Netlify: el service worker y el manifiesto nunca se cachean, así los beta testers reciben cada versión nueva.
+/sw.js
+  Cache-Control: no-cache
+/manifest.json
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+# Los archivos con hash de Vite son inmutables.
+/assets/*.js
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*.css
+  Cache-Control: public, max-age=31536000, immutable

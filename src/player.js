@@ -1,0 +1,376 @@
+// Kromi: movimiento, física gelatinosa, estómago de pigmentos, disparo y Rayo Arcoíris.
+import { TUNING, PIGMENTS, PIGMENT_KEYS, COLORS, RAINBOW, DASH } from './config.js';
+import { input, isHeld, keyHeld, consumePress } from './input.js';
+import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
+import { area } from './world.js';
+import { collideWalls } from './walls.js';
+import { fireShot, SHOT, beam, startBeam, updateBeam, blast } from './projectiles.js';
+import { freshPaintAt } from './world.js';
+import { inkAt, INK_SLOW } from './inkpools.js';
+import { run, perk } from './blessings.js';
+import { shoutText } from './reactions.js';
+import { burst, stamp, emit, haptic, sparkles, damageNumber, hitStop } from './fx.js';
+import { addShake, camera } from './camera.js';
+import { view } from './canvas.js';
+import { clamp, damp, rand, pick } from './utils/math.js';
+import { makeKromiState } from './render/kromi.js';
+import { animate, makeAnim } from './animator.js';
+import { collideProps } from './props.js';
+import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
+
+export const player = makeKromiState({
+  vx: 0, vy: 0, speed: 0, aimX: 0, aimY: 1, aimManual: false,   // aimManual: stick derecho arrastrado o mouse
+  squashV: 0, blinkT: 2, cd: 0, trailAcc: 0, t: 0,
+  stomach: { red: 0, cyan: 0, gold: 0 },
+  rainbowReady: false,
+  hp: TUNING.maxHp, maxHp: TUNING.maxHp, invuln: 0, hurtT: 0, sinceHurt: 99, dead: false, deadT: 0,
+  essence: 0, regen: true, absorbs: 0,
+  // Dash Cromático (se desbloquea al vencer al jefe)
+  canDash: false, dashT: 0, dashCd: 0, dashCdMax: DASH.cd, dashX: 0, dashY: 1,
+  // Estadísticas que modifican las mejoras de la tienda (upgrades.js → applyUpgrades)
+  capMul: 1, stomachMax: 100, magnetMul: 1, beamDur: TUNING.rainbowDur, beamDpsMul: 1, speedMul: 1,
+  // v2.2: masa dinámica (0..1 → hasta +20% de tamaño), Deslizamiento sobre pintura fresca, tinta pegajosa
+  mass: 0, slide: false, onInk: false, slideT: 0, dashId: 0,
+});
+const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
+const RAM = { fill: 0.6, stun: 1.2, dmg: 10, knock: 520 };
+const MASS_GROW = 0.2;
+const RAINBOW_ON_CLEAN = 0.02, RAINBOW_ON_SWALLOW = 0.35;
+
+export function resetPlayer(x, y) {
+  Object.assign(player, { x, y, vx: 0, vy: 0, squash: 0, squashV: 0, stretch: 1, cd: 0, current: null, rainbowReady: false, mass: 0, r: TUNING.kromiR });
+  player.stomach.red = player.stomach.cyan = player.stomach.gold = 0;
+  revivePlayer(x, y);
+}
+
+// Coloca a Kromi con la vida llena (reintento, regreso al mapa, reaparición).
+export function revivePlayer(x, y) {
+  Object.assign(player, { x, y, vx: 0, vy: 0, hp: player.maxHp, dead: false, deadT: 0, invuln: 1.2, hurtT: 0, sinceHurt: 99, dashT: 0, dashCd: 0, anim: makeAnim() });
+}
+
+// Daño a Kromi. Devuelve true si el golpe se aplicó (no estaba invulnerable).
+export function hurtPlayer(dmg, dx, dy, force = 1) {
+  const p = player;
+  if (p.dead || p.invuln > 0) return false;
+  p.hp = Math.max(0, p.hp - dmg);
+  p.invuln = TUNING.invuln;
+  p.hurtT = 1;
+  p.anim.hurtQ = true;
+  p.sinceHurt = 0;
+  p.vx += dx * 260 * force; p.vy += dy * 260 * force;
+  p.squashV += 9;
+  damageNumber(p.x, p.y - p.r * 1.6, dmg, '#FF4D6D', dmg >= 15);
+  burst(p.x, p.y, COLORS.mint, 8, 200, { size: 4 });
+  burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 46, life: 0.3 });
+  addShake(0.35);
+  haptic(dmg >= 15 ? [30, 30, 30] : 25);
+  if (p.hp > 0) sfxHurt();
+  if (p.hp <= 0) {
+    sfxDeath();
+    p.dead = true;
+    p.deadT = 0;
+    beam.active = false;
+    // Kromi "se derrama": estallido de gelatina
+    for (const col of [COLORS.mint, COLORS.mintLight, ...RAINBOW]) burst(p.x, p.y, col, 5, 320, { size: 5.5, life: 0.8 });
+    burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 110, life: 0.5 });
+    stamp(p.x, p.y + p.r * 0.5, 18, COLORS.mint);
+    addShake(0.7);
+    haptic([60, 40, 120]);
+  }
+  return true;
+}
+
+export function absorb(type, x, y) {
+  const p = player, s = p.stomach;
+  const cap = p.stomachMax;  // Estómago Prisma: cada cristal llena lo mismo del medidor, pero rinde más disparos
+  s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul);
+  sfxCrystal();
+  p.absorbs++;
+  p.current = type;           // el disparo cambia al último color absorbido
+  p.squashV += 7;             // "gulp"
+  p.coreFlash = 1;
+  const c = PIGMENTS[type].color;
+  burst(x, y, c, 10, 190, { size: 4.5 });
+  burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 40, life: 0.35 });
+  sparkles(x, y, 3, 160);
+  haptic(8);
+  checkRainbow();
+  if (run.volatile) blast(p.x, p.y, 135, perk.volatileDmg(), c);   // Cristales Volátiles
+}
+
+function checkRainbow() {
+  const p = player, s = p.stomach, cap = p.stomachMax;
+  if (!p.rainbowReady && PIGMENT_KEYS.every((k) => s[k] >= cap - 0.001)) {
+    p.rainbowReady = true;    // se queda cargado hasta usarlo
+    haptic([20, 40, 20]);
+    for (const col of RAINBOW) burst(p.x, p.y, col, 3, 260, { size: 4.5 });
+    sparkles(p.x, p.y, 6, 260);
+  }
+}
+
+// Carga Arcoíris instantánea (fracción del estómago en los 3 colores): limpiar tinta, tragar tinta
+export function addRainbowCharge(frac) {
+  const p = player, cap = p.stomachMax;
+  if (p.rainbowReady || beam.active) return;
+  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac);
+  checkRainbow();
+}
+export const rainbowOnClean = (n) => addRainbowCharge(RAINBOW_ON_CLEAN * n);   // main.js lo conecta a inkpools
+
+// Parry "Tragar Tinta": el Dash intercepta una bola de tinta enemiga
+export function swallowInk(x, y) {
+  const p = player;
+  shoutText(p.x, p.y - p.r * 2.2, '¡TRAGADO!', '#FFFFFF', '#9B5DE5');
+  addRainbowCharge(RAINBOW_ON_SWALLOW);
+  p.coreFlash = 1; p.squashV += 10; p.swallowT = 1;
+  p.invuln = Math.max(p.invuln, 0.3);
+  burst(x, y, '#9B5DE5', 8, 200, { size: 4, life: 0.35 });
+  burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 70, life: 0.3 });
+  for (const col of RAINBOW) burst(p.x, p.y, col, 2, 240, { size: 4 });
+  sparkles(p.x, p.y, 5, 220);
+  hitStop(0.06);
+  addShake(0.2);
+  haptic([10, 20, 30]);
+  sfxSwallow();
+  swallowHook?.();
+}
+let swallowHook = null;
+export function setSwallowHook(fn) { swallowHook = fn; }
+const stomachFill = (p) => (p.stomach.red + p.stomach.cyan + p.stomach.gold) / (3 * p.stomachMax);
+
+function selectPigment(type) {
+  if (player.stomach[type] > 0) { player.current = type; player.squashV += 3; player.coreFlash = 1; }
+}
+
+function shoot() {
+  const p = player, cm = perk.shotCost();
+  let type = p.current;
+  if (type && p.stomach[type] < SHOT[type].cost * cm) {
+    type = PIGMENT_KEYS.find((k) => p.stomach[k] >= SHOT[k].cost * cm) || null;
+    p.current = type;
+  }
+  const shot = type || 'mint';
+  const d = SHOT[shot];
+  if (type) p.stomach[type] -= d.cost * cm;
+  let ax = p.aimX, ay = p.aimY;
+  if (d.spread) {
+    const a = Math.atan2(ay, ax) + rand(-d.spread, d.spread);
+    ax = Math.cos(a); ay = Math.sin(a);
+  }
+  fireShot(shot, p.x + ax * p.r * 0.9, p.y + ay * p.r * 0.9, ax, ay);
+  if (run.triple) {   // Escupitajo Triple: abanico
+    const a = Math.atan2(ay, ax);
+    for (const o of [-0.24, 0.24]) fireShot(shot, p.x + Math.cos(a + o) * p.r * 0.9, p.y + Math.sin(a + o) * p.r * 0.9, Math.cos(a + o), Math.sin(a + o));
+  }
+  sfxShot(shot);
+  p.cd = d.cd * perk.shotCd();
+  p.vx -= ax * d.recoil; p.vy -= ay * d.recoil;
+  p.squashV -= d.kick;        // se estira al escupir
+  p.shootFlash = 1;
+  p.attackT = 0.18;
+  p.anim.atkQ = true;         // animación de escupir
+}
+
+function startDash(mx, my, mag) {
+  const p = player;
+  let dx = p.aimX, dy = p.aimY;
+  if (mag > 0.1) { dx = mx / mag; dy = my / mag; }
+  else if (p.speed > 30) { dx = p.vx / p.speed; dy = p.vy / p.speed; }
+  p.dashX = dx; p.dashY = dy;
+  p.dashT = DASH.time;
+  p.anim.dashQ = true;
+  p.dashCd = DASH.cd * perk.dashCd();
+  p.dashId++;
+  p.ram = stomachFill(p) >= RAM.fill;   // panza llena: embestida que aturde Goteros
+  p.invuln = Math.max(p.invuln, DASH.invuln);
+  p.squashV -= 9;
+  sfxDash();
+  haptic(12);
+  for (const c of RAINBOW) burst(p.x, p.y, c, 2, 180, { size: 4 });
+  burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 50, life: 0.25 });
+}
+
+function fireRainbow() {
+  const p = player;
+  p.rainbowReady = false;
+  p.stomach.red = p.stomach.cyan = p.stomach.gold = 0;
+  p.current = null;
+  startBeam(Math.atan2(p.aimY, p.aimX));
+  addShake(0.55);
+  haptic([30, 20, 60]);
+  p.squashV += 10;
+  for (const col of RAINBOW) burst(p.x, p.y, col, 4, 320, { size: 5 });
+  sparkles(p.x, p.y, 6, 300);
+}
+
+const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1 };
+
+export function updatePlayer(dt, active, time) {
+  const p = player;
+  p.t += dt;
+  // Vida: invulnerabilidad, regeneración fuera de combate (solo si está permitida) y muerte
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.hurtT = Math.max(0, p.hurtT - dt * 3);
+  p.sinceHurt += dt;
+  if (p.dead) { p.deadT += dt; return; }
+  if (p.regen && p.sinceHurt > TUNING.regenDelay && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + TUNING.regenRate * dt);
+  const mx = active ? input.move.x : 0, my = active ? input.move.y : 0;
+  const mag = Math.hypot(mx, my);
+
+  // Masa dinámica: crece suave con el pigmento acumulado (radio de colisión incluido)
+  p.mass = damp(p.mass, stomachFill(p), 4, dt);
+  p.r = TUNING.kromiR * (1 + MASS_GROW * p.mass);
+  // Guerra de Pintura: pintura propia reciente = Deslizamiento; tinta enemiga = pegajosa
+  const fx = p.x, fy = p.y + p.r * 0.6;
+  p.onInk = inkAt(fx, fy);
+  p.slide = !p.onInk && freshPaintAt(fx, fy);
+  p.swallowT = Math.max(0, (p.swallowT || 0) - dt * 3);
+
+  // Movimiento con aceleración suave
+  const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed : p.onInk ? INK_SLOW : 1);
+  p.dashCd = Math.max(0, p.dashCd - dt * (p.slide ? SLIDE.dashRecharge : 1));
+  if (active && consumePress('dash') && p.canDash && p.dashCd <= 0 && !beam.active) startDash(mx, my, mag);
+  if (p.dashT > 0) {
+    // Impulso fijo + estela arcoíris
+    p.dashT -= dt;
+    p.vx = p.dashX * DASH.speed; p.vy = p.dashY * DASH.speed;
+    stamp(p.x + rand(-6, 6), p.y + p.r * 0.4 + rand(-4, 4), rand(6, 10), RAINBOW[(p.t * 30 | 0) % RAINBOW.length]);
+    emit(p.x, p.y, pick(RAINBOW), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4 });
+    if (p.ram) ramGoteros(p);
+    if (p.dashT <= 0) {
+      p.vx *= 0.45; p.vy *= 0.45;
+      if (run.dashBoom) blast(p.x, p.y, 100, perk.dashBoomDmg(), COLORS.orange);   // Dash Explosivo
+    }
+  } else {
+    p.vx = damp(p.vx, mx * sp, TUNING.accel, dt);
+    p.vy = damp(p.vy, my * sp, TUNING.accel, dt);
+  }
+  const m = area.wall + p.r * 0.8;
+  p.x = clamp(p.x + p.vx * dt, m, area.w - m);
+  p.y = clamp(p.y + p.vy * dt, m, area.h - m);
+  for (const t of targets) {
+    if (!t.alive || t.grow < 1) continue;
+    const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy), m = p.r + t.r * t.grow;
+    if (d < m && d > 0.001) { p.x += (dx / d) * (m - d); p.y += (dy / d) * (m - d); }
+  }
+  collideProps(p, p.r * 0.45, p.r * 0.6);
+  collideWalls(p, p.r * 0.45, p.r * 0.6);
+
+  // Squash & stretch
+  p.speed = Math.hypot(p.vx, p.vy);
+  if (p.speed > 20) p.moveAngle = Math.atan2(p.vy, p.vx);
+  p.stretch = damp(p.stretch, 1 + 0.28 * Math.min(1, p.speed / TUNING.speed), 10, dt);
+  p.squashV += (-TUNING.squashK * p.squash - TUNING.squashC * p.squashV) * dt;
+  p.squash = clamp(p.squash + p.squashV * dt, -TUNING.squashMax, TUNING.squashMax);
+
+  // Deslizamiento: rastro brillante
+  if (p.slide && p.speed > 60) {
+    p.slideT -= dt;
+    if (p.slideT <= 0) {
+      p.slideT = 0.05;
+      emit(p.x + rand(-p.r, p.r) * 0.5, p.y + p.r * 0.5, '#ffffff', { kind: 1, life: 0.35, size: rand(5, 8), vx: -p.vx * 0.15, vy: -p.vy * 0.15 });
+      emit(p.x, p.y + p.r * 0.55, pick(RAINBOW), { vx: -p.vx * 0.3 + rand(-30, 30), vy: -p.vy * 0.3 + rand(-30, 30), life: 0.3, size: 3.5 });
+    }
+  } else if (p.onInk && p.speed > 40 && Math.random() < 0.2) {
+    emit(p.x + rand(-p.r, p.r) * 0.5, p.y + p.r * 0.6, COLORS.ink, { vx: rand(-20, 20), vy: rand(-50, -10), grav: 200, life: 0.4, size: 3 });
+  }
+
+  // Apuntado twin-stick: el stick derecho arrastrado (o el mouse en PC) manda; si no, auto-apuntado
+  // a la diana más cercana y, sin dianas, hacia donde camina.
+  const A = input.aim, M = input.mouse;
+  let manual = false, fireHeld = false;
+  if (active && A.active && A.manual) {
+    p.aimX = A.x; p.aimY = A.y; manual = true; fireHeld = true;
+  } else if (active && M.on && !input.usingTouch) {
+    const wx = camera.x + M.x / view.scale - view.w / 2, wy = camera.y + M.y / view.scale - view.h / 2;
+    const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
+    if (d > 8) { p.aimX = dx / d; p.aimY = dy / d; manual = true; }
+    fireHeld = M.down;
+  }
+  p.aimManual = manual;
+  const tgt = active && !manual ? nearestTarget(p.x, p.y, TUNING.aimRange) : null;
+  if (tgt) {
+    const dx = tgt.x - p.x, dy = tgt.y - p.y, d = Math.hypot(dx, dy) || 1;
+    p.aimX = dx / d; p.aimY = dy / d;
+  } else if (!manual && mag > 0.1) {
+    p.aimX = mx / mag; p.aimY = my / mag;
+  }
+
+  // Timers de expresión
+  p.cd -= dt;
+  p.attackT = Math.max(0, p.attackT - dt);
+  p.shootFlash = Math.max(0, p.shootFlash - dt * 4);
+  p.coreFlash = Math.max(0, p.coreFlash - dt * 2.5);
+  p.blinkT -= dt;
+  if (p.blinkT <= 0) { p.blink = 1; p.blinkT = rand(2, 5); }
+  p.blink = Math.max(0, p.blink - dt * 7);
+
+  if (active) {
+    for (const k of PIGMENT_KEYS) if (consumePress('pig-' + k)) selectPigment(k);
+
+    // Toque rápido en el stick derecho (o Espacio): disparo con auto-apuntado.
+    // Mantener y arrastrar (o clic sostenido): disparo continuo hacia donde apuntas.
+    if (consumePress('fire')) p.fireQ = 0.35;     // el toque espera al enfriamiento del disparo
+    p.fireQ = Math.max(0, (p.fireQ || 0) - dt);
+    const wantFire = p.fireQ > 0 || fireHeld || keyHeld('Space');
+    if (!beam.active && p.cd <= 0 && wantFire) { shoot(); p.fireQ = 0; }
+
+    if (consumePress('rainbow')) {
+      if (p.rainbowReady && !beam.active) fireRainbow();
+      else if (!beam.active) p.squashV -= 2; // "aún no"
+    }
+
+    if (beam.active) {
+      const bt = nearestTarget(p.x, p.y, TUNING.beamLen * 0.9);
+      let desired = beam.angle;
+      if (manual) desired = Math.atan2(p.aimY, p.aimX);          // el stick derecho guía el rayo
+      else if (bt) desired = Math.atan2(bt.y - p.y, bt.x - p.x);
+      else if (mag > 0.1) desired = Math.atan2(my, mx);
+      updateBeam(dt, p.x + Math.cos(beam.angle) * p.r * 0.45, p.y + p.r * 0.25 + Math.sin(beam.angle) * p.r * 0.45, desired, time);
+      p.aimX = Math.cos(beam.angle); p.aimY = Math.sin(beam.angle);
+      p.shootFlash = 1;
+    }
+
+    // Rastro de pintura viva
+    p.trailAcc += p.speed * dt;
+    if (p.trailAcc > 14) {
+      p.trailAcc = 0;
+      const charged = p.current && p.stomach[p.current] > 0;
+      if (charged || beam.active) { // rastro vivo solo con carga
+        const c = beam.active ? pick(RAINBOW) : PIGMENTS[p.current].color;
+        stamp(p.x + rand(-7, 7), p.y + p.r * 0.55 + rand(-4, 4), rand(4, 7), c);
+        if (Math.random() < 0.3) emit(p.x + rand(-p.r, p.r) * 0.6, p.y + p.r * 0.4, c, { vx: rand(-30, 30), vy: rand(-60, -10), grav: 300, life: 0.45, size: 3.5 });
+      }
+    }
+  }
+
+  // Ojos: siguen el apuntado con suavizado
+  if (beam.active) p.attackT = Math.max(p.attackT, 0.05); // boca abierta mientras dura el rayo
+  if (p.aimX > 0.2) p.facing = 1; else if (p.aimX < -0.2) p.facing = -1;
+  // En el Dash mira hacia donde embiste (la estela del frame queda siempre detrás)
+  if (p.dashT > 0 && Math.abs(p.dashX) > 0.15) p.facing = p.dashX > 0 ? 1 : -1;
+  // Máquina de estados de animación (atlas frame-by-frame)
+  ANIM_IN.beam = beam.active;
+  ANIM_IN.moving = p.speed > 45 && p.dashT <= 0;
+  ANIM_IN.slide = p.slide;
+  ANIM_IN.speedK = clamp(p.speed / (TUNING.speed * p.speedMul || 1), 0.75, 1.3);
+  animate(p.anim, dt, ANIM_IN);
+  p.lookX = damp(p.lookX, p.aimX, 12, dt);
+  p.lookY = damp(p.lookY, p.aimY, 12, dt);
+}
+
+// Embestida: con el estómago ≥ 60%, el Dash atropella y aturde Goteros (uno por Dash cada vez)
+function ramGoteros(p) {
+  for (const t of targets) {
+    if (!t.alive || t.type !== 'gotero' || t.rammed === p.dashId || t.grow < 1) continue;
+    const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1;
+    if (d > p.r + t.r + 10) continue;
+    t.rammed = p.dashId;
+    t.stun = RAM.stun;
+    damageTarget(t, RAM.dmg, dx / d, dy / d, { knock: RAM.knock, color: COLORS.mint, numColor: '#FFFFFF' });
+    burst(t.x, t.y, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.3 });
+    sparkles(t.x, t.y - t.r, 4, 200);
+    addShake(0.2);
+    sfxRam();
+  }
+}

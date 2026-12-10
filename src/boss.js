@@ -1,0 +1,306 @@
+// El Tintero Mayor (boss-tintero.webp): jefe final de la Pradera Prisma. Es un enemigo más de enemies.js
+// (le pegan disparos y Rayo), pero con su propia IA de 2 fases y telegrafiados muy claros:
+//  Fase 1 (100–50%): avance pesado, aplastón con círculo rojo (1 s) + anillo de 6 gotas, invoca Goteros.
+//  Fase 2 (<50%):    más rápido, ráfagas de 3 proyectiles y embestidas con carril rojo de aviso.
+import { BOSS, COLORS, RAINBOW, OUTLINE_W } from './config.js';
+import { TAU, rand, clamp, easeOutBack } from './utils/math.js';
+import { sprites, silhouette, atlases } from './assets.js';
+import { area } from './world.js';
+import { collideWalls } from './walls.js';
+import { fireInk } from './projectiles.js';
+import { dropInk } from './inkpools.js';
+import { hurtPlayer } from './player.js';
+import { enemies, spawnEnemy } from './enemies.js';
+import { burst, splash, sparkles, haptic, emit } from './fx.js';
+import { addShake } from './camera.js';
+import { showBanner } from './hud.js';
+import { OUT, floorShadow } from './render/toon.js';
+import { sfxSlam, sfxRoar, sfxCharge, sfxBossShot } from './audio.js';
+
+export function initBoss(e) {
+  Object.assign(e, {
+    bs: 'intro', bt: 1.2, p2: false, invul: true, z: 0, sx: 0, sy: 0, tx: 0, ty: 0, ddx: 0, ddy: 1,
+    cdSlam: 2.2, cdSummon: 4.5, cdBurst: 1.5, cdDash: 3, shots: 0, shotT: 0, stepT: 0, lean: 0, moved: 0,
+    // Animación (animator.js): impacto del aplastón (frame 3 de slam), cierre de la ráfaga y mareo tras chocar
+    slamHit: 0, burstRec: 0, dazed: false, burstTellDur: BOSS.burstTell,
+  });
+}
+
+const addsAlive = () => { let n = 0; for (const e of enemies) if (e.alive && e.type !== 'tintero') n++; return n; };
+
+function setState(e, s, t) { e.bs = s; e.bt = t; }
+
+function landSlam(e, pl) {
+  const B = BOSS;
+  e.slamHit = 0.24;   // frame 3 (impacto) exactamente al aterrizar
+  addShake(0.75);
+  haptic([40, 30, 40]);
+  sfxSlam();
+  for (let i = 0; i < 3; i++) { const a = rand(0, TAU); dropInk(e.x + Math.cos(a) * B.slamR * 0.8, e.y + e.r * 0.5 + Math.sin(a) * B.slamR * 0.4, rand(36, 48), 6); }
+  splash(e.x, e.y + e.r * 0.6, 60, COLORS.ink);
+  burst(e.x, e.y + e.r * 0.5, COLORS.ink, 18, 360, { size: 6, life: 0.6 });
+  burst(e.x, e.y + e.r * 0.5, '#ffffff', 1, 0, { kind: 2, size: B.slamR * 2, life: 0.35 });
+  const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;
+  if (!pl.dead && d < B.slamR + pl.r * 0.5) hurtPlayer(B.slamDmg, dx / d, dy / d, 2.2);
+  // Anillo de gotas esquivables (desfasado en cada aplastón)
+  const off = rand(0, TAU);
+  for (let i = 0; i < B.ringN; i++) {
+    const a = off + (i / B.ringN) * TAU;
+    fireInk(e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r * 0.6, Math.cos(a), Math.sin(a), B.ringSpeed, B.inkDmg);
+  }
+}
+
+function summon(e) {
+  for (const side of [-1, 1]) {
+    const x = clamp(e.x + side * (e.r + 70), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 40, area.wall + 60, area.h - area.wall - 60);
+    const g = spawnEnemy('gotero', x, y);
+    if (g) { burst(x, y, COLORS.ink, 12, 200, { size: 4.5, up: 90 }); splash(x, y + 10, 22, COLORS.ink); }
+  }
+  e.hit = 0.8;
+}
+
+export function updateBoss(e, dt, pl) {
+  const B = BOSS, T = e.T;
+  e.bt -= dt;
+  e.slamHit = Math.max(0, e.slamHit - dt);
+  e.burstRec = Math.max(0, e.burstRec - dt);
+  const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+  let tx = 0, ty = 0;
+  const speed = e.p2 ? B.speed2 : T.speed;
+
+  // Cambio de fase: rugido, onda que empuja y breve invulnerabilidad
+  if (!e.p2 && e.hp <= e.max * 0.5 && e.bs !== 'slamAir') {
+    e.p2 = true; e.invul = true; e.z = 0;
+    setState(e, 'roar', B.roar);
+    showBanner('¡FASE 2!', 'El Tintero se enfurece', 1.8);
+    sfxRoar();
+    addShake(0.9);
+    haptic([60, 40, 60]);
+    for (const c of RAINBOW) burst(e.x, e.y, c, 2, 300, { size: 5 });
+    burst(e.x, e.y, COLORS.ink, 24, 420, { size: 6, life: 0.7 });
+    if (d < 300 && !pl.dead) { pl.vx += nx * 520; pl.vy += ny * 520; }
+  }
+
+  switch (e.bs) {
+    case 'intro':
+    case 'roar':
+      e.hit = Math.max(e.hit, 0.5 + 0.5 * Math.sin(e.bt * 30));
+      if (e.bt <= 0) { e.invul = false; setState(e, 'walk', 0); }
+      break;
+    case 'walk': {
+      tx = nx * speed; ty = ny * speed;
+      // Pasos pesados
+      e.stepT -= dt;
+      if (e.stepT <= 0) { e.stepT = e.p2 ? 0.42 : 0.62; addShake(0.12); emit(e.x + rand(-30, 30), e.y + e.r * 0.8, COLORS.ink, { vx: rand(-40, 40), vy: -40, grav: 300, life: 0.4, size: 4 }); }
+      if (!e.p2) {
+        e.cdSlam -= dt; e.cdSummon -= dt;
+        if (e.cdSummon <= 0 && addsAlive() < B.maxAdds) { e.cdSummon = B.summonCd; summon(e); }
+        else if (e.cdSlam <= 0 && d < 560) {
+          // Marca el círculo donde está Kromi (no lo persigue: se puede esquivar)
+          e.tx = clamp(pl.x, area.wall + 70, area.w - area.wall - 70);
+          e.ty = clamp(pl.y, area.wall + 90, area.h - area.wall - 50);
+          setState(e, 'slamTell', B.slamTell);
+        }
+      } else {
+        e.cdDash -= dt; e.cdBurst -= dt;
+        if (e.cdDash <= 0 && d < 700) {
+          e.ddx = nx; e.ddy = ny;           // dirección fija desde el aviso
+          setState(e, 'dashTell', B.dashTell);
+          sfxCharge(false);
+        } else if (e.cdBurst <= 0 && d < 640) {
+          setState(e, 'burstTell', B.burstTell);
+        }
+      }
+      break;
+    }
+    case 'slamTell':
+      if (e.bt <= 0) { e.sx = e.x; e.sy = e.y; setState(e, 'slamAir', B.slamAir); }
+      break;
+    case 'slamAir': {
+      const k = 1 - Math.max(0, e.bt) / B.slamAir;
+      e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k;
+      e.z = Math.sin(k * Math.PI) * 150;
+      e.vx = e.vy = 0;
+      if (e.bt <= 0) { e.z = 0; e.x = e.tx; e.y = e.ty; landSlam(e, pl); e.cdSlam = B.slamCd; setState(e, 'recover', B.slamRecover); }
+      break;
+    }
+    case 'recover':
+      if (e.bt <= 0) { e.dazed = false; setState(e, 'walk', 0); }
+      break;
+    case 'burstTell':
+      if (e.bt <= 0) { e.shots = 3; e.shotT = 0; setState(e, 'burst', 1); }
+      break;
+    case 'burst':
+      e.shotT -= dt;
+      if (e.shotT <= 0 && e.shots > 0) {
+        e.shotT = B.burstGap; e.shots--;
+        fireInk(e.x + nx * e.r * 0.8, e.y - e.r * 0.3 + ny * e.r * 0.5, nx, ny, B.burstSpeed, B.inkDmg);
+        e.hit = 0.7; sfxBossShot();
+      }
+      if (e.shots === 0 && e.shotT <= 0) { e.cdBurst = B.burstCd; e.burstRec = 0.3; setState(e, 'walk', 0); }
+      break;
+    case 'dashTell':
+      e.lean = Math.min(1, e.lean + dt * 3);
+      if (e.bt <= 0) { e.moved = 0; setState(e, 'dash', B.dashTime); sfxCharge(true); }
+      break;
+    case 'dash': {
+      const px = e.x, py = e.y;
+      e.vx = e.ddx * B.dashSpeed; e.vy = e.ddy * B.dashSpeed;
+      e.x = clamp(e.x + e.vx * dt, area.wall + 40, area.w - area.wall - 40);
+      e.y = clamp(e.y + e.vy * dt, area.wall + 40, area.h - area.wall - 40);
+      collideWalls(e, 0, e.r * 0.8);
+      const step = Math.hypot(e.x - px, e.y - py);
+      if (Math.random() < 0.7) splash(e.x - e.ddx * 30 + rand(-20, 20), e.y + e.r * 0.6, rand(12, 22), COLORS.ink);
+      if (!pl.dead && d < e.r + pl.r) hurtPlayer(B.dashDmg, e.ddx, e.ddy, 2.5);
+      // Choca con un muro o el borde → aturdido
+      if (step < B.dashSpeed * dt * 0.4 || e.bt <= 0) {
+        e.dazed = e.bt > 0;   // chocó contra un muro: frame de mareo mientras se recupera
+        if (e.bt > 0) { addShake(0.6); burst(e.x + e.ddx * e.r, e.y, '#ffffff', 10, 260, { size: 4 }); haptic(30); }
+        e.lean = 0; e.cdDash = B.dashCd; e.vx *= 0.2; e.vy *= 0.2;
+        setState(e, 'recover', e.bt > 0 ? 1.0 : 0.5);
+      }
+      return; // movimiento propio
+    }
+  }
+
+  // Movimiento normal (no durante el salto ni la embestida)
+  if (e.bs !== 'slamAir') {
+    const k = 1 - Math.exp(-T.accel * dt);
+    e.vx += (tx - e.vx) * k; e.vy += (ty - e.vy) * k;
+    e.x = clamp(e.x + e.vx * dt, area.wall + 40, area.w - area.wall - 40);
+    e.y = clamp(e.y + e.vy * dt, area.wall + 40, area.h - area.wall - 40);
+    collideWalls(e, 0, e.r * 0.8);
+  }
+  // Contacto (no en el aire)
+  if (e.z < 20 && e.atkCd <= 0 && !pl.dead && d < e.r + pl.r + 6) {
+    if (hurtPlayer(T.dmg, nx, ny, 2)) e.atkCd = 1;
+  }
+  if (Math.abs(dx) > 16 && e.bs !== 'dash') e.face = dx > 0 ? 1 : -1;
+}
+
+// ---------- Dibujo ----------
+// Capa de suelo: círculo del aplastón y carril de la embestida.
+export function drawBossGround(ctx, e, time) {
+  if (!e || !e.alive) return;
+  const B = BOSS;
+  if (e.bs === 'slamTell' || e.bs === 'slamAir') {
+    const k = e.bs === 'slamTell' ? 1 - e.bt / B.slamTell : 1;
+    ctx.save();
+    ctx.translate(e.tx, e.ty);
+    ctx.fillStyle = 'rgba(255,77,109,0.18)';
+    ctx.beginPath(); ctx.arc(0, 0, B.slamR, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,77,109,0.35)';
+    ctx.beginPath(); ctx.arc(0, 0, B.slamR * k, 0, TAU); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#FF4D6D';
+    ctx.setLineDash([18, 12]); ctx.lineDashOffset = -time * 60;
+    ctx.beginPath(); ctx.arc(0, 0, B.slamR, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  if (e.bs === 'dashTell') {
+    const L = 560, W = e.r * 1.7, k = 1 - e.bt / B.dashTell;
+    ctx.save();
+    ctx.translate(e.x, e.y + e.r * 0.5);
+    ctx.rotate(Math.atan2(e.ddy, e.ddx));
+    ctx.fillStyle = `rgba(255,77,109,${0.15 + 0.2 * k})`;
+    ctx.beginPath(); ctx.roundRect(0, -W / 2, L, W, W / 2); ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = '#FF4D6D'; ctx.stroke();
+    // Chevrons que corren hacia delante
+    ctx.fillStyle = '#FF4D6D';
+    for (let i = 0; i < 5; i++) {
+      const x = ((time * 260 + i * 110) % L);
+      ctx.beginPath(); ctx.moveTo(x, -W * 0.28); ctx.lineTo(x + 26, 0); ctx.lineTo(x, W * 0.28); ctx.lineTo(x + 10, 0); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+export function drawBossShadow(ctx, e) {
+  const g = Math.max(0.01, easeOutBack(e.grow)) * (e.alive ? 1 : e.an.alpha), k = 1 / (1 + e.z / 160);
+  floorShadow(ctx, e.x, e.y + e.r * e.T.base, e.r * 1.25 * g * k, e.r * 0.32 * g * k);
+}
+
+export function drawBoss(ctx, e, time) {
+  const A = atlases.tintero;
+  if (A) { drawBossFrame(ctx, e, time, A); return; }
+  if (!e.alive) return;
+  const spr = sprites.tintero;
+  const g = Math.max(0.01, easeOutBack(e.grow));
+  const B = BOSS;
+  let sx = 1, sy = 1, jx = 0;
+  if (e.bs === 'slamTell') { const k = 1 - e.bt / B.slamTell; sx = 1 + 0.18 * k; sy = 1 - 0.16 * k; jx = Math.sin(time * 50) * 2 * k; }
+  else if (e.bs === 'slamAir') { sx = 0.88; sy = 1.14; }
+  else if (e.bs === 'dashTell') { jx = Math.sin(time * 70) * 4; sx = 1.08; sy = 0.94; }
+  else if (e.bs === 'burstTell') { const k = 1 - e.bt / B.burstTell; sx = sy = 1 + 0.12 * k; }
+  else if (e.bs === 'roar' || e.bs === 'intro') { const k = Math.sin(time * 18) * 0.05; sx = 1.1 + k; sy = 1.06 - k; jx = Math.sin(time * 60) * 3; }
+  const br = Math.sin(time * 2.2 + e.phase) * 0.03;
+  sx *= g * (1 + 0.12 * e.hit + br); sy *= g * (1 - 0.1 * e.hit - br);
+  const W = e.r * e.T.sw;
+  ctx.save();
+  ctx.translate(e.x + jx, e.y + e.r * e.T.base - e.z);
+  ctx.scale(e.face * sx, sy);
+  if (e.bs === 'dash') ctx.rotate(0.12 * Math.sign(e.ddx || 1) * e.face);
+  if (spr) {
+    const H = W / spr.aspect;
+    ctx.drawImage(spr.cv, -W / 2, -H, W, H);
+    // Fase 2: pulso rojizo de furia; telegrafiados en rosa; golpe en blanco
+    const tell = e.bs === 'slamTell' || e.bs === 'dashTell' || e.bs === 'burstTell';
+    if (e.p2) { ctx.globalAlpha = 0.12 + 0.1 * Math.sin(time * 6); ctx.drawImage(silhouette(spr, '#FF4D6D'), -W / 2, -H, W, H); }
+    if (tell) { ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 30); ctx.drawImage(silhouette(spr, '#FF4FA3'), -W / 2, -H, W, H); }
+    if (e.flash > 0) { ctx.globalAlpha = Math.min(1, e.flash); ctx.drawImage(silhouette(spr, '#ffffff'), -W / 2, -H, W, H); }
+    ctx.globalAlpha = 1;
+  } else drawBossVector(ctx, e, W, time);
+  ctx.restore();
+}
+
+// Frame del atlas (move / slam / barrage / hurt / defeat) anclado en su pivote. Los cuadros ya hacen el
+// gesto: el squash procedural se reduce a la mitad para no exagerarlo.
+function drawBossFrame(ctx, e, time, A) {
+  const a = e.an, list = A[a.state] || A.move, fr = list[Math.min(a.f, list.length - 1)];
+  const B = BOSS, live = e.alive;
+  const g = live ? Math.max(0.01, easeOutBack(e.grow)) : 1;
+  let sx = 1, sy = 1, jx = 0;
+  if (live) {
+    if (e.bs === 'slamTell') { const k = 1 - e.bt / B.slamTell; sx = 1 + 0.08 * k; sy = 1 - 0.07 * k; jx = Math.sin(time * 50) * 2 * k; }
+    else if (e.bs === 'slamAir') { sx = 0.95; sy = 1.06; }
+    else if (e.bs === 'dashTell') { jx = Math.sin(time * 70) * 4; }
+    else if (e.bs === 'roar' || e.bs === 'intro') { const k = Math.sin(time * 18) * 0.03; sx = 1.04 + k; sy = 1.02 - k; jx = Math.sin(time * 60) * 3; }
+  }
+  const br = live && a.state === 'move' ? Math.sin(time * 2.2 + e.phase) * 0.02 : 0;
+  sx *= g * (1 + 0.08 * e.hit + br); sy *= g * (1 - 0.06 * e.hit - br);
+  const k = (e.r * e.T.sw) / A.refW;
+  const W = fr.w * k, H = fr.h * k, X = -fr.ax * k, Y = -fr.ay * k;
+  const A0 = live ? 1 : a.alpha;
+  ctx.save();
+  ctx.translate(e.x + jx, e.y + e.r * e.T.base - e.z);
+  ctx.scale(e.face * sx, sy);
+  if (e.bs === 'dash' && live) ctx.rotate(0.12 * Math.sign(e.ddx || 1) * e.face);
+  ctx.globalAlpha = A0;
+  ctx.drawImage(fr.cv, X, Y, W, H);
+  if (live) {
+    // Fase 2: pulso rojizo de furia; telegrafiados en rosa; golpe en blanco
+    const tell = e.bs === 'slamTell' || e.bs === 'dashTell' || e.bs === 'burstTell';
+    if (e.p2) { ctx.globalAlpha = 0.12 + 0.1 * Math.sin(time * 6); ctx.drawImage(silhouette(fr, '#FF4D6D'), X, Y, W, H); }
+    if (tell) { ctx.globalAlpha = 0.22 + 0.16 * Math.sin(time * 30); ctx.drawImage(silhouette(fr, '#FF4FA3'), X, Y, W, H); }
+  }
+  if (e.flash > 0) { ctx.globalAlpha = A0 * Math.min(1, e.flash); ctx.drawImage(silhouette(fr, '#ffffff'), X, Y, W, H); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawBossVector(ctx, e, W, time) {
+  ctx.lineWidth = OUTLINE_W * 1.3; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
+  ctx.fillStyle = e.flash > 0 ? '#ffffff' : COLORS.ink;
+  ctx.beginPath(); ctx.ellipse(0, -W * 0.38, W * 0.42, W * 0.4, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, -6, W * 0.5, 14, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  // Corona
+  ctx.fillStyle = COLORS.gold;
+  ctx.beginPath();
+  ctx.moveTo(-34, -W * 0.72); ctx.lineTo(-38, -W * 0.92); ctx.lineTo(-16, -W * 0.8); ctx.lineTo(0, -W * 0.98);
+  ctx.lineTo(16, -W * 0.8); ctx.lineTo(38, -W * 0.92); ctx.lineTo(34, -W * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Ojos
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = COLORS.gold; ctx.beginPath(); ctx.ellipse(s * 24, -W * 0.45, 13, 11, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#1a1326'; ctx.beginPath(); ctx.ellipse(0, -W * 0.27, 30, 14 + Math.sin(time * 4) * 3, 0, 0, Math.PI); ctx.fill();
+}

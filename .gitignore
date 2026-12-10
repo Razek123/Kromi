@@ -1,0 +1,11 @@
+node_modules
+dist
+# Entregables locales (no van al repo)
+*.zip
+*.wav
+*-capturas.png
+kromi-v2*.png
+# Arte fuente pesado (~175 MB); el juego usa las versiones optimizadas de public/
+assets/sprites-src/
+assets/*-src.png
+raw-assets/

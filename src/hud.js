@@ -1,0 +1,500 @@
+// HUD estilo caramelo/arcade en DOM + CSS (bordes gruesos, relieve 3D, brillo, presión elástica).
+// Solo escribe en el DOM cuando un valor cambia.
+import { view } from './canvas.js';
+import { input, addButton, addVirtualButton, bindAimStick, setAimHome } from './input.js';
+import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
+import { beam, SHOT } from './projectiles.js';
+import { ESSENCE_URL } from './assets.js';
+import { sfxTap, sfxDeny, sfxCards, sfxPick } from './audio.js';
+
+const O = COLORS.outline;
+const ICONS = {
+  red: `<svg viewBox="-20 -22 40 44"><path d="M0-18L9-9V9L0 18L-9 9V-9Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-18L9-9V9L0 18Z" fill="rgba(35,33,54,.18)"/></svg>`,
+  cyan: `<svg viewBox="-20 -22 40 44"><path d="M0-17L11-3L0 16L-11-3Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-17L11-3L0 16L2-3Z" fill="rgba(35,33,54,.18)"/></svg>`,
+  gold: `<svg viewBox="-20 -22 40 44"><g stroke="${O}" stroke-width="3.2" fill="#fff"><circle cx="-6" cy="4" r="7.5"/><circle cx="6" cy="4" r="7.5"/><circle cx="0" cy="-4" r="8"/></g><ellipse cx="4" cy="-14" rx="6" ry="3" fill="#57B34B" stroke="${O}" stroke-width="2.5" transform="rotate(-28 4 -14)"/></svg>`,
+  mint: `<svg viewBox="-20 -22 40 44"><path d="M0-17C8-6 12 0 12 6A12 12 0 0 1-12 6C-12 0-8-6 0-17Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/></svg>`,
+  heart: `<svg viewBox="-20 -20 40 40"><path d="M0 15C-20 2-16-14-6-14C-2-14 0-10 0-8C0-10 2-14 6-14C16-14 20 2 0 15Z" fill="#FF4D6D" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="-7" cy="-7" rx="4" ry="2.4" fill="#fff" transform="rotate(-30 -7 -7)"/></svg>`,
+  drop: `<svg viewBox="-20 -22 40 44"><path d="M0-17C8-6 12 0 12 6A12 12 0 0 1-12 6C-12 0-8-6 0-17Z" fill="#4B3470" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="-4" cy="2" rx="2.5" ry="4" fill="#C9A8FF"/></svg>`,
+  bolt: `<svg viewBox="-20 -22 40 44"><path d="M4-19L-11 3H-1L-5 19L11-4H1Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M4-19L1-4H11L-5 19L-1 3Z" fill="rgba(35,33,54,.15)"/></svg>`,
+  rainbow: `<svg viewBox="-30 -24 60 40"><g fill="none" stroke-linecap="round"><path d="M-22 8A22 22 0 0 1 22 8" stroke="${O}" stroke-width="17"/><path d="M-22 8A22 22 0 0 1 22 8" stroke="#FF4D6D" stroke-width="5"/><path d="M-17 8A17 17 0 0 1 17 8" stroke="#FFD23F" stroke-width="5"/><path d="M-12 8A12 12 0 0 1 12 8" stroke="#29C5F6" stroke-width="5"/></g></svg>`,
+};
+
+const el = {};
+const last = {};
+
+export function initHud() {
+  const root = document.getElementById('hud');
+  root.innerHTML = `
+    <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="fill"></span><span class="ghost"></span></span></div>
+    <div id="pigs" class="candy panel">
+      ${PIGMENT_KEYS.map((k) => `<button class="orb candy" data-pig="${k}" style="--c:${PIGMENTS[k].color}" aria-label="${PIGMENTS[k].name}"><span class="fill"></span>${ICONS[k]}</button>`).join('')}
+    </div>
+    <div id="topr">
+      <div id="wave" class="candy hidden"><span class="lbl">OLEADA <b>1</b> / <i>3</i></span><span class="left">${ICONS.drop}<b>× 0</b></span></div>
+      <button id="ess" class="candy" type="button" aria-label="Tienda"><img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin'}))"><b>0</b><span class="plus">+</span></button>
+      <button id="btn-pause" class="candy" type="button" aria-label="Pausa"><span></span><span></span></button>
+    </div>
+    <div id="perks"></div>
+    <div id="toast" class="candy"><div class="k"></div><div class="m"></div></div>
+    <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
+    <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
+    <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
+    <div id="bossbar" class="candy hidden"><div class="name toon-text">EL TINTERO MAYOR</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div></div>
+    <div id="joy"><div id="joy-knob" class="candy"></div></div>
+    <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="icon">${ICONS.mint}</span></div></div>
+    <button id="btn-dash" class="btn candy hidden" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${ICONS.bolt}</span></button>
+    <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${ICONS.rainbow}</span></button>
+    <div id="fps"></div>`;
+  el.root = root;
+  el.orbs = {};
+  for (const k of PIGMENT_KEYS) {
+    el.orbs[k] = root.querySelector(`[data-pig="${k}"]`);
+    addButton('pig-' + k, el.orbs[k]);
+  }
+  el.aim = root.querySelector('#aim');
+  el.fire = root.querySelector('#aim-knob');
+  el.fireIcon = el.fire.querySelector('.icon');
+  bindAimStick(el.aim);
+  addVirtualButton('fire', el.fire);
+  el.rainbow = root.querySelector('#btn-rainbow');
+  el.label = root.querySelector('#rb-label');
+  el.dash = root.querySelector('#btn-dash');
+  addButton('dash', el.dash);
+  el.boss = root.querySelector('#bossbar');
+  el.joy = root.querySelector('#joy');
+  el.knob = root.querySelector('#joy-knob');
+  el.fps = root.querySelector('#fps');
+  addButton('rainbow', el.rainbow);
+  if (!DEBUG) el.fps.remove();
+  el.hp = root.querySelector('#hp');
+  el.wave = root.querySelector('#wave');
+  el.waveN = el.wave.querySelector('.lbl b');
+  el.waveT = el.wave.querySelector('.lbl i');
+  el.left = el.wave.querySelector('.left b');
+  el.ess = root.querySelector('#ess');
+  el.essN = el.ess.querySelector('b');
+  el.pauseBtn = root.querySelector('#btn-pause');
+  el.toast = root.querySelector('#toast');
+  document.body.appendChild(el.toast);   // por encima de la tienda y los menús
+  el.toastK = el.toast.querySelector('.k');
+  el.toastM = el.toast.querySelector('.m');
+  // Los toques en la barra superior no deben crear joystick ni llegar al canvas
+  for (const b of [el.ess, el.pauseBtn]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+  el.ess.onclick = () => hooks.shop?.();
+  el.pauseBtn.onclick = () => { sfxTap(); hooks.pause?.(); };
+  el.enter = root.querySelector('#btn-enter');
+  addButton('enter', el.enter);
+  el.banner = root.querySelector('#banner');
+  el.bannerT = el.banner.querySelector('.t');
+  el.bannerS = el.banner.querySelector('.s');
+  buildOverlays();
+}
+
+// ---------- Overlays fuera del HUD: derrota e iris ----------
+function buildOverlays() {
+  const d = document.createElement('div');
+  d.id = 'defeat';
+  d.className = 'hidden';
+  d.innerHTML = `
+    <div class="panel candy wide">
+      <div class="side">
+        <div class="title toon-text">¡OH, NO!</div>
+        <div class="sub">Kromi se derramó en la Grieta…</div>
+        <div class="extra hidden"></div>
+        <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>Esencia guardada: <b>0</b></span></div>
+      </div>
+      <div class="acts">
+        <button class="btn-big candy retry" type="button"><span class="lbl">REINTENTAR CALABOZO</span></button>
+        <button class="btn-big candy map" type="button"><span class="lbl">VOLVER AL MAPA</span></button>
+      </div>
+    </div>`;
+  document.body.appendChild(d);
+  el.defeat = d;
+  el.defeatEss = d.querySelector('.loot b');
+  const pz = document.createElement('div');
+  pz.id = 'pause';
+  pz.className = 'hidden';
+  pz.innerHTML = `
+    <div class="panel candy wide">
+      <div class="side">
+        <div class="title toon-text">PAUSA</div>
+        <div class="stats"></div>
+      </div>
+      <div class="acts">
+        <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
+        <div class="two snd"><button class="btn-big candy sound bgm" type="button"><span>MÚSICA</span></button><button class="btn-big candy sound sfx" type="button"><span>EFECTOS</span></button></div>
+        <button class="btn-big candy home" type="button"><span>VOLVER AL SANTUARIO</span></button>
+      </div>
+    </div>`;
+  document.body.appendChild(pz);
+  el.pause = pz;
+  const v = document.createElement('div');
+  v.id = 'victory';
+  v.className = 'hidden';
+  v.innerHTML = `
+    <div class="panel candy wide">
+      <div class="side">
+        <div class="title toon-text">¡GRIETA PURIFICADA!</div>
+        <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
+        <div class="xp">+<b>0</b> XP de Pintor</div>
+      </div>
+      <div class="acts">
+        <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
+        <button class="btn-big candy map" type="button"><span>VOLVER AL MAPA</span></button>
+      </div>
+    </div>`;
+  document.body.appendChild(v);
+  el.victory = v;
+  const w = document.createElement('div');
+  w.id = 'worldclear';
+  w.className = 'hidden';
+  w.innerHTML = `
+    <div class="rays"></div>
+    <div class="panel candy wide">
+      <div class="side">
+      <div class="kick">MUNDO 1 · COMPLETADO</div>
+      <div class="title toon-text">¡PRADERA PRISMA<br>PURIFICADA!</div>
+      <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
+      </div>
+      <div class="acts">
+      <div class="unlock"><span class="ico">${ICONS.bolt}</span><span><b>¡DASH CROMÁTICO!</b><br>Botón ⚡ junto al stick (Shift en PC) · invulnerable un instante</span></div>
+      <div class="unlock crown"><span class="ico hat"></span><span><b>¡CORONA DEL TINTERO!</b><br>Nuevo accesorio en el Vestidor</span></div>
+      <button class="btn-big candy map" type="button"><span>SEGUIR EXPLORANDO</span></button>
+      <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
+      </div>
+    </div>`;
+  document.body.appendChild(w);
+  el.world = w;
+  const bl = document.createElement('div');
+  bl.id = 'bless';
+  bl.className = 'hidden';
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="hint">Toca una carta<span class="kb"> · o pulsa 1 2 3</span></div>`;
+  document.body.appendChild(bl);
+  el.bless = bl;
+  for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const iris = document.createElement('div');
+  iris.id = 'iris';
+  document.body.appendChild(iris);
+  el.iris = iris;
+}
+
+let defeatCb = null;
+// o (opcional): { sub, map, extra } — textos del Asalto, Jefe y Abismo Infinito
+export function showDefeat(essence, onRetry, onMap, retryLabel = 'REINTENTAR CALABOZO', o = {}) {
+  el.defeatEss.textContent = essence;
+  el.defeat.querySelector('.retry .lbl').textContent = retryLabel;
+  el.defeat.querySelector('.map .lbl').textContent = o.map || 'VOLVER AL MAPA';
+  el.defeat.querySelector('.sub').textContent = o.sub || 'Kromi se derramó en la Grieta…';
+  const ex = el.defeat.querySelector('.extra');
+  ex.classList.toggle('hidden', !o.extra);
+  ex.innerHTML = o.extra || '';
+  el.defeat.classList.remove('hidden');
+  const retry = el.defeat.querySelector('.retry'), map = el.defeat.querySelector('.map');
+  const done = (fn) => () => { if (!defeatCb) return; defeatCb = null; el.defeat.classList.add('hidden'); fn(); };
+  defeatCb = true;
+  retry.onclick = done(onRetry);
+  map.onclick = done(onMap);
+}
+
+// Panel de victoria del calabozo: acceso directo a la tienda o regreso al mapa.
+// o (opcional): { title, shop, map, xp } — textos de los modos del Santuario
+export function showVictory(got, total, onShop, onMap, o = {}) {
+  el.victory.querySelector('.got').textContent = got;
+  el.victory.querySelector('.tot').textContent = total;
+  el.victory.querySelector('.title').textContent = o.title || '¡GRIETA PURIFICADA!';
+  el.victory.querySelector('.shop span').textContent = o.shop || 'TIENDA';
+  el.victory.querySelector('.map span').textContent = o.map || 'VOLVER AL MAPA';
+  const xp = el.victory.querySelector('.xp');
+  xp.classList.toggle('hidden', !o.xp);
+  xp.querySelector('b').textContent = o.xp || 0;
+  el.victory.classList.remove('hidden');
+  let done = false;
+  const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
+  el.victory.querySelector('.shop').onclick = go(onShop);
+  el.victory.querySelector('.map').onclick = go(onMap);
+}
+
+// Celebración final del Mundo 1 (tras vencer al jefe).
+export function showWorldClear(got, total, onMap, onShop, o = {}) {
+  const W = el.world;
+  W.querySelector('.map span').textContent = o.map || 'SEGUIR EXPLORANDO';
+  W.querySelector('.shop span').textContent = o.shop || 'TIENDA';
+  W.querySelector('.crown').classList.toggle('hidden', !o.crown);
+  if (o.crown && o.crownSrc) W.querySelector('.crown .hat').style.backgroundImage = `url("${o.crownSrc}")`;
+  W.querySelector('.got').textContent = got;
+  W.querySelector('.tot').textContent = total;
+  W.classList.remove('hidden');
+  let done = false;
+  const go = (fn) => () => { if (done) return; done = true; sfxTap(); W.classList.add('hidden'); fn(); };
+  W.querySelector('.map').onclick = go(onMap);
+  W.querySelector('.shop').onclick = go(onShop);
+}
+
+// Barra grande del jefe (arriba, estilo arcade).
+export function bossBar(on) {
+  if (!el.boss) return;
+  el.boss.classList.toggle('hidden', !on);
+  document.body.classList.toggle('bossfight', on);
+  if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
+}
+
+// Menú de pausa. o: { music, sfx, fragments, total, purified, rifts, stats, onResume, onMusic() → bool, onSfx() → bool, onHome }
+export function showPause(o) {
+  const P = el.pause, bgm = P.querySelector('.bgm'), fx = P.querySelector('.sfx');
+  const paint = (b, label, on) => { b.querySelector('span').textContent = `${label}: ${on ? 'SÍ' : 'NO'}`; b.classList.toggle('off', !on); };
+  paint(bgm, 'MÚSICA', o.music); paint(fx, 'EFECTOS', o.sfx);
+  P.querySelector('.stats').innerHTML = o.stats ||
+    `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
+  P.classList.remove('hidden');
+  P.querySelector('.resume').onclick = () => { sfxTap(); P.classList.add('hidden'); o.onResume(); };
+  bgm.onclick = () => { paint(bgm, 'MÚSICA', o.onMusic()); sfxTap(); };
+  fx.onclick = () => { paint(fx, 'EFECTOS', o.onSfx()); sfxTap(); };
+  P.querySelector('.home').onclick = () => { sfxTap(); P.classList.add('hidden'); o.onHome(); };
+}
+export const pauseShown = () => !el.pause.classList.contains('hidden');
+
+// Toast superior animado (no bloquea): Fragmentos de Memoria y avisos cortos. Se encolan.
+const toastQ = [];
+let toastBusy = false;
+export function showToast(kicker, msg, dur = 3.5) {
+  toastQ.push({ kicker, msg, dur });
+  if (!toastBusy) nextToast();
+}
+function nextToast() {
+  const t = toastQ.shift();
+  if (!t) { toastBusy = false; return; }
+  toastBusy = true;
+  el.toastK.textContent = t.kicker;
+  el.toastK.style.display = t.kicker ? '' : 'none';
+  el.toastM.textContent = t.msg;
+  el.toast.classList.remove('show'); void el.toast.offsetWidth;
+  el.toast.style.setProperty('--dur', t.dur + 's');
+  el.toast.classList.add('show');
+  setTimeout(() => { el.toast.classList.remove('show'); setTimeout(nextToast, 260); }, t.dur * 1000);
+}
+
+// Ganchos que main.js conecta (tienda y pausa) sin que el HUD conozca la lógica del juego.
+const hooks = {};
+export function setHudHooks(h) { Object.assign(hooks, h); }
+export function denyShop() {
+  sfxDeny();
+  el.ess.classList.remove('no'); void el.ess.offsetWidth; el.ess.classList.add('no');
+}
+
+// Transición tipo iris/telón: cierra (close=true) o abre un círculo centrado en (cx, cy) px CSS.
+export function iris(close, cx, cy, dur = 0.38) {
+  const node = el.iris, R = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) + 20;
+  node.style.display = 'block';
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / (dur * 1000));
+      const e = close ? 1 - (1 - k) * (1 - k) : k * k;
+      const r = close ? R * (1 - e) : R * e;
+      node.style.background = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${r}px, #FFD23F ${r}px, #FFD23F ${r + 7}px, #232136 ${r + 7}px)`;
+      if (k < 1) requestAnimationFrame(step);
+      else { if (!close) node.style.display = 'none'; resolve(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+let bannerTimer = 0;
+export function showBanner(title, sub = '', dur = 2) {
+  el.bannerT.textContent = title;
+  el.bannerS.textContent = sub;
+  el.banner.classList.remove('show');
+  void el.banner.offsetWidth; // reinicia la animación
+  el.banner.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => el.banner.classList.remove('show'), dur * 1000);
+}
+
+export function showHud() { el.root.classList.remove('hidden'); }
+export function hideHud() { el.root.classList.add('hidden'); releaseJoy(); }
+function releaseJoy() {
+  el.joy?.classList.remove('active'); last.joyA = false;
+  el.aim?.classList.remove('active'); last.aimA = false;
+}
+
+// Centro del stick de disparo en px CSS (offsetLeft/Top no dependen de transformaciones)
+function syncAimHome() {
+  const k = view.cssW + 'x' + view.cssH + '@' + view.ui;
+  if (last.aimHome === k || !el.aim.offsetWidth) return;
+  last.aimHome = k;
+  const w = el.aim.offsetWidth;
+  last.aimHX = el.aim.offsetLeft + w / 2; last.aimHY = el.aim.offsetTop + w / 2;
+  setAimHome(last.aimHX, last.aimHY, w / 2);
+}
+
+function setVar(node, name, v, key) {
+  if (last[key] === v) return;
+  last[key] = v;
+  node.style.setProperty(name, v);
+}
+function toggle(node, cls, on, key) {
+  if (last[key] === on) return;
+  last[key] = on;
+  node.classList.toggle(cls, on);
+}
+function pop(node) {
+  node.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }],
+    { duration: 380, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+}
+
+let fpsT = 0, bossGhost = 1;
+// info: { inDungeon, wave, waves, remaining, nearPortal }
+export function updateHud(player, playTime, fps, dt, info) {
+  // Vida
+  const hp = Math.max(0, player.hp / player.maxHp).toFixed(3);
+  if (last.hpv !== undefined && hp < last.hpv) { el.hp.classList.remove('hurt'); void el.hp.offsetWidth; el.hp.classList.add('hurt'); }
+  setVar(el.hp, '--hp', hp, 'hpv');
+  toggle(el.hp, 'low', player.hp / player.maxHp < 0.3, 'hplow');
+  // Esencia
+  if (last.ess !== player.essence) {
+    if (last.ess !== undefined) pop(el.ess);
+    last.ess = player.essence;
+    el.essN.textContent = player.essence;
+  }
+  // Oleadas
+  toggle(el.wave, 'hidden', !info.inDungeon || !!info.bossFight, 'waveH');
+  // Jefe: la barra roja baja al instante y la "fantasma" blanca la sigue con retraso
+  if (info.bossFight) {
+    const f = info.bossFrac.toFixed(3);
+    if (last.bf !== f) {
+      if (last.bf !== undefined && f < last.bf) { el.boss.classList.remove('hit'); void el.boss.offsetWidth; el.boss.classList.add('hit'); }
+      last.bf = f; el.boss.style.setProperty('--bh', f);
+    }
+    bossGhost += (info.bossFrac - bossGhost) * Math.min(1, dt * 2.5);
+    if (bossGhost < info.bossFrac) bossGhost = info.bossFrac;
+    setVar(el.boss, '--bg', bossGhost.toFixed(3), 'bg');
+    toggle(el.boss, 'p2', !!info.bossP2, 'bp2');
+  } else bossGhost = 1;
+  // Dash
+  toggle(el.dash, 'hidden', !player.canDash, 'dashH');
+  if (player.canDash) {
+    const cd = player.dashCd > 0 ? (player.dashCd / player.dashCdMax).toFixed(2) : '0';
+    setVar(el.dash, '--cd', cd, 'dcd');
+    toggle(el.dash, 'cool', player.dashCd > 0, 'dcool');
+  }
+  if (info.inDungeon) {
+    if (last.wn !== info.wave) { last.wn = info.wave; el.waveN.textContent = info.wave; el.waveT.textContent = info.waves; pop(el.wave); }
+    if (last.left !== info.remaining) { last.left = info.remaining; el.left.textContent = '× ' + info.remaining; }
+  }
+  toggle(el.enter, 'show', !!info.nearPortal, 'enter');
+  if (last.enterBoss !== !!info.nearBoss) {
+    last.enterBoss = !!info.nearBoss;
+    el.enter.firstElementChild.textContent = info.nearBoss ? '¡ENFRENTAR AL JEFE!' : 'ENTRAR A GRIETA';
+    el.enter.classList.toggle('boss', last.enterBoss);
+  }
+  toggle(el.ess, 'shop', !!info.shopOk, 'shopOk');
+  toggle(el.ess, 'locked', !!info.inDungeon, 'shopLock');
+
+  // Medidores de pigmento
+  for (const k of PIGMENT_KEYS) {
+    const v = Math.round((player.stomach[k] / player.stomachMax) * 100) / 100;
+    if (last['v' + k] !== undefined && v > last['v' + k]) pop(el.orbs[k]);
+    setVar(el.orbs[k], '--v', v, 'v' + k);
+    toggle(el.orbs[k], 'sel', player.current === k, 's' + k);
+    toggle(el.orbs[k], 'full', v >= 1, 'f' + k);
+  }
+
+  // Botón de disparo: color e ícono del disparo actual
+  const type = player.current && player.stomach[player.current] >= SHOT[player.current].cost ? player.current : 'mint';
+  if (last.type !== type) {
+    last.type = type;
+    el.aim.style.setProperty('--c', SHOT[type].color);
+    el.fireIcon.innerHTML = ICONS[type];
+    pop(el.fireIcon);
+  }
+
+  // Botón Arcoíris
+  toggle(el.rainbow, 'ready', player.rainbowReady && !beam.active, 'ready');
+  toggle(el.rainbow, 'active', beam.active, 'active');
+  toggle(el.label, 'show', player.rainbowReady && !beam.active, 'label');
+  const cap = player.stomachMax;
+  setVar(el.rainbow, '--pr', Math.min(1, player.stomach.red / cap).toFixed(2), 'pr');
+  setVar(el.rainbow, '--pc', Math.min(1, player.stomach.cyan / cap).toFixed(2), 'pc');
+  setVar(el.rainbow, '--pg', Math.min(1, player.stomach.gold / cap).toFixed(2), 'pg');
+  if (beam.active) setVar(el.rainbow, '--pt', (beam.t / beam.dur).toFixed(3), 'pt');
+
+  // Joystick de movimiento (px CSS): en reposo se muestra tenue abajo a la izquierda
+  const j = input.joy, sc = view.scale, u = view.ui;
+  let bx, by, kx, ky;
+  if (j.active) { bx = j.bx; by = j.by; kx = j.kx - j.bx; ky = j.ky - j.by; }
+  else { bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u; by = view.cssH - view.safe.b * sc - 96 * u; kx = 0; ky = 0; }
+  const tf = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
+  if (last.joy !== tf) { last.joy = tf; el.joy.style.transform = tf; }
+  const kf = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`;
+  if (last.knob !== kf) { last.knob = kf; el.knob.style.transform = kf; }
+  toggle(el.joy, 'active', j.active, 'joyA');
+
+  // Stick de disparo: si nace lejos de su sitio (toque libre en la mitad derecha) se desplaza ahí
+  syncAimHome();
+  const a = input.aim;
+  let ox = 0, oy = 0, ax = 0, ay = 0;
+  if (a.active) { ox = a.bx - last.aimHX; oy = a.by - last.aimHY; ax = a.kx - a.bx; ay = a.ky - a.by; }
+  const af = `translate(${ox.toFixed(1)}px,${oy.toFixed(1)}px)`;
+  if (last.aimT !== af) { last.aimT = af; el.aim.style.transform = af; }
+  const akf = `translate(${ax.toFixed(1)}px,${ay.toFixed(1)}px)`;
+  if (last.aimK !== akf) { last.aimK = akf; el.fire.style.transform = akf; }
+  toggle(el.aim, 'active', a.active, 'aimA');
+  toggle(el.aim, 'manual', a.active && a.manual, 'aimM');
+
+  if (DEBUG) {
+    fpsT -= dt;
+    if (fpsT <= 0) { fpsT = 0.5; el.fps.textContent = `${fps.toFixed(0)} FPS · DPR ${view.dpr}`; }
+  }
+}
+
+// ---------- Bendición Prisma: 3 cartas lado a lado ----------
+// cards: [{ id, name, icon, c, desc(lv) }], lv(id) → nivel actual. onPick(id) al elegir.
+let blessKeys = null;
+export function showBlessings(cards, lv, onPick) {
+  const B = el.bless, box = B.querySelector('.cards');
+  box.innerHTML = cards.map((c, i) => {
+    const n = lv(c.id) + 1;
+    return `<button class="card candy" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
+      <span class="key">${i + 1}</span>
+      ${n > 1 ? `<span class="up">NV ${n}</span>` : '<span class="up new">¡NUEVA!</span>'}
+      <span class="art"><span class="ico">${c.icon}</span></span>
+      <span class="nm">${c.name}</span>
+      <span class="ds">${c.desc(n)}</span>
+      <span class="dots">${[1, 2, 3].map((k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>
+    </button>`;
+  }).join('');
+  B.classList.remove('hidden');
+  sfxCards();
+  let done = false;
+  const pick = (id, btn) => {
+    if (done) return;
+    done = true;
+    sfxPick();
+    btn.classList.add('chosen');
+    for (const b of box.querySelectorAll('.card')) if (b !== btn) b.classList.add('gone');
+    removeEventListener('keydown', blessKeys);
+    setTimeout(() => { B.classList.add('hidden'); onPick(id); }, 520);
+  };
+  const btns = [...box.querySelectorAll('.card')];
+  // Evita elegir por accidente con el dedo que venía disparando: las cartas se activan tras 0.45 s
+  B.classList.add('arming');
+  setTimeout(() => B.classList.remove('arming'), 450);
+  btns.forEach((b) => { b.onclick = () => { if (!B.classList.contains('arming')) pick(b.dataset.id, b); }; });
+  blessKeys = (e) => { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (i >= 0 && btns[i] && !B.classList.contains('arming')) pick(btns[i].dataset.id, btns[i]); };
+  addEventListener('keydown', blessKeys);
+}
+export const blessShown = () => !!el.bless && !el.bless.classList.contains('hidden');
+export function hideBlessings() {
+  if (!el.bless) return;
+  el.bless.classList.add('hidden');
+  if (blessKeys) removeEventListener('keydown', blessKeys);
+}
+
+// Bandeja de bendiciones activas (iconos con nivel, bajo la vida)
+let perksSig = '';
+export function setPerks(list) {
+  const sig = list.map((p) => p.id + p.lv).join();
+  if (sig === perksSig) return;
+  perksSig = sig;
+  el.root.querySelector('#perks').innerHTML = list.map((p) => `<span class="pk candy" style="--c:${p.c}" title="${p.name}">${p.icon}${p.lv > 1 ? `<b>${p.lv}</b>` : ''}</span>`).join('');
+}
