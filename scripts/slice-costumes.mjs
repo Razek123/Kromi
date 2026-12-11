@@ -1,14 +1,12 @@
-// Disfraces de Kromi: recorta las 2 hojas de raw-assets/ (fondo blanco sólido, sin texto).
+// Retratos de los disfraces para las tarjetas del Vestidor (fondo blanco sólido, sin texto).
+// Los sprites animados del juego salen de otra hoja: npm run slice-kromi-costumes.
 //
 //   npm run slice-costumes
 //
 // Entradas:
 //   costumes-portraits-raw.png  2×3: portrait_painter portrait_cyber portrait_wizard /
 //                                    portrait_king portrait_crystal portrait_seraph
-//   costumes-parts-raw.png      3×4: hat_beret hat_visor hat_wizard hat_crown /
-//                                    hat_crystal hat_halo body_scarf body_headphones /
-//                                    body_wizard_cape body_king_cape body_crystal_shoulders body_wings
-// Salidas: 18 WebP en public/assets/sprites/costumes/ y raw-assets/debug-costumes-check.png
+// Salidas: 6 WebP en public/assets/sprites/costumes/ y raw-assets/debug-costumes-check.png
 //
 // Fondo: flood-fill desde los bordes de cada celda por píxeles casi blancos ("color a alfa" solo en
 // ese fondo exterior). Los blancos internos (reflejos, piel del manto, marco del visor) no se perforan
@@ -26,13 +24,6 @@ const SHEETS = [
   {
     src: 'costumes-portraits-raw.png', cols: 3, rows: 2, side: 288,
     names: ['portrait_painter', 'portrait_cyber', 'portrait_wizard', 'portrait_king', 'portrait_crystal', 'portrait_seraph'],
-  },
-  {
-    src: 'costumes-parts-raw.png', cols: 4, rows: 3, side: 256,
-    names: ['hat_beret', 'hat_visor', 'hat_wizard', 'hat_crown', 'hat_crystal', 'hat_halo', 'body_scarf', 'body_headphones',
-      'body_wizard_cape', 'body_king_cape', 'body_crystal_shoulders', 'body_wings'],
-    // Piezas pastel sin contorno oscuro: umbral de fondo más bajo para no lavarlas
-    soft: { hat_halo: 0.3, body_wings: 0.3 },
   },
 ];
 

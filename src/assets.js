@@ -3,7 +3,6 @@
 // Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
 import { DEBUG } from './config.js';
 import { BIOME } from './data/biomes.js';
-import { COSTUME_PARTS } from './data/costumes.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
 const MANIFEST = {
@@ -42,8 +41,6 @@ const MANIFEST = {
   portalTinta: 'portal_tinta.webp',
   crystalProp: 'prop-crystal.webp',
   crystalGround: 'tile-crystal.webp',   // piel de la arena del Jardín de Cristal (world.js)
-  // Disfraces (npm run slice-costumes): piezas de los Sets Completos, clave = nombre de archivo
-  ...Object.fromEntries(COSTUME_PARTS.map((n) => [n, `costumes/${n}.webp`])),
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
@@ -83,8 +80,6 @@ const DISPLAY = {
   manchador: 80, wall: 180, portal: 200, essence: 30,
   tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 100,
   pedestal: 280, hatCrown: 110,
-  // piezas de disfraz: el Kromi del Santuario (r 58) mide ~150 de ancho; las alas, 1,6×
-  ...Object.fromEntries(COSTUME_PARTS.map((n) => [n, n === 'body_wings' ? 250 : 200])),
   barrelBroken: 80, heart: 40,
   crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
 };
@@ -173,33 +168,6 @@ export function silhouette(s, color) {
   return c;
 }
 
-// Perfil del cuerpo de un frame (disfraces): para 11 alturas, de la coronilla (0) a la base (1), el
-// centro (relativo al pivote) y el ancho del tramo opaco más cercano al pivote. Así las piezas siguen
-// la cabeza aunque el frame se incline o estire. Se calcula una vez al cargar.
-export const PROF_N = 11;
-function bodyProfile(f) {
-  const cx = new Float32Array(PROF_N), w = new Float32Array(PROF_N);
-  f.prof = { cx, w };
-  let d;
-  try { d = f.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, f.w, f.h).data; } catch { d = null; }
-  const H = -f.top, a = (x, y) => d[(y * f.w + x) * 4 + 3] > 150;
-  for (let i = 0; i < PROF_N; i++) {
-    const y = Math.max(0, Math.min(f.h - 1, Math.round(f.ay + f.top + (i / (PROF_N - 1)) * H * 0.98)));
-    cx[i] = 0; w[i] = f.bw * (i ? 0.9 : 0.2);
-    if (!d) continue;
-    // tramo opaco más cercano al pivote en esa fila (ignora gotitas y estelas sueltas)
-    let best = -1, bl = 0, br = 0;
-    for (let x = 0; x < f.w;) {
-      if (!a(x, y)) { x++; continue; }
-      const l = x;
-      while (x < f.w && a(x, y)) x++;
-      const r = x - 1, dist = f.ax < l ? l - f.ax : f.ax > r ? f.ax - r : 0;
-      if (r - l > 2 && (best < 0 || dist < best)) { best = dist; bl = l; br = r; }
-    }
-    if (best >= 0) { cx[i] = (bl + br) / 2 - f.ax; w[i] = br - bl + 1; }
-  }
-}
-
 // Corta cada frame del atlas en su propio canvas (teñido y silueta por frame, sin desbordes).
 async function loadAtlas(name) {
   const file = ATLAS_FILES[name];
@@ -223,7 +191,6 @@ async function loadAtlas(name) {
       for (let y = 0; y < f0.h; y++) for (let x = 0; x < f0.w; x++) if (d[(y * f0.w + x) * 4 + 3] > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
     } catch { /* noop */ }
     out.refW = x1 > x0 ? x1 - x0 + 1 : f0.bw * 1.1;
-    if (name === 'kromi') for (const list of Object.values(out)) if (Array.isArray(list)) for (const f of list) bodyProfile(f);
     atlases[name] = out;
   } catch (e) {
     atlases[name] = null;
@@ -231,9 +198,44 @@ async function loadAtlas(name) {
   }
 }
 
+// Disfraces integrales (npm run slice-kromi-costumes): una fila del atlas por disfraz, con los 11
+// cuadros idle×3 · move×3 · dash×2 · attack · hurt · rainbow. Se guarda la imagen y cada disfraz se
+// corta en canvases solo la primera vez que se dibuja (memoria: un disfraz ≈ 1,5 MB, no seis).
+let cosMeta = null, cosImg = null;
+const cosCache = {};
+async function loadCostumeAtlas() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'kromi-costumes-atlas.json'), loadImage(BASE + 'kromi-costumes-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('atlas de disfraces no disponible');
+    cosMeta = await res.json(); cosImg = img;
+  } catch (e) {
+    cosMeta = cosImg = null;
+    if (DEBUG) console.warn('[assets] falta kromi-costumes-atlas: los disfraces usan el Kromi base', e);
+  }
+}
+// id → { idle, move, dash, attack, hurt, rainbow, bw } | null (sin atlas o disfraz desconocido).
+// Los cuadros llevan sel: el teñido del Vestidor solo toca la gelatina, no el disfraz.
+export function costumeAtlas(id) {
+  if (id in cosCache) return cosCache[id];
+  const m = cosMeta?.costumes?.[id];
+  if (!m || !cosImg) return null;
+  const out = {};
+  for (const [state, frames] of Object.entries(m)) {
+    out[state] = frames.map((f) => {
+      const cv = canvas(f.w, f.h);
+      cv.getContext('2d').drawImage(cosImg, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+      return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, sel: true };
+    });
+  }
+  // Toda la hoja está dibujada a la misma escala: ancho de cuerpo común = el mayor idle 1 (en los
+  // demás la capa o la bufanda tapa los costados y achicaría la medida).
+  out.bw = Math.max(...Object.values(cosMeta.costumes).map((c) => c.idle[0].bw));
+  return (cosCache[id] = out);
+}
+
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
-  const atlasP = Promise.all(Object.keys(ATLAS_FILES).map(loadAtlas));
+  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), loadCostumeAtlas()]);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
   await logoP;

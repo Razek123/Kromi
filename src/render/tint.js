@@ -3,7 +3,10 @@
 // contorno oscuro casi no se tocan. No usa ctx.filter: Safari iOS lo soporta tarde o mal.
 const BASE_HUE = 155;      // tono medio de la gelatina menta del sprite
 const LO = 92, HI = 218;   // rango de tonos que se consideran "cuerpo"
-export const PRISM_STEPS = 8;
+export const PRISM_STEPS = 6;   // tonos cacheados del Prisma (el render funde entre dos seguidos)
+// Disfraces integrales (frames con sel): solo la gelatina menta/turquesa, para no teñir sombreros,
+// capas, visores, cristales ni el chorro arcoíris. Tono 108°–192° (incluye la sombra turquesa de la base) y saturación > 12 % (los brillos pálidos de la gelatina también), bordes suaves.
+const SEL_LO = 108, SEL_HI = 192, SEL_EDGE = 8, SEL_SAT = 0.12;
 
 function rgb2hsl(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
@@ -30,10 +33,11 @@ function hsl2rgb(h, s, l) {
 
 // Peso 0..1 de "cuánto es cuerpo" un tono (borde suave de 16°)
 const weight = (h, s) => (s < 0.1 ? 0 : Math.max(0, Math.min(1, (h - LO) / 16, (HI - h) / 16)));
+const weightSel = (h, s) => Math.max(0, Math.min(1, (h - SEL_LO + SEL_EDGE / 2) / SEL_EDGE, (SEL_HI + SEL_EDGE / 2 - h) / SEL_EDGE, (s - SEL_SAT + 0.04) / 0.08));
 
-function shiftPixel(r, g, b, J, hue) {
+function shiftPixel(r, g, b, J, hue, sel = false) {
   const [h, s, l] = rgb2hsl(r / 255, g / 255, b / 255);
-  const w = weight(h, s);
+  const w = sel ? weightSel(h, s) : weight(h, s);
   if (w <= 0) return null;
   const nh = hue + (h - BASE_HUE) * J.squeeze;
   const [nr, ng, nb] = hsl2rgb(nh, Math.min(1, s * J.sat), Math.min(1, l * J.light));
@@ -77,7 +81,7 @@ export function tinted(s, J, step = 0) {
     const img = x.getImageData(0, 0, s.w, s.h), d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 8) continue;
-      const o = shiftPixel(d[i], d[i + 1], d[i + 2], J, hue);
+      const o = shiftPixel(d[i], d[i + 1], d[i + 2], J, hue, s.sel);
       if (o) { d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; }
     }
     x.putImageData(img, 0, 0);

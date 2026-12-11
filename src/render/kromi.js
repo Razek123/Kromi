@@ -4,12 +4,11 @@ import { PIGMENTS, COLORS, OUTLINE_W, TUNING } from '../config.js';
 import { TAU } from '../utils/math.js';
 import { smoothClosed } from './shapes.js';
 import { OUT, floorShadow, glossArc, dropPoints } from './toon.js';
-import { sprites, silhouette, kromiAtlas } from '../assets.js';
+import { sprites, silhouette, kromiAtlas, costumeAtlas } from '../assets.js';
 import { clamp } from '../utils/math.js';
 import { tinted, peekTint, tintWork, shiftHex, PRISM_STEPS } from './tint.js';
 import { makeAnim } from '../animator.js';
 import { jellyById, shownColor, shownCostume } from '../customization.js';
-import { drawCostumeBack, drawCostumeFront, drawCostumeVector, stepCostumeLag } from './costume.js';
 
 // Color y disfraz a mostrar (lo equipado, o la vista previa del Vestidor)
 const PRISM_RATE = 1.1;   // pasos de tono por segundo (vuelta completa ≈ 7 s)
@@ -37,41 +36,63 @@ export function drawKromiShadow(ctx, p) {
   floorShadow(ctx, p.x, kromiBaseY(p), p.r * (1.05 + p.squash * 0.9), p.r * 0.28);
 }
 
-// Frame actual del atlas según la máquina de estados (p.anim); idle 1 si no hay animador.
+// Disfraz integral (fila de kromi-costumes-atlas): mismos estados que el Kromi base, menos cuadros.
+//   idle [0,1,2,1] a 6 FPS · move [3,4,5] a 10 FPS (× Deslizamiento y velocidad) · dash: 6 los
+//   primeros 40 ms y luego 7 · attack 8 (con retroceso) · hurt 9 · rainbow 10 (con vibración).
+const IDLE_SEQ = [0, 1, 2, 1];
+function costumeFrame(C, a) {
+  if (!a) return C.idle[0];
+  switch (a.state) {
+    case 'move': return C.move[Math.floor(a.mc * 10) % 3];
+    case 'dash': return C.dash[a.st < 0.04 ? 0 : 1];
+    case 'attack': return C.attack[0];
+    case 'hurt': return C.hurt[0];
+    case 'rainbow': return C.rainbow[0];
+    default: return C.idle[IDLE_SEQ[Math.floor(a.st * 6) % 4]];
+  }
+}
+const activeCostume = (p) => {
+  const id = p.costume ?? shownCostume();
+  return id && id !== 'none' ? costumeAtlas(id) : null;
+};
+
+// Frame actual: el del disfraz equipado (o en vista previa) o el del atlas base según p.anim.
 export function kromiFrame(p) {
   const A = kromiAtlas;
   if (!A) return null;
+  const C = activeCostume(p);
+  if (C) return costumeFrame(C, p.anim);
   const a = p.anim, list = (a && A[a.state]) || A.idle;
   return list[Math.min(a ? a.f : 0, list.length - 1)] || A.idle[0];
 }
 
 // Frame del atlas anclado en su pivote inferior-centro, con squash & stretch desde la base y volteo.
-// Escala única para todos los frames (el idle 1 mide lo mismo que el Kromi de siempre: R·2,55).
+// Escala única por atlas: el idle 1 mide lo mismo que el Kromi de siempre (R·2,55); el disfraz se
+// iguala por el ancho del cuerpo, así la gelatina mide lo mismo con o sin disfraz.
 export function drawKromi(ctx, p, t) {
-  const s = kromiFrame(p);
-  if (!s) { drawKromiVector(ctx, p, t); return; }
+  const A = kromiAtlas;
+  if (!A) { drawKromiVector(ctx, p, t); return; }
+  const C = activeCostume(p);
+  const s = C ? costumeFrame(C, p.anim) : kromiFrame(p);
   const R = p.r;
-  const k = (R * 2.55) / kromiAtlas.refW;
+  let k = (R * 2.55) / A.refW;
+  if (C) k *= A.idle[0].bw / C.bw;
   const W = s.w * k, H = s.h * k, X = -s.ax * k, Y = -s.ay * k;
-  const sq = p.squash + 0.03 * Math.sin(t * 2.6);
+  let sq = p.squash + 0.03 * Math.sin(t * 2.6);
+  if (C && p.anim?.state === 'attack') sq += 0.09 * (p.shootFlash || 0);   // retroceso al escupir
   const st = p.stretch - 1;
   const ax = Math.abs(Math.cos(p.moveAngle)), ay = Math.abs(Math.sin(p.moveAngle));
   const sx = (1 + sq) * (1 + st * (ax - 0.6 * ay));
   const sy = (1 - sq) * (1 + st * (ay - 0.6 * ax));
   ctx.save();
   ctx.translate(p.x, kromiBaseY(p) + R * 0.06);
+  if (C && p.anim?.state === 'rainbow') ctx.translate(Math.sin(t * 91) * R * 0.035, Math.cos(t * 73) * R * 0.025);
   ctx.rotate(clamp(p.vx / 240, -1, 1) * 0.07);           // se inclina hacia donde avanza
   ctx.scale(p.facing < 0 ? -sx : sx, sy);
   // Parpadeo de invulnerabilidad tras recibir daño
   const blinkOff = p.invuln > 0 && p.hurtT <= 0 && ((p.invuln * 14) | 0) % 2 === 0;
   const A0 = blinkOff ? 0.4 : 1;
   ctx.globalAlpha = A0;
-  const cos = p.costume ?? shownCostume();
-  // Capa 1: piezas traseras con retraso de muelle (el retraso es del mundo: se pasa a ejes locales)
-  if (cos !== 'none') {
-    const L = stepCostumeLag(p, t);
-    drawCostumeBack(ctx, cos, s, k, t, { x: (p.facing < 0 ? -L.x : L.x) / sx, y: L.y / sy });
-  }
   const jf = jellyFrame(t);
   ctx.drawImage(tinted(s, jf.J, jf.a), X, Y, W, H);
   if (jf.f > 0.02) {   // Prisma: fundido suave entre dos tonos (si el teñido aún no existe y ya se
@@ -84,20 +105,18 @@ export function drawKromi(ctx, p, t) {
     ctx.globalAlpha = p.coreFlash * 0.3;
     ctx.drawImage(silhouette(s, PIGMENTS[p.current].color), X, Y, W, H);
   }
-  // Capas 3 y 4: sombra de contacto, piezas delanteras y de cabeza (siguen el frame activo)
-  ctx.globalAlpha = A0;
-  if (cos !== 'none') drawCostumeFront(ctx, cos, s, k, t);
   ctx.globalAlpha = 1;
   ctx.restore();
-  warmTints(p, jf);
+  warmTints(p, jf, C);
 }
 
 // Precalentado: si este frame no calculó ningún teñido, prepara uno de los siguientes frames del
 // estado actual (y del idle/move), para que cambiar de frame nunca cueste un teñido completo.
-function warmTints(p, jf) {
+function warmTints(p, jf, C) {
   if (tintWork > 0 || !jf.J || jf.J.hue === null) return;
+  const src = C || kromiAtlas;
   for (const st of [p.anim?.state || 'idle', 'idle', 'move']) {
-    for (const fr of kromiAtlas[st]) if (!peekTint(fr, jf.J, jf.a)) { tinted(fr, jf.J, jf.a); return; }
+    for (const fr of src[st]) if (!peekTint(fr, jf.J, jf.a)) { tinted(fr, jf.J, jf.a); return; }
   }
 }
 
@@ -205,11 +224,6 @@ export function drawKromiVector(ctx, p, t) {
   } else {
     ctx.strokeStyle = OUT; ctx.lineWidth = lw * 0.7; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(mx, my - R * 0.06, R * 0.1, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
-  }
-  if (!p.plain) {   // disfraz sobre la caja equivalente al sprite (base en R·0,75)
-    ctx.translate(0, R * 0.75);
-    if ((p.lookX || 0) < -0.15) ctx.scale(-1, 1);
-    drawCostumeVector(ctx, p.costume ?? shownCostume(), t, R * 2.5, R * 2.3);
   }
   ctx.restore();
 }

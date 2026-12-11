@@ -21,10 +21,12 @@ const ATTACK_REFIRE = 1;   // un disparo nuevo durante el ataque vuelve a este f
 const SPIT_FROM = 2;       // …si ya había pasado el escupitajo
 
 export function makeAnim() {
-  return { state: 'idle', f: 0, t: 0, wait: 1, rbOut: false, hurtQ: false, dashQ: false, atkQ: false, moveBoost: 0 };
+  return { state: 'idle', f: 0, t: 0, st: 0, mc: 0, wait: 1, rbOut: false, hurtQ: false, dashQ: false, atkQ: false, moveBoost: 0 };
 }
 
-const set = (a, state, f = 0) => { a.state = state; a.f = f; a.t = 0; a.rbOut = false; };
+// st: segundos en el estado actual · mc: reloj del ciclo de caminar (ya escalado por Deslizamiento y
+// velocidad). Ambos los usan los disfraces integrales (render/kromi.js), que tienen menos cuadros.
+const set = (a, state, f = 0) => { a.st = 0; a.state = state; a.f = f; a.t = 0; a.rbOut = false; };
 
 // in: { beam, moving, slide, speedK } — eventos: a.hurtQ / a.dashQ / a.atkQ (los consume)
 export function animate(a, dt, inp) {
@@ -41,7 +43,9 @@ export function animate(a, dt, inp) {
   // 2) Avance del estado actual
   const S = ANIM[a.state];
   let fps = S.fps;
-  if (a.state === 'move') fps *= (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
+  const mk = (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
+  if (a.state === 'move') { fps *= mk; a.mc += dt * mk; }
+  a.st += dt;
   a.t += dt;
   const step = 1 / fps;
   while (a.t >= step) {
