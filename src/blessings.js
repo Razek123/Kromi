@@ -20,7 +20,14 @@ const costMul = (l) => [1, 0.5, 0.38, 0.3][l];
 // Niveles de cada bendición en la run actual (0 = no la tienes)
 export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0, giant: 0, rapid: 0, stomach2: 0, picks: 0 };
 
-export function resetRun() { for (const k in run) run[k] = 0; }
+// Modificadores de la run (Rutas de portal y pasivas): los fija dungeon.js / routes.js
+//   prismPts: puntos extra de probabilidad de Prismática · minEpic: cartas Épica o mejor
+//   react: ×daño de Reacciones · ess: ×Esencia · heart: ×corazones de barril
+//   elite: probabilidad de que un enemigo normal salga Élite
+export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0 };
+export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; }
+
+export function resetRun() { for (const k in run) run[k] = 0; resetMods(); }
 
 // Multiplicadores que leen los sistemas de combate
 export const perk = {
@@ -51,16 +58,27 @@ export const rarityOf = (id) => CARD_RARITY[id] || 'common';
 // n cartas distintas entre las que aún pueden subir de nivel, sorteadas por peso de rareza.
 // minRarity: 'epic' en la Sala del Tesoro (si no quedan suficientes, se completa con las demás).
 export function rollCards(n = 3, o = {}) {
-  const min = RARITY[o.minRarity || 'common'].rank;
+  const min = Math.max(RARITY[o.minRarity || 'common'].rank, mods.minEpic ? 1 : 0);
   const avail = CARDS.filter((c) => run[c.id] < MAX_LV && !(o.exclude || []).includes(c.id));
   let pool = avail.filter((c) => RARITY[rarityOf(c.id)].rank >= min);
   if (pool.length < n) pool = pool.concat(avail.filter((c) => !pool.includes(c)));
+  // Prismática: sus pesos se escalan para que la probabilidad de sacar una gane exactamente los puntos
+  // extra pedidos (pasiva Prisma Iridiscente, Ruta Tinta), según las cartas que queden en el mazo
+  const pts = (o.prismPts ?? 0) + mods.prismPts;
+  let kp = 1;
+  const W = (c) => RARITY[rarityOf(c.id)].w * (rarityOf(c.id) === 'prism' ? kp : 1);
   const out = [];
   while (out.length < n && pool.length) {
+    kp = 1;
+    if (pts > 0) {
+      let P = 0, O = 0;
+      for (const c of pool) if (rarityOf(c.id) === 'prism') P += RARITY.prism.w; else O += RARITY[rarityOf(c.id)].w;
+      if (P > 0 && O > 0) { const pt = Math.min(0.9, P / (P + O) + pts); kp = (pt * O) / (P * (1 - pt)); }
+    }
     let tot = 0;
-    for (const c of pool) tot += RARITY[rarityOf(c.id)].w;
+    for (const c of pool) tot += W(c);
     let r = Math.random() * tot, k = 0;
-    while (k < pool.length - 1 && (r -= RARITY[rarityOf(pool[k].id)].w) > 0) k++;
+    while (k < pool.length - 1 && (r -= W(pool[k])) > 0) k++;
     out.push(pool.splice(k, 1)[0]);
   }
   return out;

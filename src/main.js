@@ -11,7 +11,7 @@ import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
 import { tintBudgetReset } from './render/tint.js';
 import { setMusic, setBossPhase2, musicState } from './music.js';
 import { nodes, initPigments, updatePigments, drawCrystal, drawCrystalShadow } from './pigments.js';
-import { enemies, removeZoneEnemies, initWorldEnemies, updateEnemies, drawEnemy, drawEnemyShadow, drawEnemyBars, setKillHandler, spawnEnemy, clearEnemies, damageEnemy } from './enemies.js';
+import { enemies, removeZoneEnemies, initWorldEnemies, updateEnemies, drawEnemy, drawEnemyShadow, drawEnemyBars, setKillHandler, spawnEnemy, clearEnemies, damageEnemy, aliveCount } from './enemies.js';
 import { updateProjectiles, drawProjectiles, drawBeam, beam, updateInk, drawInk } from './projectiles.js';
 import { props, initProps, propVisible, drawProp, drawPropShadow } from './props.js';
 import { walls, wallVisible, drawWall, drawWallShadow, initWorldWalls } from './walls.js';
@@ -46,7 +46,12 @@ import { initReactions, setReactionHooks, updateReactions, drawReactionGround, d
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
 import { rainbowOnClean, addRainbowCharge } from './player.js';
-import { run, grantCard, perk } from './blessings.js';
+import { run, grantCard, perk, mods } from './blessings.js';
+import { pas } from './passives.js';
+import { applyPalette, setPaletteHook } from './palette.js';
+import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
+import { gates, drawGate, drawGateShadow } from './routes.js';
+import { rebuildOrbs } from './hud.js';
 import { blessShown } from './hud.js';
 
 const canvasEl = document.getElementById('game');
@@ -54,6 +59,8 @@ const ctx = initCanvas(canvasEl);
 initInput(canvasEl);
 initHud();
 loadSave();
+setPaletteHook(rebuildOrbs);
+applyPalette();   // PALETA (3/3): cristales, orbes y escudos usan los 3 colores equipados
 setMovePad(save.pad);
 initAudio({ sfx: save.sfx, music: save.music });
 initFastTap();
@@ -91,7 +98,13 @@ setKillHandler((e) => {
   track('kill');
   if (e.type === 'bruto') track('brute');
 });
-const collect = (n) => { player.essence += n; sfxCoin(); track('essence', n); };
+// Oro Solar (+25 %) y Ruta Tinta (×1,5) multiplican la Esencia; el sobrante fraccionario se acumula
+let collectCarry = 0;
+const collect = (n) => {
+  collectCarry += n * (pas.essMul() * (dungeon.active ? mods.ess : 1) - 1);
+  const extra = Math.floor(collectCarry); collectCarry -= extra;
+  player.essence += n + extra; sfxCoin(); track('essence', n + extra);
+};
 const absorbTracked = (type, x, y) => { absorb(type, x, y); track('crystal'); };
 setPaintHook(() => { if (state === 'play') track('paint'); });
 setMissionHook((text) => { sfxFragment(); showToast('✓ MISIÓN COMPLETADA', text + ' · ¡Reclámala en el Santuario!', 2.8); });
@@ -112,7 +125,7 @@ setReactionHooks({
     }
   },
   shield: () => track('shield'),
-  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira la Alquimia del Códice', 3.2),
+  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2),
 });
 // Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
 setHurtHook(() => breakCombo('hurt'));
@@ -345,12 +358,18 @@ function checkBossPortal(dt) {
 }
 
 function update(dt) {
-  if (paused || blessShown()) return;   // Bendición Prisma: pausa mientras se elige carta
+  if (paused || blessShown() || unlockShown()) return;   // Bendición Prisma / tarjeta de desbloqueo: pausa
   time += dt;
   const playing = state === 'play';
   if (playing) { playTime += dt; updateInput(); }
   const frozen = dungeon.state === 'defeat' || dungeon.busy || dungeon.cine;   // cine: entrada de jefe
   const control = playing && !frozen;
+  // Desbloqueos de Alquimia ganados en el mapa (Grieta sellada, Tintero vencido): su tarjeta
+  if (playing && !frozen && !dungeon.active && checkUnlocks()) return;
+  // Primer combate: mini-tutorial de Alquimia (2 pasos, "Entendido")
+  if (playing && !frozen && !save.alchTut && !player.dead && (dungeon.active ? (dungeon.state === 'fight' || dungeon.state === 'boss') && aliveCount() > 0 : enemies.some((e) => e.alive && e.aggro))) {
+    if (maybeTutorial()) return;
+  }
 
   if (!frozen) {
     updatePlayer(dt, control, time);
@@ -418,6 +437,7 @@ function render() {
       case 'prop': drawPropShadow(ctx, e); break;
       case 'heart': drawHeartShadow(ctx, e); break;
       case 'altar': drawAltarShadow(ctx, e); break;
+      case 'gate': drawGateShadow(ctx, e); break;
       case 'wall': drawWallShadow(ctx, e); break;
       case 'totem': drawTotemShadow(ctx, e); break;
       case 'puzzle': drawPuzzleShadow(ctx, e); break;
@@ -435,6 +455,7 @@ function render() {
       case 'prop': if (e.type === 'barrel') drawBarrel(ctx, e); else drawProp(ctx, e); break;
       case 'heart': drawHeart(ctx, e); break;
       case 'altar': drawAltar(ctx, e); break;
+      case 'gate': drawGate(ctx, e); break;
       case 'wall': drawWall(ctx, e); break;
       case 'totem': drawTotem(ctx, e, time); break;
       case 'puzzle': drawPuzzle(ctx, e, time); break;
@@ -489,7 +510,7 @@ function buildDrawList() {
   const ci = coins.items;
   for (let i = 0; i < coins.count; i++) if (inView(ci[i].x, ci[i].y, 60)) push(ci[i]);
   for (const h of hearts) if (inView(h.x, h.y, 60)) push(h);
-  if (dungeon.active) for (const a of altars) if (a.on) push(a);
+  if (dungeon.active) { for (const a of altars) if (a.on) push(a); for (const g of gates) if (g.on) push(g); }
   if (!player.dead) {
     player.sortY = kromiBaseY(player);
     push(player);
@@ -521,6 +542,7 @@ function frame(now) {
   if (state === 'lobby') {
     updateLobby(dt);
     tickSave(dt, player.essence);
+    if (!homeBusy && !unlockShown()) checkUnlocks();   // desbloqueos ganados en un modo del Santuario
     // Con un panel a pantalla completa encima (Ajustes, Códice, Tienda) la escena, tapada por el fondo
     // oscuro, se redibuja solo ~4 veces por segundo: el celular atiende los toques sin competir con el dibujo.
     if (!document.body.classList.contains('modal') || ++modalSkip % 15 === 0) { resetTransform(); drawLobby(ctx); }
@@ -538,6 +560,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
-if (DEBUG) window.__kromi = { altars, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
+if (DEBUG) window.__kromi = { altars, gates, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
   run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState };

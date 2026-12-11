@@ -7,7 +7,9 @@
 //  - El Rayo Arcoíris ni marca ni reacciona.
 //  - Escudo de Color: −50% de daño de otros colores; su propio color (o una Reacción) lo revienta con crítico ×2.5.
 // Pools fijos (charcos, rayos, textos): cero asignaciones durante el combate.
-import { COLORS, OUTLINE_W } from './config.js';
+import { COLORS, OUTLINE_W, PIGMENT_KEYS } from './config.js';
+import { pas } from './passives.js';
+import { mods } from './blessings.js';
 import { TAU, rand, clamp } from './utils/math.js';
 import { enemies, damageEnemy, setDamageHooks, enemyTop } from './enemies.js';
 import { burst, sparkles, splash, haptic, hitStop } from './fx.js';
@@ -56,8 +58,8 @@ function bolt(ax, ay, bx, by) {
 }
 
 // ---------- Escudos ----------
-const SHIELD_KEYS = ['red', 'cyan', 'gold'];
-export function giveShield(e) { e.shield = SHIELD_KEYS[(Math.random() * 3) | 0]; e.shieldHit = 0; }
+// Los escudos usan los 3 colores equipados en la PALETA (siempre se pueden romper)
+export function giveShield(e) { e.shield = PIGMENT_KEYS[(Math.random() * PIGMENT_KEYS.length) | 0]; e.shieldHit = 0; }
 
 // pre: modifica el daño antes de aplicarlo (escudos). Devuelve el daño final.
 function preDamage(t, amt, o) {
@@ -117,7 +119,7 @@ function trigger(kind, t) {
   floatText(x, enemyTop(t) - 10, R.text, R.color, R.edge);
   sfxReaction(kind);
   haptic([15, 20, 25]);
-  const dm = dmgMul(kind), rm = radMul(kind);   // mejoras de Alquimia
+  const dm = dmgMul(kind) * pas.reactMul() * mods.react, rm = radMul(kind);   // Alquimia, Lavanda Cósmica y Ruta Alquimia
   if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
     let from = t; const hit = [t];

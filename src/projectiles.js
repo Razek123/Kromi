@@ -7,6 +7,7 @@ import { hitsWall } from './walls.js';
 import { hurtPlayer, player, swallowInk } from './player.js';
 import { parryUnlocked } from './alchemy.js';
 import { run, perk } from './blessings.js';
+import { pas } from './passives.js';
 import { cleanInkAt, inkLanded } from './inkpools.js';
 import { Pool } from './utils/pool.js';
 import { TAU, rand, pick, angleDamp, distToSegment, shade } from './utils/math.js';
@@ -35,13 +36,14 @@ export function fireShot(type, x, y, dx, dy) {
   if (!p) return;
   p.type = type; p.x = x; p.y = y;
   p.vx = dx * d.speed; p.vy = dy * d.speed;
-  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = d.bounces || 0; p.mul = perk.shotDmg();
+  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
   p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU);
   burst(x, y, d.color, 4, 150, { size: 3.5, life: 0.25 });
 }
 
 function explode(x, y, mul = 1) {
-  const d = SHOT.red, R = d.aoe * Math.sqrt(perk.shotSize());
+  const d = SHOT.red, R = d.aoe * Math.sqrt(perk.shotSize()) * pas.redMul();
+  mul *= pas.redMul();   // Fresa Coral: +15 % daño y radio
   for (const pz of puzzlesInRadius(x, y, R, pzTmp)) hitPuzzle(pz, 'red');
   cleanInkAt(x, y + 10, R * 0.8);
   barrelsInRadius(x, y + 10, R, (b) => damageBarrel(b, d.aoeDmg * mul));

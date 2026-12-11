@@ -8,6 +8,7 @@ import { fireShot, SHOT, beam, startBeam, updateBeam, blast } from './projectile
 import { freshPaintAt } from './world.js';
 import { inkAt, INK_SLOW } from './inkpools.js';
 import { run, perk } from './blessings.js';
+import { pas } from './passives.js';
 import { shoutText } from './reactions.js';
 import { burst, stamp, emit, haptic, sparkles, damageNumber, hitStop } from './fx.js';
 import { addShake, camera } from './camera.js';
@@ -93,7 +94,7 @@ export function refillPigment(type) {
 export function absorb(type, x, y) {
   const p = player, s = p.stomach;
   const cap = p.stomachMax;  // Estómago Prisma: cada cristal llena lo mismo del medidor, pero rinde más disparos
-  s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul);
+  s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul * pas.rainbowCharge());
   sfxCrystal();
   p.absorbs++;
   p.current = type;           // el disparo cambia al último color absorbido
@@ -122,7 +123,7 @@ function checkRainbow() {
 export function addRainbowCharge(frac) {
   const p = player, cap = p.stomachMax;
   if (p.rainbowReady || beam.active) return;
-  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac);
+  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac * pas.rainbowCharge());
   checkRainbow();
 }
 export const rainbowOnClean = (n) => addRainbowCharge(RAINBOW_ON_CLEAN * n);   // main.js lo conecta a inkpools
@@ -191,7 +192,7 @@ function startDash(mx, my, mag) {
   p.dashX = dx; p.dashY = dy;
   p.dashT = DASH.time;
   p.anim.dashQ = true;
-  p.dashCd = DASH.cd * perk.dashCd();
+  p.dashCd = p.dashCdMax = Math.max(0.4, DASH.cd * perk.dashCd() - pas.dashCut());
   p.dashId++;
   p.ram = stomachFill(p) >= RAM.fill;   // panza llena: embestida que aturde Goteros
   p.invuln = Math.max(p.invuln, DASH.invuln);
@@ -239,7 +240,7 @@ export function updatePlayer(dt, active, time) {
   p.swallowT = Math.max(0, (p.swallowT || 0) - dt * 3);
 
   // Movimiento con aceleración suave
-  const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed : p.onInk ? INK_SLOW : 1);
+  const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed * pas.slideMul() : p.onInk ? INK_SLOW : 1);
   p.dashCd = Math.max(0, p.dashCd - dt * (p.slide ? SLIDE.dashRecharge : 1));
   if (active && consumePress('dash') && p.canDash && p.dashCd <= 0 && !beam.active) startDash(mx, my, mag);
   if (p.dashT > 0) {

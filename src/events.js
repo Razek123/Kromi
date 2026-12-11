@@ -145,7 +145,7 @@ export function drawAltar(ctx, a) {
   ctx.restore();
 }
 
-function label(ctx, E, x, ly) {
+export function label(ctx, E, x, ly) {
   {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 22px system-ui, -apple-system, sans-serif';
@@ -153,6 +153,6 @@ function label(ctx, E, x, ly) {
     ctx.fillStyle = '#FFFFFF'; ctx.fillText(E.name, x, ly);
     ctx.font = '800 16px system-ui, -apple-system, sans-serif';
     ctx.lineWidth = 6; ctx.strokeText(E.desc, x, ly + 22);
-    ctx.fillStyle = E.color === '#9B5DE5' ? '#D9C2FF' : E.color; ctx.fillText(E.desc, x, ly + 22);
+    ctx.fillStyle = E.txtColor || (E.color === '#9B5DE5' ? '#D9C2FF' : E.color); ctx.fillText(E.desc, x, ly + 22);
   }
 }

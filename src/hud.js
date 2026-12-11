@@ -30,12 +30,30 @@ const ICONS = {
 const el = {};
 const last = {};
 
+// Orbes de color en arco sobre el disparo: exactamente los 3 colores de la PALETA
+function orbsHtml() {
+  return PIGMENT_KEYS.map((k, i) => `<button class="orb candy" data-pig="${k}" style="--c:${PIGMENTS[k].color};--ox:${ARC[i][0]};--oy:${ARC[i][1]}" aria-label="${PIGMENTS[k].name}"><span class="fill"></span>${ICONS[k] || ''}</button>`).join('');
+}
+function bindOrbs() {
+  el.orbs = {};
+  for (const k of PIGMENT_KEYS) {
+    el.orbs[k] = el.root.querySelector(`[data-pig="${k}"]`);
+    addButton('pig-' + k, el.orbs[k]);
+  }
+}
+export function rebuildOrbs() {
+  if (!el.root) return;
+  el.root.querySelector('#pigs').innerHTML = orbsHtml();
+  for (const k of Object.keys(last)) if (/^[vsf]/.test(k)) delete last[k];
+  bindOrbs();
+}
+
 export function initHud() {
   const root = document.getElementById('hud');
   root.innerHTML = `
     <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="fill"></span><span class="ghost"></span></span></div>
     <div id="pigs">
-      ${PIGMENT_KEYS.map((k, i) => `<button class="orb candy" data-pig="${k}" style="--c:${PIGMENTS[k].color};--ox:${ARC[i][0]};--oy:${ARC[i][1]}" aria-label="${PIGMENTS[k].name}"><span class="fill"></span>${ICONS[k]}</button>`).join('')}
+      ${orbsHtml()}
     </div>
     <div id="topr">
 
@@ -62,11 +80,7 @@ export function initHud() {
     <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span></button>
     <div id="fps"></div>`;
   el.root = root;
-  el.orbs = {};
-  for (const k of PIGMENT_KEYS) {
-    el.orbs[k] = root.querySelector(`[data-pig="${k}"]`);
-    addButton('pig-' + k, el.orbs[k]);
-  }
+  bindOrbs();
   el.aim = root.querySelector('#aim');
   el.fire = root.querySelector('#aim-knob');
   el.fireIcon = el.fire.querySelector('.icon');

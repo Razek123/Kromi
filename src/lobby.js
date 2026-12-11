@@ -19,6 +19,7 @@ import { JELLY, HATS, jellyById, hatById, setPreview, clearPreview, owned, equip
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
 import { openShop, closeShop } from './shop.js';
 import { openCodex } from './codex.js';
+import { PASSIVE_TXT } from './passives.js';
 import { showToast } from './hud.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
@@ -114,6 +115,7 @@ function build() {
       <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="hat">ACCESORIOS</button></div>
       <div class="grid scroll"></div>
+      <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
     </div>
     <div class="sheet candy missions hidden">
@@ -200,7 +202,7 @@ function setTab(id) {
     // MEJORAS: la tienda de mejoras de siempre, sobre el Santuario
     L.tab = 'upgrades';
     paintTabs();
-    openShop(() => { if (L.open) { setTab('home'); refreshLobby(); } });
+    openShop(() => { if (L.open) { setTab('home'); refreshLobby(); } }, { lobby: true });
     return;
   }
   if (L.tab === 'wardrobe' && id !== 'wardrobe') clearPreview();
@@ -303,6 +305,10 @@ function selectItem(id) {
 
 function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
+  // Pasiva real de la gelatina seleccionada (los accesorios son solo estilo)
+  const pas = el.wardrobe.querySelector('.pas');
+  pas.classList.toggle('hidden', kind !== 'color');
+  if (kind === 'color') { pas.querySelector('span').textContent = PASSIVE_TXT[id] || ''; pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5'); }
   btn.className = 'act btn-big candy';
   if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
   else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }

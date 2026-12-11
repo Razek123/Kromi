@@ -3,6 +3,8 @@
 // Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
 // Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
 const KEY = 'kromi_save_v1';
+// Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
+export const PALETTE_ALL = ['red', 'cyan', 'gold', 'violet', 'emerald'];
 export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
 
 const defaults = () => ({
@@ -31,6 +33,12 @@ const defaults = () => ({
   abyssBest: 0,     // mejor oleada del Abismo Infinito
   // ---- v3 ----
   alchemy: { steam: { dmg: 0, r: 0 }, storm: { dmg: 0, r: 0 }, solar: { dmg: 0, r: 0 } },   // niveles de Alquimia
+  // ---- v3.2 (Entrega B) ----
+  palette: ['red', 'cyan', 'gold'],   // los 3 colores equipados (PALETA 3/3)
+  eliteClear: false,  // superó alguna Sala 4 (Élite): desbloquea Tormenta
+  seenUnlocks: ['steam'],   // desbloqueos ya celebrados con su tarjeta
+  alchTut: false,     // mini-tutorial de Alquimia visto
+  endings: [],        // epílogos conseguidos: 'luz' | 'alquimia' | 'tinta'
 });
 
 export const save = defaults();
@@ -86,6 +94,20 @@ export function loadSave() {
   save.abyssBest = int(raw.abyssBest, 0, 9999);
   // v3: Alquimia (los desbloqueos se derivan de purified/boss: retroactivos para partidas viejas)
   for (const k of ['steam', 'storm', 'solar']) save.alchemy[k] = { dmg: int(raw.alchemy?.[k]?.dmg, 0, 5), r: int(raw.alchemy?.[k]?.r, 0, 5) };
+  // v3.2: paleta, desbloqueos celebrados, tutorial y epílogos. Quien ya jugaba no recibe tarjetas
+  // de desbloqueos que ya tenía, ni el tutorial si ya había combatido.
+  save.eliteClear = !!raw.eliteClear;
+  const pal = strs(raw.palette).filter((k) => PALETTE_ALL.includes(k));
+  save.palette = pal.length === 3 ? pal : ['red', 'cyan', 'gold'];
+  if (Array.isArray(raw.seenUnlocks)) save.seenUnlocks = [...new Set(['steam', ...strs(raw.seenUnlocks)])];
+  else {
+    save.seenUnlocks = ['steam'];
+    if (save.purified.length) save.seenUnlocks.push('storm');
+    if (save.boss) save.seenUnlocks.push('solar');
+  }
+  const fought = Object.values(save.kills).some((n) => n > 0);
+  save.alchTut = typeof raw.alchTut === 'boolean' ? raw.alchTut : fought;
+  save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
   if (legacy) writeSave();      // deja el guardado migrado a v2
   return save;
 }

@@ -16,6 +16,7 @@ import { sprites } from './assets.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { sfxBarrelHit, sfxBarrelBreak, sfxHeal, sfxRefill } from './audio.js';
 import { TAU, rand, pick } from './utils/math.js';
+import { mods } from './blessings.js';
 
 export const BARREL = { hp: 18, breakT: 0.25, heal: 0.25, essence: 5 };
 export const DROPS = { heart: 0.25, essence: 0.40 };   // el resto (35 %): astillas de pintura
@@ -77,7 +78,7 @@ function breakBarrel(p) {
 
 function reward(p) {
   const r = Math.random();
-  if (r < DROPS.heart) {
+  if (r < DROPS.heart * mods.heart) {
     if (hearts.length >= MAX_HEARTS) hearts.shift();
     hearts.push({ kind: 'heart', x: p.x, y: p.y + 4, z: 10, vz: 260, t: 0, sortY: p.y + 4 });
     onDrop?.('heart');

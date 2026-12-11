@@ -1,10 +1,16 @@
-// Tienda de Mejoras (DOM + CSS caramelo): ventana vertical mobile-first con las 5 mejoras del GDD §8.
-// Cada compra se aplica en el acto a las estadísticas reales de Kromi y se guarda.
+// MEJORAS (DOM + CSS caramelo), con 3 sub-pestañas arriba:
+//  - ESTADÍSTICAS: las 5 mejoras del GDD §8 (se aplican en el acto a Kromi y se guardan).
+//  - ALQUIMIA: fórmulas ilustradas de las Reacciones + mejora permanente (Daño/Radio) con Esencia.
+//  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
 import { UPGRADES, UPGRADE_IDS, MAX_LEVEL, level, nextCost, buyUpgrade } from './upgrades.js';
-import { ESSENCE_URL } from './assets.js';
+import { ESSENCE_URL, REAC_IMG, DASH_IMG, imgOr } from './assets.js';
 import { COLORS } from './config.js';
 import { sfxFanfare, sfxDeny, sfxTap } from './audio.js';
 import { haptic } from './fx.js';
+import { save, PALETTE_ALL } from './storage.js';
+import { ALCH_KINDS, ALCH_INFO, ALCH_MAX, PARRY_HINT, reactionUnlocked, parryUnlocked, alchLevel, alchCost, statText, buyAlchemy } from './alchemy.js';
+import { PAL_INFO, PALETTE_SIZE, colorUnlocked, unlockedColors, equippedColor, toggleColor, activeReactions, applyPalette } from './palette.js';
+import { maybeTutorial } from './unlocks.js';
 
 const O = COLORS.outline;
 const ICON = {
@@ -15,8 +21,10 @@ const ICON = {
   speed: `<svg viewBox="-22 -20 44 40"><path d="M4-14C11-4 14 1 14 6A10 10 0 0 1-6 6C-6 1-3-4 4-14Z" fill="#57D9A3" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-19-4H-9M-21 3H-10M-18 10H-8" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="1" cy="0" rx="2" ry="3.5" fill="#fff"/></svg>`,
 };
 
-let root = null, closeCb = null, getPlayer = null;
+let root = null, closeCb = null, getPlayer = null, sub = 'stats', inLobby = false;
 const cards = {};
+const REAC_ICON = { steam: '💨', storm: '⚡', solar: '☀️' };
+const dot = (c) => `<i class="cdot" style="background:${PAL_INFO[c]?.color || COLORS[c]}"></i>`;
 
 export function initShop(playerRef) {
   getPlayer = () => playerRef;
@@ -26,11 +34,16 @@ export function initShop(playerRef) {
   root.innerHTML = `
     <div class="panel candy">
       <div class="head">
-        <div class="ttl toon-text">TIENDA</div>
+        <div class="ttl toon-text">MEJORAS</div>
+        <div class="seg candy">
+          <button type="button" data-s="stats">ESTADÍSTICAS</button>
+          <button type="button" data-s="alch">ALQUIMIA</button>
+          <button type="button" data-s="pal">PALETA <span class="pc">(3/3)</span></button>
+        </div>
         <div class="bal candy"><img src="${ESSENCE_URL}" alt=""><b>0</b></div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
       </div>
-      <div class="list scroll">
+      <div class="list scroll view-stats">
         ${UPGRADE_IDS.map((id) => `
           <div class="up candy" data-id="${id}" style="--c:${UPGRADES[id].color}">
             <div class="ico">${ICON[id]}</div>
@@ -42,17 +55,55 @@ export function initShop(playerRef) {
             <button class="buy candy" type="button"><img src="${ESSENCE_URL}" alt=""><b></b></button>
           </div>`).join('')}
       </div>
+      <div class="list scroll view-alch hidden"></div>
+      <div class="view-pal hidden"></div>
     </div>`;
   document.body.appendChild(root);
   root.querySelector('.x').onclick = () => { sfxTap(); closeShop(); };
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
+  for (const b of root.querySelectorAll('.seg button')) b.onclick = () => { sfxTap(); setSub(b.dataset.s); };
   for (const id of UPGRADE_IDS) {
     const c = root.querySelector(`[data-id="${id}"]`);
     cards[id] = { el: c, fx: c.querySelector('.fx'), segs: [...c.querySelectorAll('.segs i')], lv: c.querySelector('.lv b'), buy: c.querySelector('.buy'), cost: c.querySelector('.buy b') };
     cards[id].buy.onclick = () => tryBuy(id);
   }
+  // Compras de Alquimia (delegado: la vista se vuelve a dibujar tras cada compra)
+  root.querySelector('.view-alch').addEventListener('click', (e) => {
+    const b = e.target.closest('.abuy');
+    if (!b) return;
+    const { k, s } = b.dataset;
+    if (buyAlchemy(k, s, getPlayer())) {
+      sfxFanfare(); haptic([15, 30, 15]);
+      renderAlch(true);
+      root.querySelector('.bal b').textContent = getPlayer().essence;
+      const row = root.querySelector(`.arow[data-k="${k}"][data-s="${s}"]`);
+      row?.querySelectorAll('.segs i.on')[alchLevel(k, s) - 1]?.animate([{ transform: 'scale(.2)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+    } else {
+      sfxDeny();
+      b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    }
+  });
+  // Paleta: tocar un color lo equipa o lo quita
+  root.querySelector('.view-pal').addEventListener('click', (e) => {
+    const b = e.target.closest('.pcol');
+    if (!b) return;
+    if (!inLobby) { sfxDeny(); flashNote(); return; }
+    const r = toggleColor(b.dataset.c);
+    if (r === 'on' || r === 'off') { sfxTap(); haptic(10); renderPal(); }
+    else { sfxDeny(); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); flashNote(r); }
+  });
 }
 
+function setSub(s) {
+  sub = s;
+  root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
+  for (const v of ['stats', 'alch', 'pal']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
+  if (s === 'stats') render();
+  else if (s === 'alch') { renderAlch(); maybeTutorial(); }
+  else renderPal();
+  const v = root.querySelector('.view-' + s);
+  if (v) v.scrollTop = 0;
+}
 function tryBuy(id) {
   const p = getPlayer(), c = cards[id];
   if (buyUpgrade(id, p)) {
@@ -82,9 +133,81 @@ function render() {
   }
 }
 
-export function openShop(onClose) {
+// ---------- ALQUIMIA ----------
+function renderAlch(keepScroll = false) {
+  const v = root.querySelector('.view-alch'), y = v.scrollTop;
+  const ess = getPlayer().essence;
+  const parry = parryUnlocked();
+  let h = `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, '⚡')}</div><div class="t"><b>Dash Cromático</b>
+    <span>Libre desde el inicio · recarga 1,5 s. Rompe barriles y te hace invulnerable un instante.</span>
+    <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : '🔒'} Parry «Tragar Tinta»</b>
+    <span>${parry ? 'Dashea contra una bola de tinta: te la tragas y cargas el Arcoíris.' : PARRY_HINT}</span></div></div></div>`;
+  for (const k of ALCH_KINDS) {
+    const I = ALCH_INFO[k], on = reactionUnlocked(k);
+    h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], REAC_ICON[k])}${on ? '' : '<em class="pad">🔒</em>'}</div><div class="t">
+      <b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b>
+      <span>${on ? I.txt : '🔒 ' + I.hint}</span>`;
+    if (on) for (const st of ['dmg', 'r']) {
+      const l = alchLevel(k, st), cost = alchCost(k, st);
+      h += `<div class="arow" data-k="${k}" data-s="${st}"><div class="lv"><em>${statText(st, l)}</em>
+        <span class="segs">${Array.from({ length: ALCH_MAX }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span></div>
+        <button class="abuy candy ${cost !== null && ess < cost ? 'poor' : ''}" type="button" data-k="${k}" data-s="${st}" ${cost === null ? 'disabled' : ''}>
+        ${cost === null ? 'MÁX' : `<img src="${ESSENCE_URL}" alt=""><b>${cost}</b>`}</button></div>`;
+    }
+    h += `</div></div>`;
+  }
+  v.innerHTML = h;
+  if (keepScroll) v.scrollTop = y;
+}
+
+// ---------- PALETA (3/3) ----------
+let noteT = 0;
+function flashNote(r) {
+  const n = root.querySelector('.view-pal .note');
+  if (!n) return;
+  n.textContent = !inLobby ? 'Cambia tu paleta en el Santuario, antes de jugar'
+    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta y Esmeralda llegan en el Mundo 2'
+      : save.palette.length >= PALETTE_SIZE ? 'Paleta llena: quita un color para cambiarlo' : 'Necesitas 3 colores equipados')
+    : r === 'locked' ? 'Ese color llega con el Mundo 2' : n.textContent;
+  n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
+  clearTimeout(noteT);
+  noteT = setTimeout(() => renderPal(), 2200);
+}
+function renderPal() {
+  const v = root.querySelector('.view-pal');
+  const pal = save.palette, n = pal.length;
+  const slots = Array.from({ length: PALETTE_SIZE }, (_, i) => pal[i]
+    ? `<i class="slot" style="--c:${PAL_INFO[pal[i]].color}"></i>` : '<i class="slot empty">?</i>').join('');
+  const cols = PALETTE_ALL.map((k) => {
+    const P = PAL_INFO[k], un = colorUnlocked(k), eq = equippedColor(k);
+    return `<button class="pcol candy ${eq ? 'eq' : ''} ${un ? '' : 'lk'}" type="button" data-c="${k}" style="--c:${P.color}">
+      <span class="orbc">${un ? (eq ? '✓' : '') : '🔒'}</span><b>${P.name}</b><span class="d">${un ? P.txt : P.hint}</span></button>`;
+  }).join('');
+  const reacs = activeReactions();
+  const rx = reacs.length ? reacs.map(({ kind, on }) => {
+    const I = ALCH_INFO[kind];
+    return `<div class="rx ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[kind], REAC_ICON[kind])}</div>
+      <div class="t"><b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b><span>${on ? I.txt : '🔒 ' + I.hint}</span></div></div>`;
+  }).join('') : '<div class="none">Ninguna combinación con estos colores</div>';
+  v.innerHTML = `
+    <div class="pleft">
+      <div class="slots"><span>EQUIPADOS</span>${slots}<b>${n}/${PALETTE_SIZE}</b></div>
+      <div class="cols scroll">${cols}</div>
+      <div class="note">${inLobby ? 'Toca un color para quitarlo o equiparlo' : 'Cambia tu paleta en el Santuario, antes de jugar'}</div>
+    </div>
+    <div class="pright"><div class="rh">REACCIONES ACTIVAS</div><div class="rlist scroll">${rx}</div></div>`;
+  paintSeg();
+}
+function paintSeg() { root.querySelector('.seg .pc').textContent = `(${save.palette.length}/${PALETTE_SIZE})`; }
+
+// o.sub: sub-pestaña inicial · o.lobby: desde el Santuario (la Paleta solo se cambia ahí)
+export function openShop(onClose, o = {}) {
   closeCb = onClose || null;
+  inLobby = !!o.lobby;
+  if (o.sub) sub = o.sub;
   render();
+  setSub(sub);
+  paintSeg();
   root.classList.remove('hidden');
   document.body.classList.add('modal');   // el toast baja para no tapar la cabecera
   root.querySelector('.panel').animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1 }, { transform: 'scale(1)' }],
@@ -93,6 +216,7 @@ export function openShop(onClose) {
 
 export function closeShop() {
   if (root.classList.contains('hidden')) return;
+  applyPalette();
   root.classList.add('hidden');
   document.body.classList.remove('modal');
   const cb = closeCb; closeCb = null;

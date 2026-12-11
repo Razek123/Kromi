@@ -23,7 +23,11 @@ import { camera, snapCamera, addShake } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, showBossIntro } from './hud.js';
-import { run, resetRun, rollCards, grantCard, CARDS } from './blessings.js';
+import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
+import { pas } from './passives.js';
+import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
+import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/routes.js';
+import { checkUnlocks, showCard } from './unlocks.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
 import { grantAbyssHalo } from './customization.js';
@@ -99,8 +103,11 @@ function setupArena() {
   endRunState();          // cada intento es una run nueva: sin bendiciones
   setInkRate(1);
   dungeon.blessDue = false;
-  dungeon.rerolls = 1;      // "Cambiar": 1 gratis por incursión
+  dungeon.rerolls = 1 + pas.rerolls();   // "Cambiar": 1 gratis por incursión (+1 con Prisma Iridiscente)
+  mods.prismPts = pas.prismPts();
+  dungeon.route = null; dungeon.endRoute = null; dungeon.newEnding = null;
   clearAltars();
+  clearGates();
   resetCombo();
   dungeon.eventFight = false;
   dungeon.cine = false;
@@ -158,7 +165,7 @@ function queueWave() {
   list.length = Math.min(list.length, LIMITS.enemies - 3);
   list.forEach((type, i) => {
     const p = spawnPoint();
-    queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' });
+    queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite });
   });
   if (isKingWave()) {   // el Bruto Rey aparece arriba al centro, con un charco más grande
     queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
@@ -203,6 +210,9 @@ function victory() {
   haptic([40, 30, 40, 30, 90]);
   showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
   sfxFanfare(true);
+  // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
+  const end = dungeon.endRoute;
+  if (end && !save.endings.includes(end)) { save.endings.push(end); writeSave(); dungeon.newEnding = end; }
   emitEv('win', dungeon.mode);
 }
 
@@ -225,9 +235,34 @@ function abyssCleared() {
   sfxFanfare(record);
 }
 
+// ---------- Rutas de portal ----------
+const routesOn = () => (dungeon.mode === 'rift' || dungeon.mode === 'assault') && !dungeon.bossFight;
+function afterRoom() {
+  if (routesOn() && ROUTE_AFTER.includes(dungeon.wave)) routeChoice();
+  else nextRoom();
+}
+function routeChoice() {
+  dungeon.state = 'route';
+  // A la altura de Kromi (a sus lados, se arman al alejarse) y con el cartel en el piso, visibles en pantalla
+  const ay = Math.max(area.wall + 330, Math.min(area.h - area.wall - 80, player.y - 30));
+  placeGates(area.w / 2, ay);
+  showBanner('ELIGE TU RUTA', dungeon.wave === ENDING_ROOM ? 'Este portal decide tu Epílogo' : 'Camina hacia un portal', 1.8);
+}
+function chooseRoute(id) {
+  applyRoute(id);
+  dungeon.route = id;
+  if (dungeon.wave === ENDING_ROOM) dungeon.endRoute = id;
+  emitEv('route', id);
+  const R = ROUTES[id];
+  showBanner(`${R.icon} ${R.name.toUpperCase()}`, R.desc, 1.8);
+  dungeon.state = 'routeDone';
+  dungeon.timer = 1.4;
+}
+
 // ---------- Bendición Prisma ----------
 function nextRoom() {
   clearAltars();
+  clearGates();
   dungeon.eventFight = false;
   dungeon.wave++;
   startIntro();
@@ -345,6 +380,13 @@ function cleared() {
     () => { input.enabled = true; exitToWorld(true, true); },
     () => { input.enabled = true; exitToWorld(true, false); },
     { title: dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+  const end = dungeon.newEnding;
+  if (end) {
+    dungeon.newEnding = null;
+    const R = ROUTES[end], E = ENDINGS[end];
+    showCard({ tag: `EPÍLOGO DESBLOQUEADO (${save.endings.length}/${ROUTE_IDS.length})`, title: E.title, img: R.img, imgFb: R.icon,
+      txt: E.txt, extra: 'Vuelve a leerlo en el Códice › Epílogos.', btn: '¡LO TENGO!' });
+  }
 }
 let crownUrl = '';
 export function setCrownUrl(u) { crownUrl = u; }
@@ -379,6 +421,7 @@ function restoreWorld() {
   queue.length = 0;
   endRunState();
   clearAltars();
+  clearGates();
   resetCombo();
   dungeon.cine = false;
   setInkRate(0.4);        // en Aventura los charcos de tinta salen con menos frecuencia
@@ -429,7 +472,6 @@ async function exitToWorld(purified, openShop = false) {
       }
       setTimeout(() => {
         for (const c of RAINBOW) burst(p.x, p.y, c, 6, 340, { size: 5.5, up: 140 });
-        if (dungeon.firstBoss) showBanner('¡ALQUIMIA SOLAR!', 'Rojo + Oro · y el Parry Tragar Tinta', 3);
       }, 450);
     } else if (purified) {
       for (let i = 0; i < 18; i++) {
@@ -439,8 +481,7 @@ async function exitToWorld(purified, openShop = false) {
       setTimeout(() => {
         for (const c of RAINBOW) burst(p.x, p.y, c, 6, 320, { size: 5.5, up: 120 });
         sparkles(p.x, p.y, 10, 300);
-        if (firstRift) showBanner('¡ALQUIMIA: TORMENTA!', 'Cian + Oro · mejórala en el Códice', 3);
-        else showBanner('¡LA PRADERA REVIVE!', 'Una Grieta menos', 2.4);
+        showBanner('¡LA PRADERA REVIVE!', firstRift ? 'Tu primera Grieta sellada' : 'Una Grieta menos', 2.4);
       }, 450);
       discoverFragment('rift' + p.id, 900);
     }
@@ -474,6 +515,7 @@ export function updateDungeon(dt) {
   }
   dungeon.timer -= dt;
   const picked = updateAltars(dt);    // Sala de Descanso: altares (y su desvanecido)
+  const gate = updateGates(dt);       // Rutas: portal elegido
   switch (st) {
     case 'pre':
       if (dungeon.timer <= 0) {
@@ -509,6 +551,12 @@ export function updateDungeon(dt) {
     case 'rest':
       if (picked) chooseRest(picked);
       break;
+    case 'route':
+      if (gate) chooseRoute(gate);
+      break;
+    case 'routeDone':
+      if (dungeon.timer <= 0) nextRoom();
+      break;
     case 'restDone':
       if (dungeon.timer <= 0) {
         const res = dungeon.restRes || {};
@@ -537,6 +585,11 @@ export function updateDungeon(dt) {
       dungeon.crystalT -= dt;
       if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
       if (!queue.length && aliveCount() === 0) {
+        // Primera Sala 4 (Élite) superada en cualquier modo: desbloquea ¡TORMENTA!
+        if (!dungeon.eventFight && roomType(dungeon.wave) === 'elite' && !save.eliteClear) {
+          save.eliteClear = true; writeSave();
+          checkUnlocks();
+        }
         if (dungeon.eventFight) {   // Brutos del Cofre Maldito vencidos: a la siguiente sala
           dungeon.eventFight = false;
           dungeon.state = 'between';
@@ -560,8 +613,8 @@ export function updateDungeon(dt) {
       if (dungeon.timer <= 0) {
         const cards = dungeon.blessDue && !player.dead ? rollCards(3) : [];
         dungeon.blessDue = false;
-        if (cards.length) offerBlessing(cards);
-        else nextRoom();
+        if (cards.length) offerBlessing(cards, {}, afterRoom);
+        else afterRoom();
       }
       break;
     case 'bless':   // esperando a que el jugador elija carta (main.js congela la simulación)
