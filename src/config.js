@@ -1,27 +1,16 @@
 // Paleta oficial — dirección de arte caricatura 2D cel-shaded (ver GDD §2 y assets/style-ref.png).
+// Los datos de bioma, salas y jefes viven en src/data/ (listos para el Mundo 2).
+import { BIOME } from './data/biomes.js';
+import { TINTERO } from './data/bosses.js';
+export { WAVES } from './data/rooms.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
-export const VERSION_LABEL = 'v3.0 Beta';
+export const VERSION_LABEL = 'v3.1 Beta';
 
 export const COLORS = {
   outline: '#232136',
   shadow: 'rgba(28,22,48,0.28)',
-  // Pradera
-  grass: '#6EC85E',
-  grassDark: '#57B34B',
-  grassPatch: '#63BD55',
-  grassLight: '#8BD878',
-  hedge: '#4E9E43',
-  // Adoquines
-  stone: '#B6ADC8',
-  stoneAlt: '#BDB4CF',
-  stoneJoint: '#7E7494',
-  stoneLight: '#D2CBE0',
-  wallTop: '#CEC7DC',
-  wallFront: '#968CAE',
-  // Zonas corruptas (desaturadas, nunca negro)
-  corrupt: '#9C97AE',
-  corruptDark: '#8A84A0',
-  corruptLine: '#6E6984',
+  // Suelo del bioma activo (data/biomes.js)
+  ...BIOME.palette,
   // Kromi
   mint: '#4AE3B5',
   mintDark: '#2FBF93',
@@ -53,8 +42,8 @@ export const RAINBOW = [COLORS.red, COLORS.orange, COLORS.gold, COLORS.mint, COL
 // Horizontal (16:9): al menos 960×540 unidades de mundo visibles (cámara amplia para anticipar).
 // UI: la interfaz DOM usa su propia unidad (--u) para que botones y textos tengan tamaño cómodo al pulgar.
 export const VIEW = { baseW: 1066, baseH: 600, uiW: 760, uiH: 400 };
-export const WORLD = { w: 1600, h: 2400, wall: 48 };
-export const ARENA = { w: 1440, h: 900, wall: 48 };   // arena horizontal
+export const WORLD = BIOME.map.size;
+export const ARENA = BIOME.arena.size;   // arena horizontal
 
 // Límites estrictos de pools (rendimiento en gama media).
 export const LIMITS = { particles: 320, projectiles: 72, nodes: 14, numbers: 24, enemies: 24, ink: 24, coins: 60 };
@@ -96,39 +85,13 @@ export const TUNING = {
   worldRespawn: 9,      // reaparición de enemigos en el mundo (s)
 };
 
-// Enemigos (r = radio de colisión; sw = ancho del sprite relativo a r; base = pies bajo el centro × r)
-export const ENEMY = {
-  // lunge: embestida con aviso (v2.4). range: distancia para iniciarla · tell: aviso quieto · speed/time:
-  // impulso (frame 3 del atlas) · rec: recuperación (frame 4) · cd: espera entre embestidas
-  gotero: { r: 23, hp: 50, speed: 150, accel: 5, dmg: 8, mass: 1, sw: 2.75, base: 0.8, faceL: true, coins: 1,
-    lunge: { range: 125, tell: 0.3, speed: 420, time: 0.2, rec: 0.25, cd: [1.4, 2.4] } },
-  bruto: { r: 37, hp: 180, speed: 68, accel: 2.5, dmg: 18, mass: 2.6, sw: 2.85, base: 0.85, faceL: false, coins: 4,
-    lunge: { range: 235, tell: 0.45, speed: 340, time: 0.42, rec: 0.35, cd: [2.4, 3.6], big: true } },
-  manchador: { r: 26, hp: 70, speed: 110, accel: 3.5, dmg: 12, mass: 1.3, sw: 2.6, base: 0.85, faceL: true, coins: 2,
-    near: 180, far: 260, cdMin: 2.0, cdMax: 3.1, tell: 0.4, shotSpeed: 235 },
-  // Jefe final del Mundo 1 (IA en boss.js)
-  tintero: { r: 60, hp: 1800, speed: 58, accel: 2, dmg: 18, mass: 14, sw: 3.5, base: 0.85, faceL: false, coins: 0 },
-};
+// Enemigos del bioma activo + el jefe del mundo (estadísticas en data/biomes.js y data/bosses.js)
+export const ENEMY = { ...BIOME.enemies, tintero: TINTERO.stats };
 
-// El Tintero Mayor
-export const BOSS = {
-  speed2: 92,                        // fase 2: más rápido
-  slamCd: 3.6, slamTell: 1.0, slamAir: 0.4, slamR: 125, slamDmg: 20, slamRecover: 0.7,
-  ringN: 6, ringSpeed: 210, inkDmg: 12,
-  summonCd: 9, maxAdds: 4,
-  burstCd: 2.4, burstTell: 0.35, burstGap: 0.16, burstSpeed: 300,
-  dashCd: 4.6, dashTell: 0.8, dashSpeed: 640, dashTime: 0.7, dashDmg: 22,
-  roar: 1.3,
-};
+// El Tintero Mayor (patrones de ataque)
+export const BOSS = TINTERO.ai;
 
 // Dash Cromático (libre desde el inicio; recarga de 1,5 s)
 export const DASH = { time: 0.18, speed: 780, invuln: 0.25, cd: 1.5 };
-
-// Oleadas de la Grieta de Tinta
-export const WAVES = [
-  { gotero: 5, manchador: 1 },
-  { gotero: 5, manchador: 2, bruto: 1 },
-  { gotero: 6, manchador: 3, bruto: 2 },
-];
 
 export const DEBUG = new URLSearchParams(location.search).has('debug');

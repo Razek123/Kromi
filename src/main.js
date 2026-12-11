@@ -1,12 +1,12 @@
 import './style.css';
 import './lobby.css';
-import { COLORS, DEBUG } from './config.js';
+import { COLORS, DEBUG, RAINBOW } from './config.js';
 import { initCanvas, onResize, resetTransform, view } from './canvas.js';
 import { input, initInput, updateInput, consumePress, releaseAll } from './input.js';
 import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
 import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
-import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer } from './player.js';
+import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer, setHurtHook, setSwallowHook } from './player.js';
 import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
 import { tintBudgetReset } from './render/tint.js';
 import { setMusic, setBossPhase2, musicState } from './music.js';
@@ -19,13 +19,13 @@ import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePorta
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
-import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
+import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
 import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
 import { applyUpgrades } from './upgrades.js';
 import { initShop, openShop, shopOpen } from './shop.js';
 import { totems, initTotems, updateTotems, totemVisible, drawTotem, drawTotemShadow, FRAGMENT_TOTAL } from './lore.js';
-import { initAudio, setSfxOn, setMusicOn, setAudioPaused, beamSound, sfxCoin, sfxTap, sfxFanfare, sfxFragment } from './audio.js';
+import { initAudio, setSfxOn, setMusicOn, setAudioPaused, beamSound, sfxCoin, sfxTap, sfxFanfare, sfxFragment, sfxDeny } from './audio.js';
 import { puzzles, chests, initPuzzles, updatePuzzles, puzzleVisible, chestVisible, drawPuzzle, drawPuzzleShadow, drawChest, drawChestShadow } from './puzzles.js';
 import { updateCompass, drawCompass } from './compass.js';
 import { initGuide, updateGuide } from './guide.js';
@@ -39,8 +39,10 @@ import { initFastTap } from './tap.js';
 import { drawAimGuide } from './render/aim.js';
 import { drawStatusBar } from './render/statusbar.js';
 import { hearts, updateBarrels, drawBarrel, drawHeart, drawHeartShadow } from './barrels.js';
-import { treasure, drawTreasure, drawTreasureShadow, roomType } from './rooms.js';
-import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts } from './reactions.js';
+import { roomType } from './rooms.js';
+import { altars, drawAltar, drawAltarShadow } from './events.js';
+import { addCombo, breakCombo, updateCombo, comboMul, setComboHook, drawComboAura } from './combo.js';
+import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts, shoutText } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
 import { rainbowOnClean, addRainbowCharge } from './player.js';
@@ -71,11 +73,20 @@ const SPAWN_DY = 110;    // Kromi aparece al sur de la plaza (lejos del Portal D
 
 // Esencia por enemigo: en la Grieta, según su tamaño; en el mundo, la mitad.
 // Cada derrota también da XP de Pintor, cuenta para el Bestiario y para las misiones diarias.
+// Combo x5 o más: +50 % de Esencia y XP (el sobrante fraccionario se acumula para la siguiente baja).
+let essCarry = 0, xpCarry = 0;
 setKillHandler((e) => {
-  dropCoins(e.x, e.y, dungeon.active ? e.T.coins : Math.ceil(e.T.coins / 2));
+  if (state === 'play') addCombo(1);
+  const mul = comboMul();
+  const n = dungeon.active ? e.T.coins : Math.ceil(e.T.coins / 2);
+  essCarry += n * (mul - 1);
+  const extra = Math.floor(essCarry); essCarry -= extra;
+  dropCoins(e.x, e.y, n + extra);
   save.kills[e.type] = (save.kills[e.type] || 0) + 1;
   markDirty();
-  addXp(XP[e.type] || 0);
+  xpCarry += (XP[e.type] || 0) * mul;
+  const xp = Math.floor(xpCarry); xpCarry -= xp;
+  addXp(xp);
   track('kill');
   if (e.type === 'bruto') track('brute');
 });
@@ -92,6 +103,7 @@ setInkRate(0.4);
 setReactionHooks({
   reaction: () => {
     track('react');
+    addCombo(1);
     if (run.vampire && !player.dead) {   // Vampiro de Reacciones
       const h = perk.vampHeal();
       player.hp = Math.min(player.maxHp, player.hp + h);
@@ -100,6 +112,20 @@ setReactionHooks({
   },
   shield: () => track('shield'),
   locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira la Alquimia del Códice', 3.2),
+});
+// Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
+setHurtHook(() => breakCombo('hurt'));
+setSwallowHook(() => addCombo(1));
+setComboHook((ev, a, b) => {
+  if (ev === 'break') { comboBroken(a, b); if (b === 'hurt' && a >= 5) sfxDeny(); return; }
+  // ev === 'tier': a = nivel (1 x2 · 2 x5 · 3 x10)
+  if (a === 1) return;
+  const big = a === 3;
+  shoutText(player.x, player.y - player.r * 2.6, big ? '¡PRISMÁTICO x10!' : '¡FLUJO x5!', '#FFFFFF', big ? '#9B5DE5' : '#29C5F6');
+  sfxFanfare(big);
+  haptic(big ? [20, 30, 20, 30, 60] : [15, 25, 30]);
+  for (const c of RAINBOW) burst(player.x, player.y - player.r, c, big ? 5 : 2, big ? 340 : 240, { size: 5 });
+  if (big) sparkles(player.x, player.y - player.r, 10, 300);
 });
 setDungeonHooks({
   toLobby: (openShop) => goLobby(openShop ? 'upgrades' : 'home'),
@@ -122,6 +148,7 @@ setDungeonHooks({
 function syncMusic() {
   const fight = state === 'play' && dungeon.active;
   const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
+  if (fight && dungeon.bossFight && dungeon.state === 'pre') return;   // el tema de Jefe arranca con su entrada
   setMusic(fight ? (dungeon.bossFight || bossRoom ? 'boss' : 'combat') : 'calm');
   if (fight && dungeon.bossFight) setBossPhase2(!!dungeon.boss?.p2);
 }
@@ -319,7 +346,7 @@ function update(dt) {
   time += dt;
   const playing = state === 'play';
   if (playing) { playTime += dt; updateInput(); }
-  const frozen = dungeon.state === 'defeat' || dungeon.busy;
+  const frozen = dungeon.state === 'defeat' || dungeon.busy || dungeon.cine;   // cine: entrada de jefe
   const control = playing && !frozen;
 
   if (!frozen) {
@@ -333,6 +360,7 @@ function update(dt) {
     tickPaint(dt);
     updateCoins(dt, player, collect, dungeon.allMagnet && dungeon.active);
     updateBarrels(dt, player);
+    if (playing) updateCombo(dt);
   }
   if (!frozen && !dungeon.active) { updateTotems(dt, player); updatePuzzles(dt, player); }
   checkBossPortal(dt);
@@ -382,6 +410,7 @@ function render() {
   drawDungeonGround(ctx, time);
   drawInkPools(ctx, time);
   drawReactionGround(ctx, time);
+  if (state === 'play') drawComboAura(ctx, player, time);
   drawAimGuide(ctx, player, time, beam.active);   // línea guía de puntería (stick derecho / mouse)
   buildDrawList();
   // 1) Sombras: todas pegadas al piso, debajo de cualquier sprite
@@ -390,7 +419,7 @@ function render() {
     switch (e.kind) {
       case 'prop': drawPropShadow(ctx, e); break;
       case 'heart': drawHeartShadow(ctx, e); break;
-      case 'tchest': drawTreasureShadow(ctx, e); break;
+      case 'altar': drawAltarShadow(ctx, e); break;
       case 'wall': drawWallShadow(ctx, e); break;
       case 'totem': drawTotemShadow(ctx, e); break;
       case 'puzzle': drawPuzzleShadow(ctx, e); break;
@@ -407,7 +436,7 @@ function render() {
     switch (e.kind) {
       case 'prop': if (e.type === 'barrel') drawBarrel(ctx, e); else drawProp(ctx, e); break;
       case 'heart': drawHeart(ctx, e); break;
-      case 'tchest': drawTreasure(ctx, e); break;
+      case 'altar': drawAltar(ctx, e); break;
       case 'wall': drawWall(ctx, e); break;
       case 'totem': drawTotem(ctx, e, time); break;
       case 'puzzle': drawPuzzle(ctx, e, time); break;
@@ -462,7 +491,7 @@ function buildDrawList() {
   const ci = coins.items;
   for (let i = 0; i < coins.count; i++) if (inView(ci[i].x, ci[i].y, 60)) push(ci[i]);
   for (const h of hearts) if (inView(h.x, h.y, 60)) push(h);
-  if (dungeon.active && treasure.on) push(treasure);
+  if (dungeon.active) for (const a of altars) if (a.on) push(a);
   if (!player.dead) {
     player.sortY = kromiBaseY(player);
     push(player);
@@ -511,6 +540,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
-if (DEBUG) window.__kromi = { player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
+if (DEBUG) window.__kromi = { altars, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
   run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState };

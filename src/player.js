@@ -57,6 +57,7 @@ export function hurtPlayer(dmg, dx, dy, force = 1) {
   p.hurtT = 1;
   p.anim.hurtQ = true;
   p.sinceHurt = 0;
+  hurtHook?.();
   p.vx += dx * 260 * force; p.vy += dy * 260 * force;
   p.squashV += 9;
   damageNumber(p.x, p.y - p.r * 1.6, dmg, '#FF4D6D', dmg >= 15);
@@ -143,6 +144,8 @@ export function swallowInk(x, y) {
   sfxSwallow();
   swallowHook?.();
 }
+let hurtHook = null;           // main.js: corta el Combo
+export function setHurtHook(fn) { hurtHook = fn; }
 let swallowHook = null;
 export function setSwallowHook(fn) { swallowHook = fn; }
 const stomachFill = (p) => (p.stomach.red + p.stomach.cyan + p.stomach.gold) / (3 * p.stomachMax);

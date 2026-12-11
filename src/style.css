@@ -1078,3 +1078,65 @@ body:not(.kbm) #bless .key { display: none; }
 #bless.arming .reroll { pointer-events: none; }
 #perks .pk .pki { width: 118%; height: 118%; object-fit: contain; pointer-events: none; }
 #perks .pk { overflow: visible; background: #F6F1FF; }
+
+/* ---------- Pulido Mundo 1: Combo / Flujo ---------- */
+#combo {
+  position: absolute;
+  top: calc(var(--sat) + var(--u) * 56);
+  left: calc(var(--sal) + var(--u) * 16);
+  display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1);
+  pointer-events: none;
+  transform-origin: left center;
+  animation: comboIn .3s var(--elastic);
+}
+#combo.hidden { display: none; }
+#combo .x { font-size: calc(var(--u) * 30); line-height: 1; color: #fff; }
+#combo .x b { font-size: 1.25em; }
+#combo .lbl { font-size: calc(var(--u) * 12); letter-spacing: .06em; color: #FFD23F; }
+#combo .tm { width: calc(var(--u) * 78); height: calc(var(--u) * 6); border-radius: 99px; background: rgba(35, 33, 54, .55); border: calc(var(--u) * 1.5) solid var(--out); overflow: hidden; }
+#combo .tm i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--ct, 1)); background: #fff; }
+#combo[data-tier="2"] .x, #combo[data-tier="3"] .x { animation: comboHue 1.2s linear infinite; }
+@keyframes comboHue { 0%, 100% { color: #FF4D6D; } 17% { color: #FF9F43; } 33% { color: #FFD23F; } 50% { color: #4AE3B5; } 67% { color: #29C5F6; } 83% { color: #C79BFF; } }
+#combo[data-tier="2"] .tm i, #combo[data-tier="3"] .tm i { background: linear-gradient(90deg, #FF4D6D, #FFD23F, #4AE3B5, #29C5F6, #9B5DE5); }
+#combo[data-tier="3"] { animation: comboPrism 0.9s ease-in-out infinite; }
+#combo[data-tier="3"] .lbl { color: #fff; font-size: calc(var(--u) * 14); }
+#combo.broke { animation: shake .35s ease, comboOut .7s ease forwards; }
+#combo.broke .x { text-decoration: line-through; color: #B9B4C9; background: none; filter: none; }
+#combo.broke .lbl { color: #FF4D6D; }
+@keyframes comboIn { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes comboOut { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes comboPrism { 0%, 100% { transform: scale(1) rotate(-2deg); } 50% { transform: scale(1.08) rotate(2deg); } }
+
+/* ---------- Pulido Mundo 1: entrada de jefe ---------- */
+#bossintro {
+  position: absolute; inset: 0; z-index: 9;
+  pointer-events: none; overflow: hidden;
+  --bc: #9B5DE5;
+}
+#bossintro.hidden { display: none; }
+#bossintro .band {
+  position: absolute; left: -10%; right: -10%;
+  top: 34%; height: calc(var(--u) * 120);
+  background: repeating-linear-gradient(-55deg, var(--bc) 0 calc(var(--u) * 26), color-mix(in srgb, var(--bc) 78%, #000) calc(var(--u) * 26) calc(var(--u) * 52));
+  border-top: calc(var(--u) * 6) solid var(--out); border-bottom: calc(var(--u) * 6) solid var(--out);
+  transform: skewY(-4deg) translateX(110%);
+  box-shadow: 0 calc(var(--u) * 8) 0 rgba(35, 33, 54, .35);
+}
+#bossintro .who {
+  position: absolute; left: 12%; top: 22%;
+  width: calc(var(--u) * 170); height: calc(var(--u) * 170);
+  display: grid; place-items: end center;
+  transform: translateX(-160%) rotate(-8deg);
+}
+#bossintro .who img.boss { max-width: 100%; max-height: 100%; filter: drop-shadow(0 calc(var(--u) * 6) 0 rgba(35, 33, 54, .5)); }
+#bossintro .crown { position: absolute; top: calc(var(--u) * 6); left: 50%; transform: translateX(-50%) rotate(-10deg); width: calc(var(--u) * 64); font-size: calc(var(--u) * 46); text-align: center; }
+#bossintro .crown img { width: 100%; display: block; }
+#bossintro .txt { position: absolute; left: 38%; right: 4%; top: 37%; transform: translateX(120%); text-align: left; }
+#bossintro .t { font-size: calc(var(--u) * 44); line-height: 1.05; transform: rotate(-4deg); }
+#bossintro .s { font-size: calc(var(--u) * 18); color: #FFD23F; margin-top: calc(var(--u) * 10); transform: rotate(-4deg); }
+#bossintro.show .band { animation: introBand var(--dur, 1.9s) cubic-bezier(.2, .9, .3, 1) forwards; }
+#bossintro.show .who { animation: introWho var(--dur, 1.9s) cubic-bezier(.3, 1.5, .45, 1) forwards; }
+#bossintro.show .txt { animation: introTxt var(--dur, 1.9s) cubic-bezier(.3, 1.4, .45, 1) forwards; }
+@keyframes introBand { 0% { transform: skewY(-4deg) translateX(110%); } 14%, 82% { transform: skewY(-4deg) translateX(0); } 100% { transform: skewY(-4deg) translateX(-115%); } }
+@keyframes introWho { 0%, 8% { transform: translateX(-160%) rotate(-8deg); } 24% { transform: translateX(0) rotate(4deg) scale(1.08); } 32%, 80% { transform: translateX(0) rotate(-3deg) scale(1); } 100% { transform: translateX(-180%) rotate(-12deg); } }
+@keyframes introTxt { 0%, 14% { transform: translateX(120%); } 30% { transform: translateX(-3%) scale(1.06); } 38%, 82% { transform: translateX(0) scale(1); } 100% { transform: translateX(130%); } }

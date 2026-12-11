@@ -8,7 +8,12 @@ import { setArea, resetArena, purifyZone, arenaZones, area } from './world.js';
 import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
 import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
-import { ROUTE, ROOM_INFO, roomType, roomCycle, isLastRoom, roomEnemies, TREASURE, treasure, placeTreasure, clearTreasure } from './rooms.js';
+import { ROUTE, ROOM_INFO, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp } from './rooms.js';
+import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
+import { BIOME, fromEdge } from './data/biomes.js';
+import { BOSS_INTRO_LOCK } from './data/bosses.js';
+import { placeAltars, clearAltars, updateAltars, resolveRest } from './events.js';
+import { resetCombo } from './combo.js';
 import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount, removeZoneEnemies, damageEnemy } from './enemies.js';
 import { saveNodes, loadNodes, clearNodes, spawnCrystal, safeSpot } from './pigments.js';
 import { clearProjectiles } from './projectiles.js';
@@ -17,14 +22,14 @@ import { player, revivePlayer } from './player.js';
 import { camera, snapCamera, addShake } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
-import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
+import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, showBossIntro } from './hud.js';
 import { run, resetRun, rollCards, grantCard, CARDS } from './blessings.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
 import { grantAbyssHalo } from './customization.js';
 import { addPurified, save, writeSave } from './storage.js';
 import { discoverFragment } from './lore.js';
-import { sfxFanfare, sfxChest } from './audio.js';
+import { sfxFanfare, sfxRoar } from './audio.js';
 import { drawBossGround } from './boss.js';
 import { view } from './canvas.js';
 import { input, releaseAll } from './input.js';
@@ -46,23 +51,20 @@ const hooks = { toLobby: null, event: null };
 export function setDungeonHooks(h) { Object.assign(hooks, h); }
 const emitEv = (name, d) => hooks.event?.(name, d);
 
-// Abismo Infinito: cada oleada suma enemigos y vida (tope del pool de enemigos)
-function abyssWave(n) {
-  return { gotero: Math.min(10, 3 + n), manchador: Math.min(6, n >> 1), bruto: Math.min(5, Math.floor((n - 1) / 3)) };
-}
-const abyssHp = (n) => 1 + 0.1 * (n - 1);
-const HALO_WAVE = 10;      // Abismo: llegar a la Oleada 10 regala el Halo Prisma
+const HALO_WAVE = ABYSS.haloWave;      // Abismo: llegar a esta sala regala el Halo Prisma
 const isKingWave = () => !dungeon.bossFight && roomType(dungeon.wave) === 'boss';   // Sala del Jefe: Bruto Rey
 // Escudos de Color desde la Oleada 2 (Grietas, Asalto, Abismo)
 function shieldChance() {
   if (dungeon.bossFight || dungeon.wave < 1) return 0;
-  if (roomType(dungeon.wave) === 'elite') return 0.6;
-  return dungeon.mode === 'abyss' ? Math.min(0.5, 0.15 + 0.035 * dungeon.wave) : dungeon.wave === 1 ? 0.25 : 0.35;
+  if (roomType(dungeon.wave) === 'elite') return ELITE.shield;
+  const S = SHIELDS;
+  return dungeon.mode === 'abyss' ? Math.min(S.abyssMax, S.abyssBase + S.abyssStep * dungeon.wave) : dungeon.wave === 1 ? S.room2 : S.later;
 }
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks(CARDS.filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id] }))); }
 function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
-const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssWave(i + 1) : roomEnemies(i));
+const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssEnemies(i + 1) : roomEnemies(i));
+const barrelCount = () => BARRELS_PER_ROOM[0] + ((Math.random() * (BARRELS_PER_ROOM[1] - BARRELS_PER_ROOM[0] + 1)) | 0);
 const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
 let worldSnap = null;
 const PUDDLE = 0.6;
@@ -88,24 +90,26 @@ function setupArena() {
   setArea('arena');
   resetArena();
   clearWalls();
-  // Coberturas (arena panorámica 1440×900): 4 tramos de muro en los cuadrantes, fuera de la cruz de caminos
-  const cxA = area.w / 2;
-  addWallH(330, 290, 170); addWallH(area.w - 330, 290, 170);
-  addWallH(330, 630, 170); addWallH(area.w - 330, 630, 170);
-  loadProps(bossFight ? [] : [makeProp('bush', 130, 770, 0.9), makeProp('bush', area.w - 130, 190, 0.9)]);
+  // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
+  const cxA = area.w / 2, A = BIOME.arena;
+  for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
+  loadProps(bossFight ? [] : A.bushes.map(([x, y, s]) => makeProp(BIOME.props.cover, fromEdge(x, area.w), fromEdge(y, area.h), s)));
   clearHearts();
   clearEnemies(); clearNodes(); clearProjectiles(); clearCoins(); clearFx();
   endRunState();          // cada intento es una run nueva: sin bendiciones
   setInkRate(1);
   dungeon.blessDue = false;
   dungeon.rerolls = 1;      // "Cambiar": 1 gratis por incursión
-  clearTreasure();
+  clearAltars();
+  resetCombo();
+  dungeon.eventFight = false;
+  dungeon.cine = false;
   dungeon.bossFight = bossFight;
   dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
   bossBar(bossFight);
   queue.length = 0;
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
-  if (!bossFight) spawnArenaBarrels(3 + ((Math.random() * 4) | 0));   // 3–6 barriles por sala
+  if (!bossFight) spawnArenaBarrels(barrelCount());   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, bossFight ? player.y - 170 : player.y);
@@ -125,10 +129,10 @@ function startIntro() {
   const abyss = dungeon.mode === 'abyss';
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   // Cada sala nueva repone barriles hasta 3–6
-  if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, 3 + ((Math.random() * 4) | 0) - arenaBarrels()));
-  if (type === 'treasure') { showBanner('🎁 SALA DEL TESORO', 'Abre el cofre: curación y una carta Épica', 2); return; }
-  if (type === 'boss') showBanner('👑 SALA DEL JEFE', '¡Llega el BRUTO REY!', 2);
-  else if (type === 'elite') showBanner('☠ SALA ÉLITE', 'Enemigos más fuertes y con escudo', 2);
+  if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()));
+  if (type === 'rest') { showBanner('✨ SALA DE DESCANSO', 'Camina hacia uno de los dos altares', 2); return; }
+  if (type === 'boss') { startBossIntro(BIOME.roomBoss); return; }
+  if (type === 'elite') showBanner('☠ SALA ÉLITE', 'Enemigos más fuertes y con escudo', 2);
   else if (abyss) showBanner(`${room} · ${ROOM_INFO[type].name.toUpperCase()}`, n === save.abyssBest + 1 && n > 1 ? '¡Por el récord!' : `Abismo · Ciclo ${cyc + 1}`, 1.8);
   else showBanner(`${room} · COMBATE`, '¡Prepárate!', 1.8);
 }
@@ -166,6 +170,20 @@ function seedCrystals() {
     const s = safeSpot(player.x, player.y, 200, 520);
     if (s) { spawnCrystal(k, s.x, s.y); sparkles(s.x, s.y, 2, 120); }
   }
+}
+
+// ---------- Entrada de jefe: controles en pausa 1,4 s, banner con su sprite, sacudida y tema de Jefe ----------
+function startBossIntro(B) {
+  dungeon.state = 'bossIntro';
+  dungeon.timer = BOSS_INTRO_LOCK;
+  dungeon.cine = true;            // main.js congela la simulación
+  input.enabled = false;
+  releaseAll();
+  showBossIntro(B.intro, BOSS_INTRO_LOCK + 0.5);
+  addShake(0.7);
+  haptic([40, 30, 80]);
+  sfxRoar();
+  emitEv('bossIntro', B.id);
 }
 
 function victory() {
@@ -209,13 +227,13 @@ function abyssCleared() {
 
 // ---------- Bendición Prisma ----------
 function nextRoom() {
-  clearTreasure();
-  dungeon.treasureDone = false;
+  clearAltars();
+  dungeon.eventFight = false;
   dungeon.wave++;
   startIntro();
 }
 
-function offerBlessing(cards, roll = {}) {
+function offerBlessing(cards, roll = {}, after = nextRoom) {
   dungeon.state = 'bless';
   input.enabled = false;
   releaseAll();
@@ -239,25 +257,28 @@ function offerBlessing(cards, roll = {}) {
     emitEv('bless', id);
     if (dungeon.state !== 'bless') return;   // la run terminó mientras elegía
     input.enabled = true;
-    nextRoom();
+    after();
   }, { rerolls: dungeon.rerolls, onReroll: reroll });
 }
 
-// Sala del Tesoro: el cofre cura y luego ofrece cartas Épicas o mejores
-function openTreasure() {
-  treasure.open = true;
-  treasure.openT = 0;
-  const heal = Math.round(player.maxHp * TREASURE.heal);
-  player.hp = Math.min(player.maxHp, player.hp + heal);
-  for (const c of RAINBOW) burst(treasure.x, treasure.y - 40, c, 6, 320, { size: 5, life: 0.8 });
-  burst(treasure.x, treasure.y - 40, '#ffffff', 1, 0, { kind: 2, size: 140, life: 0.5 });
-  sparkles(treasure.x, treasure.y - 40, 10, 260);
-  dropCoins(treasure.x, treasure.y - 30, 8, true);
-  shoutText(player.x, player.y - player.r * 2.3, `+${heal} PV`, '#FFFFFF', '#2FBF93');
-  addShake(0.3);
-  haptic([20, 30, 60]);
-  sfxChest();
-  emitEv('treasure');
+// Sala de Descanso: aplica el altar elegido. El Cofre Maldito ofrece la carta y luego despierta a los Brutos.
+function chooseRest(id) {
+  const res = resolveRest(id);
+  if (res.perks) syncPerks();
+  emitEv('rest', id);
+  dungeon.state = 'restDone';
+  dungeon.timer = res.offer ? 0.8 : REST.after;
+  dungeon.restRes = res;
+}
+function wakeBrutes(n) {
+  for (let i = 0; i < n; i++) {
+    const p = spawnPoint();
+    queue.push({ type: 'bruto', x: p.x, y: p.y, delay: 0.2 + i * 0.35, puddle: PUDDLE * 1.3, king: false, elite: false });
+  }
+  dungeon.eventFight = true;
+  dungeon.state = 'fight';
+  showBanner('💀 ¡COFRE MALDITO!', `¡Despertaron ${n} Brutos!`, 1.8);
+  addShake(0.4);
 }
 
 // ---------- Jefe ----------
@@ -357,6 +378,9 @@ function restoreWorld() {
   clearProjectiles(); clearCoins(); clearFx();
   queue.length = 0;
   endRunState();
+  clearAltars();
+  resetCombo();
+  dungeon.cine = false;
   setInkRate(0.4);        // en Aventura los charcos de tinta salen con menos frecuencia
   dungeon.active = false;
   dungeon.state = 'idle';
@@ -449,12 +473,21 @@ export function updateDungeon(dt) {
     return;
   }
   dungeon.timer -= dt;
+  const picked = updateAltars(dt);    // Sala de Descanso: altares (y su desvanecido)
   switch (st) {
     case 'pre':
       if (dungeon.timer <= 0) {
         dungeon.crystalT = TUNING.crystalEvery;
-        if (dungeon.bossFight) { dungeon.state = 'boss'; showBanner('EL TINTERO MAYOR', '¡Purifica la Pradera!', 2); cornerCrystals(); }
+        if (dungeon.bossFight) startBossIntro(BIOME.boss);
         else { startIntro(); seedCrystals(); }
+      }
+      break;
+    case 'bossIntro':
+      if (dungeon.timer <= 0) {
+        dungeon.cine = false;
+        input.enabled = true;
+        if (dungeon.bossFight) { dungeon.state = 'boss'; cornerCrystals(); }
+        else { queueWave(); dungeon.state = 'fight'; }
       }
       break;
     case 'boss':
@@ -464,23 +497,25 @@ export function updateDungeon(dt) {
       break;
     case 'intro':
       if (dungeon.timer <= 0) {
-        if (roomType(dungeon.wave) === 'treasure') {
-          const p = safeSpot(area.w / 2, area.h / 2, 0, 160) || { x: area.w / 2, y: area.h / 2 };
-          placeTreasure(p.x, p.y);
-          dungeon.state = 'treasure';
+        if (roomType(dungeon.wave) === 'rest') {
+          // A la altura de Kromi (los carteles quedan a media pantalla, lejos del HUD superior)
+          const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 110, player.y - 110));
+          placeAltars(area.w / 2, ay);
+          dungeon.state = 'rest';
         } else { queueWave(); dungeon.state = 'fight'; }
       }
       break;
-    case 'treasure':
-      treasure.t += dt;
-      if (treasure.open) {
-        treasure.openT += dt;
-        if (treasure.openT > 0.7 && !dungeon.treasureDone) {
-          dungeon.treasureDone = true;
-          const cards = rollCards(3, { minRarity: 'epic' });
-          if (cards.length) offerBlessing(cards, { minRarity: 'epic' }); else nextRoom();
-        }
-      } else if (!player.dead && Math.hypot(player.x - treasure.x, player.y - treasure.y) < TREASURE.openR) openTreasure();
+    case 'rest':
+      if (picked) chooseRest(picked);
+      break;
+    case 'restDone':
+      if (dungeon.timer <= 0) {
+        const res = dungeon.restRes || {};
+        dungeon.restRes = null;
+        if (res.offer?.length) offerBlessing(res.offer, res.roll, () => wakeBrutes(res.brutes || 0));
+        else if (res.brutes) wakeBrutes(res.brutes);
+        else nextRoom();
+      }
       break;
     case 'fight': {
       // Aparición con charco de tinta como aviso
@@ -493,7 +528,7 @@ export function updateDungeon(dt) {
           if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
           if (e && !q.king && Math.random() < shieldChance()) giveShield(e);
           burst(q.x, q.y, COLORS.ink, q.king ? 24 : 10, q.king ? 300 : 180, { size: 4.5, up: 80 });
-          if (q.king) { addShake(0.6); haptic([30, 30, 60]); showBanner('¡BRUTO REY!', 'Esquiva su onda de tinta', 1.8); }
+          if (q.king) { addShake(0.6); haptic([30, 30, 60]); }
           queue.splice(i, 1);
         }
       }
@@ -501,7 +536,14 @@ export function updateDungeon(dt) {
       dungeon.crystalT -= dt;
       if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
       if (!queue.length && aliveCount() === 0) {
-        if (dungeon.mode === 'abyss') abyssCleared();
+        if (dungeon.eventFight) {   // Brutos del Cofre Maldito vencidos: a la siguiente sala
+          dungeon.eventFight = false;
+          dungeon.state = 'between';
+          dungeon.timer = 1.6;
+          dungeon.blessDue = false;
+          showBanner('¡MALDICIÓN ROTA!', 'Sigue adelante', 1.5);
+          sparkles(player.x, player.y, 6, 220);
+        } else if (dungeon.mode === 'abyss') abyssCleared();
         else if (isLastRoom(dungeon.wave)) victory();
         else {
           dungeon.state = 'between';

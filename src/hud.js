@@ -4,7 +4,9 @@ import { view } from './canvas.js';
 import { input, addButton, addVirtualButton, bindAimStick, setAimHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
 import { beam, SHOT } from './projectiles.js';
-import { ESSENCE_URL, DASH_IMG, CARD_IMG, REAC_IMG, imgOr } from './assets.js';
+import { ESSENCE_URL, DASH_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
+import { combo, comboTier, COMBO } from './combo.js';
+import { BIOME } from './data/biomes.js';
 import { ROUTE, ROOM_INFO } from './rooms.js';
 import { RARITY, rarityOf } from './blessings.js';
 
@@ -50,7 +52,9 @@ export function initHud() {
     <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
     <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
     <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
-    <div id="bossbar" class="candy hidden"><div class="name toon-text">EL TINTERO MAYOR</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div></div>
+    <div id="combo" class="hidden"><div class="x toon-text">x<b>0</b></div><div class="lbl toon-text">COMBO</div><div class="tm"><i></i></div></div>
+    <div id="bossintro" class="hidden"><div class="band"></div><div class="who"><img class="boss" alt=""><span class="crown">${imgOr('hat-crown.webp', '👑')}</span></div><div class="txt toon-text"><div class="t"></div><div class="s"></div></div></div>
+    <div id="bossbar" class="candy hidden"><div class="name toon-text">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="icon">${ICONS.mint}</span></div></div>
     <button id="btn-dash" class="btn candy" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${imgOr(DASH_IMG, ICONS.bolt)}</span></button>
@@ -78,6 +82,10 @@ export function initHud() {
   addButton('rainbow', el.rainbow);
   if (!DEBUG) el.fps.remove();
   el.hp = root.querySelector('#hp');
+  el.combo = root.querySelector('#combo');
+  el.comboN = el.combo.querySelector('.x b');
+  el.comboLbl = el.combo.querySelector('.lbl');
+  el.intro = root.querySelector('#bossintro');
   el.wave = root.querySelector('#route');
   el.nodes = [...el.wave.querySelectorAll('.nd')];
   el.lines = [...el.wave.querySelectorAll('.ln')];
@@ -249,6 +257,36 @@ export function showWorldClear(got, total, onMap, onShop, o = {}) {
 }
 
 // Barra grande del jefe (arriba, estilo arcade).
+// Combo cortado: el medidor tiembla, se tacha y se desvanece
+let comboHold = 0;
+export function comboBroken(n, reason) {
+  if (n < COMBO.tiers[0]) return;
+  comboHold = performance.now() + 700;
+  last.cbBroke = true;
+  el.combo.classList.remove('broke'); void el.combo.offsetWidth; el.combo.classList.add('broke');
+  el.comboN.textContent = n;
+  el.comboLbl.textContent = reason === 'hurt' ? '¡ROTO!' : '¡SE ENFRIÓ!';
+  last.cbN = 0; last.cbTier = -1;
+}
+
+// Entrada de jefe: franja caricaturesca que entra deslizando con su sprite y su nombre
+let introTimer = 0;
+export function showBossIntro(o, dur = 1.9) {
+  const E = el.intro;
+  const src = spriteThumb(o.sprite);
+  const img = E.querySelector('.who img.boss');
+  img.style.display = src ? '' : 'none';
+  if (src) img.src = src;
+  E.querySelector('.crown').style.display = o.crown ? '' : 'none';
+  E.querySelector('.t').textContent = o.title;
+  E.querySelector('.s').textContent = o.sub || '';
+  E.style.setProperty('--bc', o.color || '#9B5DE5');
+  E.style.setProperty('--dur', dur + 's');
+  E.classList.remove('hidden', 'show'); void E.offsetWidth; E.classList.add('show');
+  clearTimeout(introTimer);
+  introTimer = setTimeout(() => E.classList.add('hidden'), dur * 1000);
+}
+
 export function bossBar(on) {
   if (!el.boss) return;
   el.boss.classList.toggle('hidden', !on);
@@ -388,6 +426,26 @@ export function updateHud(player, playTime, fps, dt, info) {
     setVar(el.boss, '--bg', bossGhost.toFixed(3), 'bg');
     toggle(el.boss, 'p2', !!info.bossP2, 'bp2');
   } else bossGhost = 1;
+  // Combo / Flujo
+  {
+    const show = combo.n >= COMBO.tiers[0] || performance.now() < comboHold;
+    toggle(el.combo, 'hidden', !show, 'cbShow');
+    if (show && combo.n) {
+      if (last.cbBroke) { last.cbBroke = false; el.combo.classList.remove('broke'); }
+      if (last.cbN !== combo.n) {
+        last.cbN = combo.n;
+        el.comboN.textContent = combo.n;
+        pop(el.combo.firstElementChild);
+      }
+      const tier = comboTier();
+      if (last.cbTier !== tier) {
+        last.cbTier = tier;
+        el.combo.dataset.tier = tier;
+        el.comboLbl.textContent = tier === 3 ? '¡PRISMÁTICO!' : tier === 2 ? '¡FLUJO! +50%' : 'COMBO';
+      }
+      setVar(el.combo, '--ct', (combo.t / COMBO.window).toFixed(3), 'cbT');
+    } else if (last.cbN) { last.cbN = 0; last.cbTier = -1; }
+  }
   // Dash
   {
     const cd = player.dashCd > 0 ? (player.dashCd / player.dashCdMax).toFixed(2) : '0';
@@ -403,7 +461,7 @@ export function updateHud(player, playTime, fps, dt, info) {
       el.lines.forEach((l, i) => l.classList.toggle('done', i < info.room));
       const nm = ROOM_INFO[info.roomType].name.toUpperCase();
       el.roomNm.textContent = info.waves === '∞' ? `CICLO ${info.cycle + 1} · ${nm}` : `SALA ${info.room + 1} · ${nm}`;
-      el.leftBox.classList.toggle('hidden', info.roomType === 'treasure');
+      el.leftBox.classList.toggle('hidden', info.roomType === 'rest');
       pop(el.wave);
     }
     if (last.left !== info.remaining) { last.left = info.remaining; el.left.textContent = '× ' + info.remaining; }

@@ -6,6 +6,7 @@ import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/mat
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
 import { grassTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
+import { BIOME, fromEdge } from './data/biomes.js';
 
 const CH = 256;
 const MAX_CACHE = 48, MAX_REC = 160;
@@ -125,7 +126,7 @@ function addZone(m, R, x, y, r) {
 }
 
 // Decoración del fallback procedural (solo se dibuja si falta tile-grass.webp)
-function decorate(m, R, nPatch, nTuft, nFlower) {
+function decorate(m, R, { patches: nPatch, tufts: nTuft, flowers: nFlower }) {
   const W = m.w, H = m.h, WALL = m.wall;
   const prev = M; M = m; // onPath() trabaja sobre el mapa actual
   for (let i = 0; i < nPatch; i++) {
@@ -138,11 +139,11 @@ function decorate(m, R, nPatch, nTuft, nFlower) {
     if (onPath(x, y, -8)) continue;
     bin(m, { type: 'tuft', x, y, s: 0.8 + R() * 0.5, zone: anyZoneAt(m, x, y), flip: R() < 0.5 }, x, y, 14);
   }
-  const FLOWERS = ['#ffffff', '#FF8FA3', '#FFD23F', '#B39DFF'];
+  const FLOWERS = BIOME.flowers;
   for (let i = 0; i < nFlower; i++) {
     const x = WALL + 10 + R() * (W - 2 * WALL - 20), y = WALL + 10 + R() * (H - 2 * WALL - 20);
     if (onPath(x, y, -10) || anyZoneAt(m, x, y)) continue;
-    bin(m, { type: 'flower', x, y, s: 0.8 + R() * 0.5, rot: R() * TAU, color: FLOWERS[(R() * 4) | 0] }, x, y, 12);
+    bin(m, { type: 'flower', x, y, s: 0.8 + R() * 0.5, rot: R() * TAU, color: FLOWERS[(R() * FLOWERS.length) | 0] }, x, y, 12);
   }
   for (const b of m.bins) b.deco.sort((a, c) => ORDER[a.type] - ORDER[c.type] || (a.y || 0) - (c.y || 0));
   M = prev;
@@ -168,34 +169,28 @@ function buildBorder(m) {
 }
 
 function generateWorld() {
-  const m = maps.world, R = mulberry32(20261209);
+  const B = BIOME.map, m = maps.world, R = mulberry32(B.seed);
   const W = m.w, H = m.h, cx = W / 2, cy = H / 2;
   m.plazas.push(plaza);
-  const defs = [
-    [[cx - 60, 0], [cx + 120, 400], [cx - 150, 800], [cx, cy], [cx + 160, 1600], [cx - 120, 2000], [cx + 40, H]],
-    [[0, cy + 40], [400, cy - 60], [cx, cy], [1200, cy + 80], [W, cy - 20]],
-    [[0, 560], [350, 480], [700, 620], [1100, 520], [W, 600]],
-    [[300, H], [420, 1950], [700, 1820], [cx - 40, 1770]],
-  ];
-  for (const d of defs) addPath(m, d);
+  for (const d of B.paths(W, H, cx, cy)) addPath(m, d);
   // Zonas corruptas por la Tinta (desaturadas)
-  for (const [zx, zy] of [[330, 300], [1290, 330], [270, 1450], [1340, 1060], [1250, 2060], [430, 2140]]) {
+  for (const [zx, zy] of B.zones) {
     addZone(m, R, zx + (R() - 0.5) * 80, zy + (R() - 0.5) * 80, 160 + R() * 70);
   }
-  decorate(m, R, 260, 1500, 700);
+  decorate(m, R, B.decor);
   buildBorder(m);
 }
 
 function generateArena() {
-  const m = maps.arena, R = mulberry32(777001);
+  const A = BIOME.arena, m = maps.arena, R = mulberry32(A.seed);
   const W = m.w, H = m.h, cx = W / 2, cy = H / 2;
   // Piso mixto: pasto + gran círculo de piedra, cruz de caminos y plataforma de entrada
   m.plazas.push({ x: cx, y: cy, r: 220 }, { x: cx, y: H - 170, r: 92 });
   addPath(m, [[cx, 0], [cx - 12, H * 0.25], [cx, cy], [cx + 12, H * 0.75], [cx, H]]);
   addPath(m, [[0, cy], [W * 0.25, cy + 14], [cx, cy], [W * 0.75, cy - 14], [W, cy]]);
   // Charcos de tinta en las esquinas (se purifican al ganar)
-  for (const [zx, zy] of [[190, 230], [W - 190, 230], [190, H - 300], [W - 190, H - 300]]) addZone(m, R, zx, zy, 120 + R() * 30);
-  decorate(m, R, 60, 360, 120);
+  for (const [zx, zy] of A.inkCorners) addZone(m, R, fromEdge(zx, W), fromEdge(zy, H), 120 + R() * 30);
+  decorate(m, R, A.decor);
   buildBorder(m);
 }
 generateWorld();

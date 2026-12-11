@@ -5,6 +5,8 @@
 // Animación frame-by-frame desde sus atlas (animator.js): el golpe/disparo cae justo en el frame 3, y al
 // morir reproducen la salpicadura y el charco antes de desvanecerse. Sin atlas: sprite fijo o vectorial.
 // Parpadeo blanco (silueta cacheada), rebote de escala al impacto y números de daño flotantes.
+import { BRUTO_REY } from './data/bosses.js';
+import { ELITE } from './data/rooms.js';
 import { ENEMY, TUNING, RAINBOW, COLORS, OUTLINE_W, LIMITS } from './config.js';
 import { TAU, rand, pick, easeOutBack, clamp } from './utils/math.js';
 import { burst, splash, haptic, damageNumber, sparkles } from './fx.js';
@@ -30,7 +32,7 @@ export const setKillHandler = (fn) => { onKill = fn; };
 // reactions.js: escudos (pre: ajusta el daño) y marcas/Reacciones (post)
 let preHook = null, postHook = null;
 export function setDamageHooks(pre, post) { preHook = pre; postHook = post; }
-const KING = { cd: 4.2, tell: 0.85, n: 12, speed: 230, dmg: 14 };
+const KING = BRUTO_REY.wave, KS = BRUTO_REY.scale;   // Bruto Rey (data/bosses.js)
 
 export function spawnEnemy(type, x, y, o = {}) {
   if (enemies.length >= LIMITS.enemies) return null;
@@ -48,10 +50,10 @@ export function spawnEnemy(type, x, y, o = {}) {
     lunge: false, ldx: 0, ldy: 0, lungeCd: rand(0.8, 1.8),
   });
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
-    e.king = true; e.r = Math.round(T.r * 1.55); e.hp = e.max = T.hp * 6; e.kingCd = 2.5;
+    e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
   }
   e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
-  if (e.elite) { e.r = Math.round(T.r * 1.22); e.hp = e.max = Math.round(T.hp * 1.7); }
+  if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
   if (type === 'tintero') initBoss(e);
   enemies.push(e);
   return e;
@@ -157,7 +159,7 @@ export function updateEnemies(dt, pl, mode) {
     }
 
     let tx = 0, ty = 0; // velocidad deseada
-    const sp = T.speed * (e.slow > 0 ? 0.35 : 1) * (e.king ? 1.15 : 1) * (e.kingTell > 0 ? 0 : 1);
+    const sp = T.speed * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);
     if (e.aggro) {
       if (e.type === 'manchador') {
         e.strafeT -= dt;
@@ -223,7 +225,7 @@ export function updateEnemies(dt, pl, mode) {
 
     // Daño por contacto
     if (e.aggro && e.type !== 'manchador' && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
-      if (hurtPlayer(e.king ? T.dmg + 6 : T.dmg, nx, ny, T.mass)) {
+      if (hurtPlayer(e.king ? T.dmg + KS.dmgBonus : T.dmg, nx, ny, T.mass)) {
         e.atkCd = 0.9;
         e.vx -= nx * 160 / T.mass; e.vy -= ny * 160 / T.mass;
         e.hit = 1;

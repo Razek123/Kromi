@@ -2,6 +2,7 @@
 // si una imagen falta o falla, su entrada queda en null y el motor usa el dibujo procedural.
 // Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
 import { DEBUG } from './config.js';
+import { BIOME } from './data/biomes.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
 const MANIFEST = {
@@ -12,13 +13,13 @@ const MANIFEST = {
   crystalGold: 'crystal-gold.webp',
   bush: 'prop-bush.webp',
   barrel: 'prop_barrel.webp',
-  grass: 'tile-grass.webp',
+  grass: BIOME.tiles.ground,
   // Paquete 2
   manchador: 'enemy-manchador.webp',
-  wall: 'prop-wall.webp',
+  wall: BIOME.tiles.wall,
   portal: 'portal-grieta.webp',
   essence: 'item_essence.webp',
-  stone: 'tile-stone.webp',
+  stone: BIOME.tiles.path,
   // Paquete 3
   tintero: 'boss-tintero.webp',
   bramble: 'puzzle-bramble.webp',
@@ -47,6 +48,15 @@ export const CARD_IMG = {
 };
 export const REAC_IMG = { steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp' };
 export const DASH_IMG = 'btn_dash.webp';
+// Miniatura de un sprite ya reducido (data URL, una sola vez): Bestiario y entrada de jefe
+const thumbs = {};
+export function spriteThumb(key) {
+  if (thumbs[key]) return thumbs[key];
+  const s = sprites[key];
+  if (!s) return null;               // aún cargando o sin sprite: se reintenta la próxima vez
+  try { thumbs[key] = s.cv.toDataURL(); } catch { return null; }
+  return thumbs[key];
+}
 // <img> con respaldo: si el archivo no carga se reemplaza por el HTML de respaldo (emoji/SVG)
 export function imgOr(file, fallback, cls = '') {
   const fb = String(fallback).replace(/&/g, '&amp;').replace(/"/g, '&quot;');

@@ -1,0 +1,144 @@
+// Sala 3 — evento de Descanso: dos altares con una decisión rápida.
+// Kromi camina hasta el que prefiera; el otro se apaga. Pares y textos en data/rooms.js.
+//   Fuente Arcoíris (cura 60 %)       vs  Yunque Prisma (+1 nivel a una carta equipada)
+//   Recarga Total (Rayo listo)         vs  Cofre Maldito (carta Prismática garantizada… y 2 Brutos)
+import { REST_PAIRS, REST_EVENTS, REST } from './data/rooms.js';
+import { OUTLINE_W, RAINBOW } from './config.js';
+import { TAU } from './utils/math.js';
+import { OUT, floorShadow } from './render/toon.js';
+import { player, addRainbowCharge } from './player.js';
+import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS } from './blessings.js';
+import { burst, sparkles, haptic } from './fx.js';
+import { addShake } from './camera.js';
+import { shoutText } from './reactions.js';
+import { sfxHeal, sfxFanfare, sfxRefill, sfxRoar, sfxChest } from './audio.js';
+
+const mk = () => ({ kind: 'altar', on: false, id: '', x: 0, y: 0, t: 0, sortY: 0, chosen: false, fade: 0, pickT: 0, armed: false });
+export const altars = [mk(), mk()];
+let picked = null;
+
+export function placeAltars(cx, cy) {
+  const pair = REST_PAIRS[(Math.random() * REST_PAIRS.length) | 0];
+  const flip = Math.random() < 0.5;   // al azar a qué lado queda cada uno
+  altars.forEach((a, i) => {
+    Object.assign(a, mk(), { on: true, id: pair[flip ? 1 - i : i], x: cx + (i ? 1 : -1) * REST.gap, y: cy, sortY: cy, t: i * 0.7 });
+    sparkles(a.x, a.y - 60, 4, 160);
+  });
+  picked = null;
+  return pair;
+}
+export function clearAltars() { for (const a of altars) a.on = false; picked = null; }
+export const restPicked = () => picked;
+
+// Devuelve el id del altar elegido en este cuadro (solo una vez)
+export function updateAltars(dt) {
+  let now = null;
+  for (const a of altars) {
+    if (!a.on) continue;
+    a.t += dt;
+    if (a.chosen) a.pickT += dt;
+    else if (picked) { a.fade += dt; if (a.fade > 0.6) a.on = false; }
+    else if (!player.dead) {
+      // Se arma cuando Kromi está fuera de su círculo (así no se elige solo si apareció encima)
+      const d = Math.hypot(player.x - a.x, player.y - a.y);
+      if (!a.armed) { if (d > REST.pickR + 24) a.armed = true; }
+      else if (d < REST.pickR) { a.chosen = true; picked = a.id; now = a.id; }
+    }
+  }
+  return now;
+}
+
+// ---------- Efectos ----------
+// Devuelve qué falta hacer en dungeon.js: { offer: cartas, brutes: n }
+export function resolveRest(id) {
+  const E = REST_EVENTS[id], a = altars.find((q) => q.id === id) || player;
+  const top = player.y - player.r * 2.3;
+  for (const c of RAINBOW) burst(a.x, a.y - 60, c, 4, 300, { size: 5, life: 0.7 });
+  burst(a.x, a.y - 60, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.45 });
+  haptic([20, 30, 50]);
+  if (id === 'fountain') {
+    const heal = Math.round(player.maxHp * E.heal);
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    burst(player.x, player.y - player.r, '#4AE3B5', 14, 220, { size: 5, up: 90 });
+    shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
+    sfxHeal();
+    return {};
+  }
+  if (id === 'recharge') {
+    addRainbowCharge(1);
+    shoutText(player.x, top, '¡ARCOÍRIS LISTO!', '#FFFFFF', '#9B5DE5');
+    sfxRefill(); sfxFanfare();
+    return {};
+  }
+  if (id === 'anvil') {
+    const owned = CARDS.filter((c) => run[c.id] > 0 && run[c.id] < MAX_LV);
+    let card = owned.length ? owned[(Math.random() * owned.length) | 0] : rollCards(1)[0];
+    if (!card) { player.hp = player.maxHp; shoutText(player.x, top, '¡VIDA LLENA!', '#FFFFFF', '#2FBF93'); sfxHeal(); return {}; }
+    grantCard(card.id);
+    shoutText(player.x, top, `${cardById(card.id).name.toUpperCase()} NV${run[card.id]}`, '#FFFFFF', '#9B5DE5');
+    addShake(0.25);
+    sfxChest(); sfxFanfare(true);
+    return { perks: true, card: card.id };
+  }
+  // Cofre Maldito: carta Prismática garantizada (si ya están al máximo, Épica) y despiertan los Brutos
+  let cards = rollCards(2, { minRarity: 'prism' }).filter((c) => rarityOf(c.id) === 'prism');
+  if (!cards.length) cards = rollCards(3, { minRarity: 'epic' });
+  addShake(0.45);
+  sfxChest(); sfxRoar();
+  return { offer: cards, roll: { minRarity: 'prism' }, brutes: E.brutes };
+}
+
+// ---------- Dibujo ----------
+export function drawAltarShadow(ctx, a) { if (a.on) floorShadow(ctx, a.x, a.y, 44, 13); }
+
+export function drawAltar(ctx, a) {
+  const E = REST_EVENTS[a.id];
+  if (!a.on || !E) return;
+  const alpha = a.chosen ? Math.max(0, 1 - Math.max(0, a.pickT - 0.35) * 2) : Math.max(0, 1 - a.fade * 1.8);
+  if (alpha <= 0) return;
+  const t = a.t, x = a.x, y = a.y, invite = !picked;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Anillo en el piso que invita a pisarlo
+  if (invite) {
+    ctx.globalAlpha = alpha * (0.35 + 0.2 * Math.sin(t * 4));
+    ctx.fillStyle = E.color;
+    ctx.beginPath(); ctx.ellipse(x, y, REST.pickR * 1.15, REST.pickR * 0.42, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
+  // Pedestal de piedra
+  ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
+  ctx.fillStyle = '#968CAE';
+  ctx.beginPath(); ctx.ellipse(x, y - 2, 40, 13, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#B6ADC8';
+  ctx.beginPath(); ctx.rect(x - 26, y - 46, 52, 44); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#CEC7DC';
+  ctx.beginPath(); ctx.ellipse(x, y - 46, 33, 11, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = E.color;
+  ctx.beginPath(); ctx.rect(x - 26, y - 30, 52, 7); ctx.fill();
+  // Orbe flotante con el ícono
+  const pop = a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.5 : 1;
+  const oy = y - 92 + Math.sin(t * 2.6) * 5 - (a.chosen ? a.pickT * 40 : 0), R = 30 * pop;
+  ctx.globalAlpha = alpha * 0.35;
+  ctx.fillStyle = E.color;
+  ctx.beginPath(); ctx.arc(x, oy, R * 1.45 + Math.sin(t * 5) * 3, 0, TAU); ctx.fill();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.arc(x, oy, R, 0, TAU);
+  ctx.fillStyle = E.color; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath(); ctx.ellipse(x - R * 0.35, oy - R * 0.45, R * 0.28, R * 0.14, -0.5, 0, TAU); ctx.fill();
+  ctx.font = `${Math.round(30 * pop)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(E.icon, x, oy + 2);
+  // Cartel: nombre y efecto
+  if (!a.chosen) {
+    const ly = oy - R - 40;
+    ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+    ctx.lineWidth = 8; ctx.strokeStyle = OUT; ctx.strokeText(E.name, x, ly);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(E.name, x, ly);
+    ctx.font = '800 16px system-ui, -apple-system, sans-serif';
+    ctx.lineWidth = 6; ctx.strokeText(E.desc, x, ly + 22);
+    ctx.fillStyle = E.color === '#9B5DE5' ? '#D9C2FF' : E.color; ctx.fillText(E.desc, x, ly + 22);
+  }
+  ctx.restore();
+}

@@ -2,7 +2,7 @@
 // + (v3) Alquimia: las 3 Reacciones y el Dash con Parry, con candados y mejoras pagadas con Esencia.
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
-import { sprites, REAC_IMG, DASH_IMG, ESSENCE_URL, imgOr } from './assets.js';
+import { spriteThumb, REAC_IMG, DASH_IMG, ESSENCE_URL, imgOr } from './assets.js';
 import { sfxTap, sfxDeny, sfxFanfare } from './audio.js';
 import { haptic } from './fx.js';
 import { player } from './player.js';
@@ -87,13 +87,7 @@ function alchemyHtml() {
 }
 
 // Imagen del enemigo: el sprite ya reducido (canvas) → data URL una sola vez
-const thumbs = {};
-function thumb(key) {
-  if (thumbs[key] !== undefined) return thumbs[key];
-  const s = sprites[key];
-  try { thumbs[key] = s ? s.cv.toDataURL() : null; } catch { thumbs[key] = null; }
-  return thumbs[key];
-}
+const thumb = spriteThumb;
 
 function render(keepScroll = false) {
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
