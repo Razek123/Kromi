@@ -9,6 +9,7 @@
 //  - El Rayo Arcoíris ni marca ni reacciona.
 //  - Escudo de Color: −50% de daño de otros colores; su propio color (o una Reacción) lo revienta con crítico ×2.5.
 // Pools fijos (charcos, rayos, textos): cero asignaciones durante el combate.
+import { cosPerk } from './customization.js';
 import { COLORS, OUTLINE_W, PIGMENT_KEYS } from './config.js';
 import { pas } from './passives.js';
 import { mods } from './blessings.js';
@@ -126,7 +127,7 @@ function trigger(kind, t) {
   floatText(x, enemyTop(t) - 10, R.text, R.color, R.edge);
   sfxReaction(kind);
   haptic([15, 20, 25]);
-  const dm = dmgMul(kind) * pas.reactMul() * mods.react, rm = radMul(kind);   // Alquimia, Lavanda Cósmica y Ruta Alquimia
+  const dm = dmgMul(kind) * pas.reactMul() * mods.react, rm = radMul(kind) * cosPerk.reactRad();   // Alquimia, Lavanda Cósmica, Ruta Alquimia y Mago Prisma
   if (kind !== 'storm' && kind !== 'steam' && kind !== 'solar') triggerW2(kind, t, dm, rm);
   else if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)

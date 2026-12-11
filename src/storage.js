@@ -2,11 +2,14 @@
 // y (v2) progreso de Pintor, racha, misiones diarias, vestidor, ajustes, bestiario y récord del Abismo.
 // Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
 // Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
+import { COSTUMES, LEGACY_HAT } from './data/costumes.js';
+
 const KEY = 'kromi_save_v1';
 // Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
 export const PALETTE_ALL = ['red', 'cyan', 'gold', 'violet', 'emerald'];
 // Todas las Reacciones de Alquimia (las 4 últimas llegan con el Mundo 2)
 export const ALCH_ALL = ['steam', 'storm', 'solar', 'crystal', 'nova', 'acid', 'eclipse'];
+const SET_IDS = COSTUMES.map((c) => c.id);
 export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
 
 const defaults = () => ({
@@ -30,7 +33,9 @@ const defaults = () => ({
   xp: 0,            // XP total de Pintor (el nivel se deriva)
   streak: { day: '', count: 0 },
   missions: { day: '', list: [], bonus: false },   // list: { kind, n, prog, claimed }
-  cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none' },
+  // hats/hat: accesorios sueltos de v2 (se conservan tal cual); sets/set: disfraces completos (v3.3).
+  // annc: logros de disfraz ya anunciados · fresh: sets nuevos sin ver (punto rojo del Vestidor)
+  cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none', sets: ['none'], set: 'none', annc: [], fresh: [] },
   kills: {},        // bestiario: derrotas por tipo
   abyssBest: 0,     // mejor oleada del Abismo Infinito
   // ---- v3 ----
@@ -46,6 +51,8 @@ const defaults = () => ({
   violet: false,      // Violeta (Sala 2 del Jardín)
   emerald: false,     // Esmeralda (Sala 4 del Jardín)
   reina: false,       // La Reina de Cristal vencida (desbloquea Eclipse)
+  // ---- v3.3 (Disfraces) ----
+  reacts: 0,          // Reacciones de Alquimia detonadas en total (Logro del Mago Prisma)
 });
 
 export const save = defaults();
@@ -96,6 +103,14 @@ export function loadSave() {
   if (!save.cos.colors.includes(save.cos.color)) save.cos.color = 'mint';
   if (save.boss && !save.cos.hats.includes('crown')) save.cos.hats.push('crown');   // jefe vencido antes de v2
   if (!save.cos.hats.includes(save.cos.hat)) save.cos.hat = 'none';
+  // v3.3: los accesorios sueltos pasan a su Set Completo (compras y equipado se respetan)
+  const firstSets = !Array.isArray(c.sets);
+  save.cos.sets = [...new Set(['none', ...strs(c.sets), ...save.cos.hats.map((h) => LEGACY_HAT[h]).filter(Boolean)])]
+    .filter((id) => SET_IDS.includes(id));
+  save.cos.set = typeof c.set === 'string' ? c.set : (LEGACY_HAT[save.cos.hat] || 'none');
+  if (!SET_IDS.includes(save.cos.set)) save.cos.set = 'none';
+  save.cos.annc = strs(c.annc).filter((id) => SET_IDS.includes(id));
+  save.cos.fresh = strs(c.fresh).filter((id) => SET_IDS.includes(id));
   save.kills = {};
   if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
   save.abyssBest = int(raw.abyssBest, 0, 9999);
@@ -120,7 +135,18 @@ export function loadSave() {
   save.violet = !!raw.violet;
   save.emerald = !!raw.emerald;
   save.reina = !!raw.reina;
-  if (legacy) writeSave();      // deja el guardado migrado a v2
+  // Disfraces: Logros que ya estaban cumplidos antes de v3.3 no lanzan el aviso, pero sí encienden
+  // el punto rojo del Vestidor si el set es nuevo para el jugador.
+  save.reacts = int(raw.reacts, 0, 1e9);
+  if (firstSets) {
+    const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };
+    for (const [id, ok] of Object.entries(done)) if (ok) {
+      save.cos.annc.push(id);
+      if (!save.cos.sets.includes(id)) { save.cos.sets.push(id); save.cos.fresh.push(id); }
+    }
+    if (!save.cos.sets.includes(save.cos.set)) save.cos.set = 'none';
+  }
+  if (legacy || firstSets) writeSave();      // deja el guardado migrado
   return save;
 }
 

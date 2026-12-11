@@ -603,3 +603,41 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #codex .frag.end .pic { flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); display: grid; place-items: center; border-radius: calc(var(--u) * 14); background: #FFF8E8; border: calc(var(--u) * 3) solid var(--c); font-size: calc(var(--u) * 28); }
 #codex .frag.end .pic img { max-width: 92%; max-height: 92%; }
 #codex .frag.end.lock .pic img { filter: grayscale(1) brightness(.7); opacity: .6; }
+
+/* Vestidor Pro · DISFRACES: tarjetas horizontales en 2 columnas (retrato · nombre · ventaja · estado) */
+.sheet.wardrobe .grid.sets { grid-template-columns: repeat(2, 1fr); gap: calc(var(--u) * 8) calc(var(--u) * 9); padding-top: calc(var(--u) * 8); }
+.sheet.wardrobe .item.set {
+  position: relative; flex-direction: row; justify-content: flex-start; align-items: center; text-align: left;
+  min-height: calc(var(--u) * 64); gap: calc(var(--u) * 6); padding: calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 5) calc(var(--u) * 4);
+}
+.item.set .por {
+  flex: none; width: calc(var(--u) * 54); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 12);
+  background: radial-gradient(circle at 50% 62%, #E6FBF2 0 55%, #CDEFE4 56%); display: grid; place-items: center; overflow: hidden;
+  border: calc(var(--u) * 2.5) solid var(--out);
+}
+.item.set .por img { width: 94%; height: 94%; object-fit: contain; display: block; }
+.item.set .por.none svg { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+.item.set .info { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 3.5); }
+.item.set .nm { font: 900 calc(var(--u) * 12) / 1.05 system-ui, sans-serif; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.item.set .pill {
+  max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 800 calc(var(--u) * 8.6) / 1 system-ui, sans-serif; color: #7A3E00; background: #FFE7C2;
+  border: calc(var(--u) * 1.8) solid #E8A85C; border-radius: 999px; padding: calc(var(--u) * 2.5) calc(var(--u) * 6);
+}
+.item.set .st { display: flex; align-items: center; gap: calc(var(--u) * 3); font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; letter-spacing: .04em; }
+.item.set .st svg { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
+.item.set .st img { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+.item.set .st.eq { color: #2FA86F; }
+.item.set .st.own { color: #2F8FBF; }
+.item.set .st.cost { font-size: calc(var(--u) * 12); }
+.item.set .st.cost small { font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; color: #6B6585; margin-left: calc(var(--u) * 3); }
+.item.set .st.goal { flex-direction: column; align-items: stretch; width: 100%; gap: calc(var(--u) * 3); color: #6B5A9A; }
+.item.set .st.goal .gt { display: flex; align-items: center; gap: calc(var(--u) * 3); white-space: nowrap; }
+.item.set .st.goal i { display: block; height: calc(var(--u) * 5); border-radius: 999px; background: #DCD3F0; position: relative; overflow: hidden; }
+.item.set .st.goal i::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--f)); background: linear-gradient(90deg, #9B5DE5, #29C5F6); border-radius: 999px; }
+.item.set.lk .por img { filter: grayscale(.65) brightness(.9); }
+.item.set .new {
+  position: absolute; top: calc(var(--u) * -7); left: calc(var(--u) * 4); z-index: 2;
+  font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: #fff; background: #FF4D6D; border: calc(var(--u) * 2) solid var(--out);
+  border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 6); animation: dotBeat 1.4s ease-in-out infinite;
+}

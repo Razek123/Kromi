@@ -3,6 +3,7 @@
 // Al romperse muestra el sprite roto 0,25 s (astillas + pintura derramada), deja manchas y suelta:
 //   25 % Corazón de Gelatina (+25 % de vida) · 40 % Cristal de Esencia (+5) · 35 % Astillas de pintura
 //   (recarga instantánea de un color al azar).
+import { chestEss } from './customization.js';
 import { PIGMENTS, PIGMENT_KEYS, RAINBOW, OUTLINE_W } from './config.js';
 import { props, makeProp, hitsProp } from './props.js';
 import { hitsWall } from './walls.js';
@@ -83,7 +84,7 @@ function reward(p) {
     hearts.push({ kind: 'heart', x: p.x, y: p.y + 4, z: 10, vz: 260, t: 0, sortY: p.y + 4 });
     onDrop?.('heart');
   } else if (r < DROPS.heart + DROPS.essence) {
-    dropCoins(p.x, p.y - 10, 1, false, BARREL.essence);
+    dropCoins(p.x, p.y - 10, 1, false, chestEss(BARREL.essence));   // + Rey de Cromalia
     onDrop?.('essence');
   } else {
     // Astillas de pintura: un color al azar se llena al instante

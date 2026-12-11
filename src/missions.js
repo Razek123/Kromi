@@ -1,6 +1,7 @@
 // Misiones diarias: 3 por día elegidas de forma determinística a partir de la fecha local (YYYY-MM-DD).
 // El progreso se registra en vivo en cualquier modo; al reclamar dan Esencia + XP, y las 3 reclamadas
 // abren el Cofre Diario (+60 de Esencia).
+import { chestEss } from './customization.js';
 import { save, markDirty, writeSave } from './storage.js';
 import { localDay, addXp } from './progress.js';
 
@@ -17,6 +18,7 @@ export const POOL = {
   shield: { text: (n) => `Rompe ${n} Escudos de Color`, ns: [3, 4, 5], ess: 40, xp: 50 },
 };
 export const BONUS_ESS = 60;
+export const bonusEss = () => chestEss(BONUS_ESS, true);   // Cofre Diario (+15 % con Rey de Cromalia)
 // "Limpiar una zona de tinta" = 8 manchas de color sobre suelo corrupto
 const CLEAN_SPLATS = 8;
 
@@ -94,9 +96,10 @@ export const bonusReady = () => !save.missions.bonus && save.missions.list.lengt
 export function claimBonus(player) {
   if (!bonusReady()) return 0;
   save.missions.bonus = true;
-  player.essence += BONUS_ESS; save.essence = player.essence;
+  const got = bonusEss();
+  player.essence += got; save.essence = player.essence;
   writeSave();
-  return BONUS_ESS;
+  return got;
 }
 
 // Cosas por reclamar (punto rojo de la pestaña MISIONES)

@@ -1,7 +1,8 @@
-// Vestidor: 6 colores de gelatina y 5 accesorios ilustrados (+ "Sin accesorio").
-// Compra con Esencia, equipar, vista previa (el Santuario muestra lo que tocas antes de comprarlo)
-// y los anclajes exactos de cada accesorio sobre el sprite de Kromi.
-import { save, writeSave } from './storage.js';
+// Vestidor: 6 colores de gelatina y 6 Sets Completos de disfraz (+ "Sin disfraz", ver data/costumes.js).
+// Compra con Esencia o Logro, equipar, vista previa (el Santuario muestra lo que tocas antes de
+// comprarlo), avisos de Logro y la ventaja pasiva del set equipado.
+import { save, writeSave, markDirty } from './storage.js';
+import { COSTUMES, PERK } from './data/costumes.js';
 
 // hue: tono destino del cuerpo (null = original). squeeze: cuánto se comprime la variación de tono
 // del sprite alrededor del destino. sat/light: ajuste fino. cycle: Prisma Iridiscente rota el tono.
@@ -14,38 +15,36 @@ export const JELLY = [
   { id: 'prism', name: 'Prisma Iridiscente', cost: 150, hue: 0, squeeze: 0.45, sat: 1.05, light: 1.02, cycle: true, swatch: 'conic-gradient(#FF6B81,#FFC93C,#57D9A3,#3CC8F4,#A98BFF,#FF6B81)' },
 ];
 
-// Anclajes en fracciones de la caja del sprite de Kromi (ancho W, alto H, base abajo):
-// cx = desplazamiento horizontal desde el centro (×W, + hacia donde mira), cy = centro desde arriba (×H),
-// w = ancho del accesorio (×W), rot = inclinación (rad), bob = oscilación vertical (×H).
-export const HATS = [
-  { id: 'none', name: 'Sin accesorio', cost: 0 },
-  { id: 'beret', name: 'Boina de Pintor', cost: 40, sprite: 'hatBeret', cx: 0.1, cy: 0.14, w: 0.6, rot: 0.14 },
-  { id: 'shades', name: 'Lentes Arcoíris', cost: 60, sprite: 'hatShades', cx: 0.075, cy: 0.53, w: 0.7, rot: 0 },
-  { id: 'wizard', name: 'Sombrero de Mago', cost: 90, sprite: 'hatWizard', cx: 0.1, cy: -0.02, w: 0.7, rot: 0.1 },
-  { id: 'halo', name: 'Halo Prisma', cost: 0, abyss: true, lockBtn: 'LLEGA A LA OLEADA 10', lockMsg: ['HALO PRISMA', 'Se gana al llegar a la Oleada 10 del Abismo Infinito'], sprite: 'hatHalo', cx: 0.08, cy: -0.1, w: 0.62, rot: -0.06, bob: 0.035 },
-  { id: 'crown', name: 'Corona del Tintero', cost: 0, boss: true, lockBtn: 'VENCE AL JEFE', lockMsg: ['CORONA DEL TINTERO', 'Se gana al vencer al Tintero Mayor'], sprite: 'hatCrown', cx: 0.1, cy: 0.07, w: 0.52, rot: 0.08 },
-];
-
 export const jellyById = (id) => JELLY.find((j) => j.id === id) || JELLY[0];
-export const hatById = (id) => HATS.find((h) => h.id === id) || HATS[0];
+export const costumeById = (id) => COSTUMES.find((c) => c.id === id) || COSTUMES[0];
 
 // Vista previa del Vestidor (null = lo equipado)
-const preview = { color: null, hat: null };
+const preview = { color: null, set: null };
 export function setPreview(kind, id) { preview[kind] = id; }
-export function clearPreview() { preview.color = null; preview.hat = null; }
+export function clearPreview() { preview.color = null; preview.set = null; }
 export const shownColor = () => preview.color || save.cos.color;
-export const shownHat = () => preview.hat || save.cos.hat;
+export const shownCostume = () => preview.set || save.cos.set;
 
-export const owned = (kind, id) => (kind === 'color' ? save.cos.colors : save.cos.hats).includes(id);
-export const equipped = (kind, id) => (kind === 'color' ? save.cos.color : save.cos.hat) === id;
-// La Corona no se compra: se gana al vencer al Jefe. El Halo Prisma: llegando a la Oleada 10 del Abismo
-// (quien ya lo había comprado antes de v2.2 lo conserva).
-export const locked = (kind, id) => kind === 'hat' && !owned(kind, id) && ((hatById(id).boss && !save.boss) || !!hatById(id).abyss);
-export const price = (kind, id) => (kind === 'color' ? jellyById(id) : hatById(id)).cost;
+// ---------- Logros que regalan disfraces ----------
+// Progreso actual de la meta de un set (0..n)
+export function goalProgress(C) {
+  const g = C.goal;
+  if (!g) return 0;
+  const v = g.key === 'reacts' ? save.reacts : g.key === 'boss' ? +save.boss : g.key === 'reina' ? +save.reina : save.abyssBest;
+  return Math.min(g.n, v);
+}
+const achieved = (C) => !!C.goal && goalProgress(C) >= C.goal.n;
+
+export const owned = (kind, id) => (kind === 'color' ? save.cos.colors.includes(id)
+  : id === 'none' || save.cos.sets.includes(id) || achieved(costumeById(id)));
+export const equipped = (kind, id) => (kind === 'color' ? save.cos.color : save.cos.set) === id;
+// Los sets de Logro no se compran: se ganan (quien tenía el accesorio antiguo conserva su set)
+export const locked = (kind, id) => kind === 'set' && !owned(kind, id) && !!costumeById(id).goal;
+export const price = (kind, id) => (kind === 'color' ? jellyById(id) : costumeById(id)).cost;
 
 export function equip(kind, id) {
   if (!owned(kind, id)) return false;
-  if (kind === 'color') save.cos.color = id; else save.cos.hat = id;
+  if (kind === 'color') save.cos.color = id; else save.cos.set = id;
   writeSave();
   return true;
 }
@@ -57,19 +56,51 @@ export function buy(kind, id, player) {
   const cost = price(kind, id);
   if (player.essence < cost) return 'poor';
   player.essence -= cost; save.essence = player.essence;
-  (kind === 'color' ? save.cos.colors : save.cos.hats).push(id);
+  (kind === 'color' ? save.cos.colors : save.cos.sets).push(id);
   equip(kind, id);
   return 'ok';
 }
 
-// Al vencer al Jefe la Corona queda en el armario
-export function grantBossCrown() {
-  if (!save.cos.hats.includes('crown')) { save.cos.hats.push('crown'); writeSave(); }
+// Revisa los Logros: la primera vez que se cumple uno avisa (onUnlock) y enciende el punto rojo del
+// Vestidor (save.cos.fresh, se apaga al abrir el Vestidor). Barato: llamar tras cada Reacción/victoria.
+let onUnlock = null;
+export function setCostumeUnlockHook(fn) { onUnlock = fn; }
+export function checkCostumeGoals() {
+  let any = false;
+  for (const C of COSTUMES) {
+    if (!C.goal || save.cos.annc.includes(C.id) || !achieved(C)) continue;
+    save.cos.annc.push(C.id);
+    if (!save.cos.sets.includes(C.id)) save.cos.sets.push(C.id);
+    if (!save.cos.fresh.includes(C.id)) save.cos.fresh.push(C.id);
+    any = true;
+    onUnlock?.(C);
+  }
+  if (any) writeSave();
+  return any;
+}
+export const freshCostumes = () => save.cos.fresh.length > 0;
+export function seeCostumes() { if (save.cos.fresh.length) { save.cos.fresh = []; writeSave(); } }
+
+// Contador de por vida de Reacciones detonadas (meta del Mago Prisma)
+export function countReaction() {
+  save.reacts++;
+  markDirty();
+  if (save.reacts >= 25 && !save.cos.annc.includes('wizard')) checkCostumeGoals();
 }
 
-// Abismo Infinito, Oleada 10: el Halo Prisma aparece en el Vestidor. Devuelve true si es nuevo.
-export function grantAbyssHalo() {
-  if (save.cos.hats.includes('halo')) return false;
-  save.cos.hats.push('halo'); writeSave();
-  return true;
+// ---------- Ventaja pasiva del set equipado ----------
+const on = (k) => costumeById(save.cos.set).perk === k;
+// Rey de Cromalia: Esencia de cofres y barriles ×1,15 (entero; exact = redondeo, si no aleatorio
+// con el valor esperado justo, para drops pequeños como el barril de 5)
+export function chestEss(v, exact = false) {
+  const x = v * cosPerk.essMul();
+  return exact ? Math.round(x) : Math.floor(x) + (Math.random() < x - Math.floor(x) ? 1 : 0);
 }
+export const cosPerk = {
+  paintMul: () => (on('paint') ? 1 + PERK.paint : 1),
+  shotMul: () => (on('shot') ? 1 + PERK.shot : 1),
+  reactRad: () => (on('react') ? 1 + PERK.react : 1),
+  essMul: () => (on('ess') ? 1 + PERK.ess : 1),
+  hpBonus: () => (on('hp') ? PERK.hp : 0),
+  dashRate: () => (on('dash') ? 1 + PERK.dash : 1),
+};

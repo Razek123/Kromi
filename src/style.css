@@ -1253,3 +1253,44 @@ body:not(.kbm) #bless .key { display: none; }
 #unlock .boom img { width: 100%; height: 100%; object-fit: contain; }
 @keyframes tutBoom { 0%, 45% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 #unlock.tut .ok { align-self: center; width: calc(var(--u) * 220); font-size: calc(var(--u) * 16); padding: calc(var(--u) * 10) calc(var(--u) * 10) calc(var(--u) * 14); margin: 0; }
+
+/* Aviso de Logro: banda dorada superior con retrato del disfraz, rayos giratorios y confeti */
+#achv {
+  position: fixed; z-index: 41; left: 0; right: 0; margin-inline: auto;
+  top: calc(var(--sat) + var(--u) * 8);
+  width: max-content; max-width: min(64vw, calc(var(--u) * 420)); box-sizing: border-box;
+  display: flex; align-items: center; gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 7) calc(var(--u) * 7);
+  border-radius: 999px; background: linear-gradient(180deg, #FFF4C7, #FFD98A); color: var(--out);
+  pointer-events: none; opacity: 0; overflow: visible;
+}
+#achv.show { animation: toastInOut 4.2s var(--elastic) forwards; }
+#achv .rays {
+  position: absolute; left: calc(var(--u) * -6); top: 50%; width: calc(var(--u) * 90); height: calc(var(--u) * 90); margin-top: calc(var(--u) * -45);
+  border-radius: 50%; background: repeating-conic-gradient(rgba(255, 255, 255, .75) 0 10deg, transparent 10deg 30deg);
+  animation: achvSpin 4s linear infinite; z-index: 0;
+}
+@keyframes achvSpin { to { transform: rotate(360deg); } }
+#achv .por {
+  position: relative; z-index: 2; flex: none; width: calc(var(--u) * 54); height: calc(var(--u) * 54); border-radius: 50%;
+  background: #E6FBF2; border: calc(var(--u) * 3) solid var(--out); display: grid; place-items: center; overflow: hidden;
+}
+#achv .por img { width: 92%; height: 92%; object-fit: contain; }
+#achv .tx { position: relative; z-index: 2; display: flex; flex-direction: column; gap: calc(var(--u) * 2); text-align: left; }
+#achv .k { font: 900 calc(var(--u) * 15) / 1.15 system-ui, sans-serif; color: #FFD23F; letter-spacing: .03em; }
+#achv .m { font: 800 calc(var(--u) * 11.5) / 1.15 system-ui, sans-serif; }
+#achv .n { font: 900 calc(var(--u) * 10.5) / 1 system-ui, sans-serif; color: #B5179E; letter-spacing: .05em; }
+#achv .cf { position: absolute; z-index: 1; top: 40%; width: calc(var(--u) * 7); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 2); opacity: 0; }
+#achv.show .cf { animation: achvConf 1.4s ease-out .25s 2; }
+#achv .cf:nth-of-type(1) { left: 12%; background: #FF4D6D; --dx: -30; }
+#achv .cf:nth-of-type(2) { left: 28%; background: #29C5F6; --dx: -12; }
+#achv .cf:nth-of-type(3) { left: 45%; background: #FFD23F; --dx: 6; }
+#achv .cf:nth-of-type(4) { left: 60%; background: #57D9A3; --dx: 18; }
+#achv .cf:nth-of-type(5) { left: 76%; background: #9B5DE5; --dx: 26; }
+#achv .cf:nth-of-type(6) { left: 90%; background: #FF8A3D; --dx: 40; }
+@keyframes achvConf {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate(calc(var(--u) * var(--dx)), calc(var(--u) * 56)) rotate(540deg); }
+}
+body.achv-on #toast { top: calc(var(--sat) + var(--u) * 82); }
+#achv::before { display: none; }

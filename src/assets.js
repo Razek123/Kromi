@@ -3,6 +3,7 @@
 // Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
 import { DEBUG } from './config.js';
 import { BIOME } from './data/biomes.js';
+import { COSTUME_PARTS } from './data/costumes.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
 const MANIFEST = {
@@ -28,11 +29,7 @@ const MANIFEST = {
   chest: 'prop-chest.webp',
   // Paquete 4 (Santuario y Vestidor)
   pedestal: 'prop-pedestal.webp',
-  hatBeret: 'hat-beret.webp',
-  hatShades: 'hat-shades.webp',
-  hatWizard: 'hat-wizard.webp',
-  hatCrown: 'hat-crown.webp',
-  hatHalo: 'hat-halo.webp',
+  hatCrown: 'hat-crown.webp',   // corona del Bruto Rey y de la entrada del Jefe
   // Paquete Roguelite (npm run slice-overhaul)
   barrelBroken: 'prop_barrel_broken.webp',
   heart: 'item_heart.webp',
@@ -45,6 +42,8 @@ const MANIFEST = {
   portalTinta: 'portal_tinta.webp',
   crystalProp: 'prop-crystal.webp',
   crystalGround: 'tile-crystal.webp',   // piel de la arena del Jardín de Cristal (world.js)
+  // Disfraces (npm run slice-costumes): piezas de los Sets Completos, clave = nombre de archivo
+  ...Object.fromEntries(COSTUME_PARTS.map((n) => [n, `costumes/${n}.webp`])),
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
@@ -83,7 +82,9 @@ const DISPLAY = {
   crystalRed: 44, crystalCyan: 44, crystalGold: 44, bush: 130, barrel: 72,
   manchador: 80, wall: 180, portal: 200, essence: 30,
   tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 100,
-  pedestal: 280, hatBeret: 120, hatShades: 120, hatWizard: 130, hatCrown: 110, hatHalo: 120,
+  pedestal: 280, hatCrown: 110,
+  // piezas de disfraz: el Kromi del Santuario (r 58) mide ~150 de ancho; las alas, 1,6×
+  ...Object.fromEntries(COSTUME_PARTS.map((n) => [n, n === 'body_wings' ? 250 : 200])),
   barrelBroken: 80, heart: 40,
   crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
 };
@@ -172,6 +173,33 @@ export function silhouette(s, color) {
   return c;
 }
 
+// Perfil del cuerpo de un frame (disfraces): para 11 alturas, de la coronilla (0) a la base (1), el
+// centro (relativo al pivote) y el ancho del tramo opaco más cercano al pivote. Así las piezas siguen
+// la cabeza aunque el frame se incline o estire. Se calcula una vez al cargar.
+export const PROF_N = 11;
+function bodyProfile(f) {
+  const cx = new Float32Array(PROF_N), w = new Float32Array(PROF_N);
+  f.prof = { cx, w };
+  let d;
+  try { d = f.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, f.w, f.h).data; } catch { d = null; }
+  const H = -f.top, a = (x, y) => d[(y * f.w + x) * 4 + 3] > 150;
+  for (let i = 0; i < PROF_N; i++) {
+    const y = Math.max(0, Math.min(f.h - 1, Math.round(f.ay + f.top + (i / (PROF_N - 1)) * H * 0.98)));
+    cx[i] = 0; w[i] = f.bw * (i ? 0.9 : 0.2);
+    if (!d) continue;
+    // tramo opaco más cercano al pivote en esa fila (ignora gotitas y estelas sueltas)
+    let best = -1, bl = 0, br = 0;
+    for (let x = 0; x < f.w;) {
+      if (!a(x, y)) { x++; continue; }
+      const l = x;
+      while (x < f.w && a(x, y)) x++;
+      const r = x - 1, dist = f.ax < l ? l - f.ax : f.ax > r ? f.ax - r : 0;
+      if (r - l > 2 && (best < 0 || dist < best)) { best = dist; bl = l; br = r; }
+    }
+    if (best >= 0) { cx[i] = (bl + br) / 2 - f.ax; w[i] = br - bl + 1; }
+  }
+}
+
 // Corta cada frame del atlas en su propio canvas (teñido y silueta por frame, sin desbordes).
 async function loadAtlas(name) {
   const file = ATLAS_FILES[name];
@@ -195,6 +223,7 @@ async function loadAtlas(name) {
       for (let y = 0; y < f0.h; y++) for (let x = 0; x < f0.w; x++) if (d[(y * f0.w + x) * 4 + 3] > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
     } catch { /* noop */ }
     out.refW = x1 > x0 ? x1 - x0 + 1 : f0.bw * 1.1;
+    if (name === 'kromi') for (const list of Object.values(out)) if (Array.isArray(list)) for (const f of list) bodyProfile(f);
     atlases[name] = out;
   } catch (e) {
     atlases[name] = null;

@@ -20,6 +20,7 @@ import { saveNodes, loadNodes, clearNodes, spawnCrystal, safeSpot } from './pigm
 import { clearProjectiles } from './projectiles.js';
 import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
 import { player, revivePlayer } from './player.js';
+import { applyUpgrades } from './upgrades.js';
 import { camera, snapCamera, addShake } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
@@ -31,7 +32,7 @@ import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/rou
 import { checkUnlocks, showCard } from './unlocks.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
-import { grantAbyssHalo } from './customization.js';
+import { checkCostumeGoals } from './customization.js';
 import { addPurified, save, writeSave } from './storage.js';
 import { discoverFragment } from './lore.js';
 import { sfxFanfare, sfxRoar } from './audio.js';
@@ -57,7 +58,6 @@ const hooks = { toLobby: null, event: null };
 export function setDungeonHooks(h) { Object.assign(hooks, h); }
 const emitEv = (name, d) => hooks.event?.(name, d);
 
-const HALO_WAVE = ABYSS.haloWave;      // Abismo: llegar a esta sala regala el Halo Prisma
 const isKingWave = () => !dungeon.bossFight && roomType(dungeon.wave) === 'boss';   // Sala del Jefe: Bruto Rey
 // Escudos de Color desde la Oleada 2 (Grietas, Asalto, Abismo)
 function shieldChance() {
@@ -122,6 +122,7 @@ function setupArena() {
   dungeon.queen = null; dungeon.queenDown = false;
   bossBar(bossFight);
   queue.length = 0;
+  applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
   if (!bossFight) spawnArenaBarrels(barrelCount());   // 3–6 barriles por sala
   player.regen = false;
@@ -240,7 +241,7 @@ function abyssCleared() {
   sparkles(player.x, player.y, 8, 260);
   emitEv('abyssWave', n);
   if (n === WAVES.length) emitEv('win', 'abyss');   // 3 oleadas cuentan como una Arena completada
-  if (n >= HALO_WAVE && grantAbyssHalo()) emitEv('halo', n);
+  if (record) checkCostumeGoals();   // Oleada 10: Serafín Prisma
   dungeon.state = 'between';
   dungeon.timer = 2;
   dungeon.blessDue = true;
@@ -269,6 +270,7 @@ function queenWin() {
   dungeon.firstQueen = !save.reina;
   dropCoins(q.x, q.y - 30, (dungeon.firstQueen ? R.first : R.again) / 4, true, 4);
   save.reina = true; writeSave();
+  checkCostumeGoals();   // Caballero Cristal
   bossBar(false);
   addShake(1); haptic([60, 40, 60, 40, 160]);
   showBanner('¡LA REINA CAE!', `+${dungeon.firstQueen ? R.first : R.again} Esencia Cromática`, 3.2);
@@ -385,6 +387,7 @@ function bossWin() {
   addShake(1);
   haptic([60, 40, 60, 40, 160]);
   save.boss = true; save.dash = true; writeSave();
+  checkCostumeGoals();   // Rey de Cromalia
   bossBar(false);
   emitEv('win', 'boss');
   showBanner('¡EL TINTERO CAE!', dungeon.firstBoss ? '+150 Esencia Cromática' : '+60 Esencia Cromática', 3.2);

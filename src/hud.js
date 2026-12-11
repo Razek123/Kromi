@@ -203,7 +203,7 @@ function buildOverlays() {
       </div>
       <div class="acts">
       <div class="unlock"><span class="ico">${imgOr(REAC_IMG.solar, '☀️')}</span><span><b>¡REACCIÓN SOLAR + PARRY!</b><br>Rojo + Oro · y el Dash traga la tinta enemiga</span></div>
-      <div class="unlock crown"><span class="ico hat"></span><span><b>¡CORONA DEL TINTERO!</b><br>Nuevo accesorio en el Vestidor</span></div>
+      <div class="unlock crown"><span class="ico hat"></span><span><b>¡REY DE CROMALIA!</b><br>Nuevo disfraz en el Vestidor</span></div>
       <button class="btn-big candy map" type="button"><span>SEGUIR EXPLORANDO</span></button>
       <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
       </div>
@@ -350,6 +350,34 @@ function nextToast() {
   el.toast.style.setProperty('--dur', t.dur + 's');
   el.toast.classList.add('show');
   setTimeout(() => { el.toast.classList.remove('show'); setTimeout(nextToast, 260); }, t.dur * 1000);
+}
+
+// Aviso festivo de Logro (disfraz nuevo): banda superior con retrato, rayos y confeti CSS. En cola.
+const achvQ = [];
+let achvEl = null;
+export function showAchievement(name, portrait) {
+  achvQ.push({ name, portrait });
+  if (achvQ.length === 1) nextAchievement();
+}
+function nextAchievement() {
+  const a = achvQ[0];
+  if (!a) { document.body.classList.remove('achv-on'); return; }
+  if (!achvEl) {
+    achvEl = document.createElement('div');
+    achvEl.id = 'achv';
+    achvEl.className = 'candy';
+    achvEl.innerHTML = `<div class="rays"></div><span class="por"><img alt="" draggable="false"></span><div class="tx"><div class="k toon-text">¡LOGRO DESBLOQUEADO!</div><div class="m">Nuevo disfraz disponible en el Vestidor</div><div class="n"></div></div><i class="cf"></i><i class="cf"></i><i class="cf"></i><i class="cf"></i><i class="cf"></i><i class="cf"></i>`;
+    document.body.appendChild(achvEl);
+  }
+  const img = achvEl.querySelector('img');
+  img.style.display = '';
+  img.onerror = () => { img.style.display = 'none'; };
+  img.src = a.portrait;
+  achvEl.querySelector('.n').textContent = '✦ ' + a.name + ' ✦';
+  document.body.classList.add('achv-on');
+  achvEl.classList.remove('show'); void achvEl.offsetWidth;
+  achvEl.classList.add('show');
+  setTimeout(() => { achvEl.classList.remove('show'); achvQ.shift(); setTimeout(nextAchievement, 260); }, 4200);
 }
 
 // Ganchos que main.js conecta (tienda y pausa) sin que el HUD conozca la lógica del juego.

@@ -19,7 +19,7 @@ import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePorta
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
-import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
+import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
 import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
 import { applyUpgrades } from './upgrades.js';
@@ -33,7 +33,8 @@ import { playStory } from './story.js';
 import { initLobby, openLobby, closeLobby, updateLobby, drawLobby, refreshLobby, lobbyOpen } from './lobby.js';
 import { addXp, XP, touchStreak, setLevelUpHook } from './progress.js';
 import { ensureToday, track, setMissionHook } from './missions.js';
-import { grantBossCrown } from './customization.js';
+import { checkCostumeGoals, countReaction, setCostumeUnlockHook } from './customization.js';
+import { portraitFile } from './data/costumes.js';
 import { initOrientation } from './orient.js';
 import { initFastTap } from './tap.js';
 import { drawAimGuide } from './render/aim.js';
@@ -109,7 +110,17 @@ const absorbTracked = (type, x, y) => { absorb(type, x, y); track('crystal'); };
 setPaintHook(() => { if (state === 'play') track('paint'); });
 setMissionHook((text) => { sfxFragment(); showToast('✓ MISIÓN COMPLETADA', text + ' · ¡Reclámala en el Santuario!', 2.8); });
 setLevelUpHook((lv) => { sfxFanfare(true); showToast(`★ ¡NIVEL DE PINTOR ${lv}!`, 'Tu pincel brilla más que nunca', 2.6); if (lobbyOpen()) refreshLobby(); });
-setCrownUrl(spriteUrl('hat-crown.webp'));
+setCrownUrl(spriteUrl(portraitFile('king')));
+// Logros de disfraz: aviso festivo arriba + fanfarria (el punto rojo del Vestidor lo pinta el lobby)
+setCostumeUnlockHook((C) => {
+  sfxFanfare(true); setTimeout(() => sfxFanfare(true), 450); haptic([20, 40, 20, 40, 80]);
+  showAchievement(C.name, spriteUrl(portraitFile(C.id)));
+  if (state === 'play' && !player.dead) {
+    for (let i = 0; i < 3; i++) setTimeout(() => { burst(player.x, player.y - 60, RAINBOW[i * 2 % RAINBOW.length], 12, 300, { size: 6, life: 0.9, up: 120 }); sparkles(player.x, player.y - 60, 8, 300); }, i * 240);
+  }
+  if (lobbyOpen()) refreshLobby();
+});
+checkCostumeGoals();   // por si el guardado ya cumplía un Logro sin anunciar
 // v2.2: Reacciones Cromáticas, escudos y Guerra de Pintura
 initReactions();
 setInkCleanHook(rainbowOnClean);
@@ -117,6 +128,7 @@ setInkRate(0.4);
 setReactionHooks({
   reaction: () => {
     track('react');
+    countReaction();
     addCombo(1);
     if (run.vampire && !player.dead) {   // Vampiro de Reacciones
       const h = perk.vampHeal();
@@ -148,14 +160,9 @@ setDungeonHooks({
       track('arena');
       if (d === 'assault') addXp(XP.assault);
       if (d === 'garden') addXp(XP.garden);
-      if (d === 'boss') { grantBossCrown(); syncBossPortal(); }
+      if (d === 'boss') syncBossPortal();
     } else if (name === 'purify') addXp(XP.rift);
     else if (name === 'abyssWave') addXp(XP.abyssWave);
-    else if (name === 'halo') {   // Abismo, Oleada 10: ¡Halo Prisma!
-      sfxFanfare(true); setTimeout(() => sfxFanfare(true), 500);
-      showToast('✦ ¡HALO PRISMA DESBLOQUEADO! ✦', `Llegaste a la Oleada ${d} del Abismo · Ya está en tu Vestidor`, 4);
-      for (let i = 0; i < 3; i++) setTimeout(() => { burst(player.x, player.y - 60, '#FFE27A', 14, 320, { size: 6, life: 0.9, up: 120 }); sparkles(player.x, player.y - 60, 8, 300); }, i * 260);
-    }
   },
 });
 

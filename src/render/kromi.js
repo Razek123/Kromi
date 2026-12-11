@@ -8,50 +8,16 @@ import { sprites, silhouette, kromiAtlas } from '../assets.js';
 import { clamp } from '../utils/math.js';
 import { tinted, peekTint, tintWork, shiftHex, PRISM_STEPS } from './tint.js';
 import { makeAnim } from '../animator.js';
-import { jellyById, hatById, shownColor, shownHat } from '../customization.js';
+import { jellyById, shownColor, shownCostume } from '../customization.js';
+import { drawCostumeBack, drawCostumeFront, drawCostumeVector, stepCostumeLag } from './costume.js';
 
-// Color y accesorio a mostrar (lo equipado, o la vista previa del Vestidor)
+// Color y disfraz a mostrar (lo equipado, o la vista previa del Vestidor)
 const PRISM_RATE = 1.1;   // pasos de tono por segundo (vuelta completa ≈ 7 s)
 function jellyFrame(t) {
   const J = jellyById(shownColor());
   if (!J.cycle) return { J, a: 0, b: 0, f: 0 };
   const v = (t * PRISM_RATE) % PRISM_STEPS, a = Math.floor(v);
   return { J, a, b: (a + 1) % PRISM_STEPS, f: v - a };
-}
-
-// Accesorio dentro de la transformación de Kromi (sigue volteo y squash & stretch).
-// Caja del sprite: ancho W, alto H, con la base en y = 0.
-export function drawHat(ctx, id, t, W, H) {
-  const D = hatById(id);
-  if (D.id === 'none') return;
-  const w = D.w * W, cx = D.cx * W, cy = D.cy * H - H + (D.bob ? Math.sin(t * 2.6) * D.bob * H : 0);
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(D.rot + (D.id === 'halo' ? Math.sin(t * 1.7) * 0.05 : 0));
-  const s = sprites[D.sprite];
-  if (s) { const h = w / s.aspect; ctx.drawImage(s.cv, -w / 2, -h / 2, w, h); }
-  else drawHatVector(ctx, D.id, w);
-  ctx.restore();
-}
-
-// Respaldo procedural de cada accesorio (contorno grueso, colores planos)
-function drawHatVector(ctx, id, w) {
-  ctx.lineWidth = Math.max(2, w * 0.05); ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
-  ctx.beginPath();
-  if (id === 'beret') {
-    ctx.ellipse(0, 0, w * 0.5, w * 0.24, 0, 0, TAU); ctx.fillStyle = '#F25C54';
-  } else if (id === 'shades') {
-    for (const sx of [-1, 1]) ctx.roundRect(sx * w * 0.27 - w * 0.22, -w * 0.13, w * 0.44, w * 0.26, w * 0.08);
-    ctx.fillStyle = '#2E2A45';
-  } else if (id === 'wizard') {
-    ctx.moveTo(-w * 0.5, w * 0.25); ctx.lineTo(w * 0.5, w * 0.25); ctx.lineTo(w * 0.1, -w * 0.55); ctx.closePath(); ctx.fillStyle = '#7B4FD8';
-  } else if (id === 'halo') {
-    ctx.ellipse(0, 0, w * 0.46, w * 0.15, 0, 0, TAU); ctx.lineWidth = w * 0.09; ctx.strokeStyle = '#FFE27A'; ctx.stroke(); return;
-  } else if (id === 'crown') {
-    ctx.moveTo(-w * 0.45, w * 0.22); ctx.lineTo(-w * 0.45, -w * 0.2); ctx.lineTo(-w * 0.2, 0); ctx.lineTo(0, -w * 0.3);
-    ctx.lineTo(w * 0.2, 0); ctx.lineTo(w * 0.45, -w * 0.2); ctx.lineTo(w * 0.45, w * 0.22); ctx.closePath(); ctx.fillStyle = '#FFC93C';
-  }
-  ctx.fill(); ctx.stroke();
 }
 
 const N = 18;
@@ -100,6 +66,12 @@ export function drawKromi(ctx, p, t) {
   const blinkOff = p.invuln > 0 && p.hurtT <= 0 && ((p.invuln * 14) | 0) % 2 === 0;
   const A0 = blinkOff ? 0.4 : 1;
   ctx.globalAlpha = A0;
+  const cos = p.costume ?? shownCostume();
+  // Capa 1: piezas traseras con retraso de muelle (el retraso es del mundo: se pasa a ejes locales)
+  if (cos !== 'none') {
+    const L = stepCostumeLag(p, t);
+    drawCostumeBack(ctx, cos, s, k, t, { x: (p.facing < 0 ? -L.x : L.x) / sx, y: L.y / sy });
+  }
   const jf = jellyFrame(t);
   ctx.drawImage(tinted(s, jf.J, jf.a), X, Y, W, H);
   if (jf.f > 0.02) {   // Prisma: fundido suave entre dos tonos (si el teñido aún no existe y ya se
@@ -107,14 +79,15 @@ export function drawKromi(ctx, p, t) {
     const b = tintWork < 1 ? tinted(s, jf.J, jf.b) : peekTint(s, jf.J, jf.b);
     if (b) { ctx.globalAlpha = A0 * jf.f; ctx.drawImage(b, X, Y, W, H); ctx.globalAlpha = A0; }
   }
-  drawFrameHat(ctx, p.hat ?? shownHat(), t, s, k, R);
   if (p.hurtT > 0) { ctx.globalAlpha = p.hurtT * 0.55; ctx.drawImage(silhouette(s, '#FF4D6D'), X, Y, W, H); }
-  ctx.globalAlpha = 1;
   if (p.current && p.coreFlash > 0) {                    // "trago" de color al absorber
     ctx.globalAlpha = p.coreFlash * 0.3;
     ctx.drawImage(silhouette(s, PIGMENTS[p.current].color), X, Y, W, H);
-    ctx.globalAlpha = 1;
   }
+  // Capas 3 y 4: sombra de contacto, piezas delanteras y de cabeza (siguen el frame activo)
+  ctx.globalAlpha = A0;
+  if (cos !== 'none') drawCostumeFront(ctx, cos, s, k, t);
+  ctx.globalAlpha = 1;
   ctx.restore();
   warmTints(p, jf);
 }
@@ -126,17 +99,6 @@ function warmTints(p, jf) {
   for (const st of [p.anim?.state || 'idle', 'idle', 'move']) {
     for (const fr of kromiAtlas[st]) if (!peekTint(fr, jf.J, jf.a)) { tinted(fr, jf.J, jf.a); return; }
   }
-}
-
-// Anclaje vivo de accesorios: la caja del sombrero sigue la cabeza del frame activo (alto = de la base
-// a la coronilla; ancho = ancho del cuerpo, amortiguado para que no "respire" de más).
-const HAT_H = 2.34;   // alto de la caja de referencia del sprite antiguo, en radios (W / 1,089)
-function drawFrameHat(ctx, id, t, s, k, R) {
-  if (id === 'none') return;
-  const ref = kromiAtlas.idle[0];
-  const wK = clamp(1 + (s.bw / ref.bw - 1) * 0.5, 0.85, 1.15);
-  const hK = -s.top / -ref.top;
-  drawHat(ctx, id, t, R * 2.55 * wK, R * HAT_H * hK);
 }
 
 // Kromi procedural (fallback si faltan los sprites; también usado por el logo de respaldo).
@@ -244,10 +206,10 @@ export function drawKromiVector(ctx, p, t) {
     ctx.strokeStyle = OUT; ctx.lineWidth = lw * 0.7; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(mx, my - R * 0.06, R * 0.1, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
   }
-  if (!p.plain) {   // accesorio sobre la caja equivalente al sprite (base en R·0,75)
+  if (!p.plain) {   // disfraz sobre la caja equivalente al sprite (base en R·0,75)
     ctx.translate(0, R * 0.75);
     if ((p.lookX || 0) < -0.15) ctx.scale(-1, 1);
-    drawHat(ctx, p.hat ?? shownHat(), t, R * 2.5, R * 2.3);
+    drawCostumeVector(ctx, p.costume ?? shownCostume(), t, R * 2.5, R * 2.3);
   }
   ctx.restore();
 }

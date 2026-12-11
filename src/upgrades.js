@@ -1,4 +1,5 @@
 // Mejoras permanentes (GDD §8): costos, textos y aplicación a las estadísticas reales de Kromi.
+import { cosPerk } from './customization.js';
 import { TUNING, PIGMENT_KEYS } from './config.js';
 import { save, writeSave, UPGRADE_IDS } from './storage.js';
 
@@ -31,7 +32,7 @@ export function applyUpgrades(p) {
   p.beamDpsMul = 1 + 0.15 * u.rainbow;
   p.speedMul = 1 + 0.08 * u.speed;
   const prevMax = p.maxHp;
-  p.maxHp = TUNING.maxHp + 25 * u.heart;
+  p.maxHp = TUNING.maxHp + 25 * u.heart + cosPerk.hpBonus();   // + Caballero Cristal
   if (p.maxHp > prevMax && !p.dead) p.hp += p.maxHp - prevMax;
   p.hp = Math.min(p.hp, p.maxHp);
   // El arcoíris se carga con el estómago lleno; si la capacidad sube, se recalcula

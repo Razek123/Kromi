@@ -3,6 +3,7 @@
 //  - Núcleo de lava (puzzle-core): se enfría con impactos Cian Eléctrico (si dejas de disparar, se recalienta).
 //  - Tótem (puzzle-totem): se carga con Oro Solar.
 // Color equivocado → vibra y muestra una burbuja con el color correcto. Resuelto → cofre (40 de Esencia).
+import { chestEss } from './customization.js';
 import { COLORS, OUTLINE_W, RAINBOW, PIGMENTS } from './config.js';
 import { BIOME, mapPt } from './data/biomes.js';
 import { TAU, rand, pick, easeOutBack } from './utils/math.js';
@@ -159,7 +160,7 @@ export function updatePuzzles(dt, pl) {
 function openChest(c, i) {
   chests.splice(i, 1);
   addTo('chests', c.id);
-  dropCoins(c.x, c.y - 24, CHEST_ESSENCE / 2, false, 2);
+  dropCoins(c.x, c.y - 24, chestEss(CHEST_ESSENCE / 2), false, 2);   // + Rey de Cromalia
   for (const col of RAINBOW) burst(c.x, c.y - 30, col, 5, 320, { size: 5, up: 120 });
   burst(c.x, c.y - 30, COLORS.gold, 12, 260, { size: 5 });
   burst(c.x, c.y - 30, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.4 });

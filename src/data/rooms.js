@@ -30,7 +30,6 @@ export const ABYSS = {
   manchador: { add: 0, div: 2, max: 6 },
   bruto: { add: -1, div: 3, max: 5 },
   hpStep: 0.1,               // +10 % de vida por sala
-  haloWave: 10,              // llegar aquí regala el Halo Prisma
 };
 
 // Barriles por sala (mín, máx)

@@ -1,4 +1,5 @@
 // Kromi: movimiento, física gelatinosa, estómago de pigmentos, disparo y Rayo Arcoíris.
+import { cosPerk } from './customization.js';
 import { TUNING, PIGMENTS, PIGMENT_KEYS, COLORS, RAINBOW, DASH } from './config.js';
 import { input, isHeld, keyHeld, consumePress } from './input.js';
 import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
@@ -243,7 +244,7 @@ export function updatePlayer(dt, active, time) {
 
   // Movimiento con aceleración suave
   const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed * pas.slideMul() : p.onInk ? INK_SLOW : 1);
-  p.dashCd = Math.max(0, p.dashCd - dt * (p.slide ? SLIDE.dashRecharge : 1));
+  p.dashCd = Math.max(0, p.dashCd - dt * (p.slide ? SLIDE.dashRecharge : 1) * cosPerk.dashRate());   // + Serafín Prisma
   if (active && consumePress('dash') && p.canDash && p.dashCd <= 0 && !beam.active) startDash(mx, my, mag);
   if (p.dashT > 0) {
     // Impulso fijo + estela arcoíris

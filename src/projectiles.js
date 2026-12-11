@@ -1,4 +1,5 @@
 // Disparos por color (pool, estilo caricatura), bolas de tinta enemigas (pool) y Rayo Arcoíris.
+import { cosPerk } from './customization.js';
 import { hitsProp } from './props.js';
 import { barrelAt, barrelsInRadius, damageBarrel } from './barrels.js';
 import { TUNING, COLORS, RAINBOW, LIMITS, OUTLINE_W } from './config.js';
@@ -39,7 +40,8 @@ export function fireShot(type, x, y, dx, dy) {
   const p = pool.get();
   if (!p) return;
   p.type = type; p.x = x; p.y = y;
-  p.vx = dx * d.speed; p.vy = dy * d.speed;
+  const sp = d.speed * cosPerk.shotMul();   // + Cyber Arcade
+  p.vx = dx * sp; p.vy = dy * sp;
   p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
   p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU); p.hits.length = 0;
   burst(x, y, d.color, 4, 150, { size: 3.5, life: 0.25 });
@@ -101,7 +103,7 @@ function onHit(p, t) {
         const n = nearestTarget(t.x, t.y, TUNING.goldBounceRange, t);
         if (n) {
           const dx = n.x - p.x, dy = n.y - p.y, dd = Math.hypot(dx, dy) || 1;
-          p.vx = (dx / dd) * d.speed; p.vy = (dy / dd) * d.speed;
+          p.vx = (dx / dd) * d.speed * cosPerk.shotMul(); p.vy = (dy / dd) * d.speed * cosPerk.shotMul();
           p.bounces--; p.lastHit = t; p.life = d.life;
           sparkles(p.x, p.y, 3, 200);
           return false;

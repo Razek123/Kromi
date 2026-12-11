@@ -14,8 +14,9 @@ import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } fr
 import { save, writeSave, resetSave } from './storage.js';
 import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
-import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, BONUS_ESS } from './missions.js';
-import { JELLY, HATS, jellyById, hatById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip } from './customization.js';
+import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
+import { JELLY, jellyById, costumeById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip, goalProgress, freshCostumes, seeCostumes } from './customization.js';
+import { COSTUMES, portraitFile } from './data/costumes.js';
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
 import { openShop, closeShop } from './shop.js';
 import { openCodex } from './codex.js';
@@ -71,7 +72,7 @@ const L = {
   open: false, tab: 'home', mode: 'adventure', t: 0,
   kromi: makeKromiState({ r: 58, lookY: 0.2, facing: 1 }),
   z: 0, vz: 0, k: 1, base: 0, stageY: -1, sx: 0, turnT: 5, timerT: 0,
-  wkind: 'color', sel: { color: 'mint', hat: 'none' },
+  wkind: 'color', sel: { color: 'mint', set: 'none' }, fresh: [],
 };
 let hooks = {}, player = null, root = null;
 const el = {};
@@ -116,7 +117,7 @@ function build() {
     </div>
     <div class="sheet candy wardrobe hidden">
       <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
-      <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="hat">ACCESORIOS</button></div>
+      <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div>
       <div class="grid scroll"></div>
       <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
@@ -128,7 +129,7 @@ function build() {
         <div class="bonus candy">
           <img src="${spriteUrl('prop-chest.webp')}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'chest-fb'}))">
           <div class="bi"><b>COFRE DIARIO</b><span class="bt"></span><span class="pips"><i></i><i></i><i></i></span></div>
-          <button class="open candy" type="button">${ESS_IMG}<b>+${BONUS_ESS}</b></button>
+          <button class="open candy" type="button">${ESS_IMG}<b>+${bonusEss()}</b></button>
         </div>
       </div>
     </div>`;
@@ -215,7 +216,13 @@ function setTab(id) {
   el.home.classList.toggle('hidden', id !== 'home');
   el.wardrobe.classList.toggle('hidden', id !== 'wardrobe');
   el.missions.classList.toggle('hidden', id !== 'missions');
-  if (id === 'wardrobe') { L.sel.color = save.cos.color; L.sel.hat = save.cos.hat; renderWardrobe(); }
+  if (id === 'wardrobe') {
+    L.sel.color = save.cos.color; L.sel.set = save.cos.set;
+    // Disfraz nuevo por Logro: se abre directo en DISFRACES con su insignia ¡NUEVO! (el punto rojo se apaga)
+    L.fresh = [...save.cos.fresh];
+    if (L.fresh.length) { L.wkind = 'set'; seeCostumes(); refreshLobby(); }
+    renderWardrobe();
+  }
   if (id === 'missions') renderMissions();
 }
 function paintTabs() { for (const [k, b] of Object.entries(el.tabs)) b.classList.toggle('on', k === L.tab); }
@@ -244,7 +251,7 @@ export function refreshLobby() {
   el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
   el.tabs.upgrades.classList.toggle('notify', UPGRADE_IDS.some((id) => { const c = nextCost(id); return c !== null && player.essence >= c; }));
   const affordable = (kind, list) => list.some((it) => !owned(kind, it.id) && !locked(kind, it.id) && it.cost > 0 && player.essence >= it.cost);
-  el.tabs.wardrobe.classList.toggle('notify', affordable('color', JELLY) || affordable('hat', HATS));
+  el.tabs.wardrobe.classList.toggle('notify', affordable('color', JELLY) || affordable('set', COSTUMES) || freshCostumes());
   if (L.tab === 'missions') renderMissions();
 }
 
@@ -274,26 +281,37 @@ function play() {
 
 // ---------- Vestidor ----------
 function renderWardrobe() {
-  const kind = L.wkind, list = kind === 'color' ? JELLY : HATS;
+  const kind = L.wkind, list = kind === 'color' ? JELLY : COSTUMES;
   for (const b of el.wardrobe.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.k === kind);
   const grid = el.wardrobe.querySelector('.grid');
-  grid.innerHTML = list.map((it) => {
-    const own = owned(kind, it.id), eq = equipped(kind, it.id), lk = locked(kind, it.id);
-    const pic = kind === 'color'
-      ? `<span class="sw" style="background:${it.swatch}"></span>`
-      : it.id === 'none' ? `<span class="hatpic">${SVG.none}</span>` : `<span class="hatpic"><img src="${spriteUrl(fileOf(it.id))}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
-    const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
-      : own ? '<span class="tag own">TUYO</span>'
-      : lk ? `<span class="tag lk">${SVG.lock}</span>`
-      : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
-    return `<button class="item candy ${L.sel[kind] === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''}" type="button" data-id="${it.id}">${pic}<span class="nm">${it.name}</span>${tag}</button>`;
-  }).join('');
+  grid.classList.toggle('sets', kind === 'set');
+  grid.innerHTML = list.map((it) => (kind === 'color' ? colorCard(it) : setCard(it))).join('');
   for (const b of grid.querySelectorAll('.item')) b.onclick = () => selectItem(b.dataset.id);
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
-const HAT_FILES = { beret: 'hat-beret.webp', shades: 'hat-shades.webp', wizard: 'hat-wizard.webp', halo: 'hat-halo.webp', crown: 'hat-crown.webp' };
-const fileOf = (id) => HAT_FILES[id] || '';
+function colorCard(it) {
+  const own = owned('color', it.id), eq = equipped('color', it.id);
+  const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
+    : own ? '<span class="tag own">TUYO</span>'
+    : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
+  return `<button class="item candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="nm">${it.name}</span>${tag}</button>`;
+}
+// Tarjeta de Set Completo: retrato, nombre, ventaja (píldora de 1 línea) y estado
+function setCard(C) {
+  const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id);
+  const pic = C.id === 'none' ? `<span class="por none">${SVG.none}</span>`
+    : `<span class="por"><img src="${spriteUrl(portraitFile(C.id))}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
+  let st;
+  if (eq) st = `<span class="st eq">${SVG.check}EQUIPADO</span>`;
+  else if (own) st = '<span class="st own">TUYO · EQUIPAR</span>';
+  else if (lk) {
+    const g = C.goal, v = goalProgress(C);
+    st = `<span class="st goal"><span class="gt">${SVG.lock}${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
+  } else st = `<span class="st cost">${ESS_IMG}${C.cost}<small>COMPRAR</small></span>`;
+  const isNew = L.fresh.includes(C.id) ? '<span class="new">¡NUEVO!</span>' : '';
+  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span></button>`;
+}
 
 function selectItem(id) {
   const kind = L.wkind;
@@ -309,14 +327,23 @@ function selectItem(id) {
 
 function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
-  // Pasiva real de la gelatina seleccionada (los accesorios son solo estilo)
+  // Pasiva de la gelatina o ventaja del disfraz seleccionado
   const pas = el.wardrobe.querySelector('.pas');
-  pas.classList.toggle('hidden', kind !== 'color');
-  if (kind === 'color') { pas.querySelector('span').textContent = PASSIVE_TXT[id] || ''; pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5'); }
+  pas.classList.toggle('hidden', kind !== 'color');   // en DISFRACES la ventaja ya va en la píldora de cada tarjeta
+  if (kind === 'color') {
+    pas.querySelector('b').textContent = 'PASIVA';
+    pas.querySelector('span').textContent = PASSIVE_TXT[id] || '';
+    pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5');
+  } else {
+    const C = costumeById(id);
+    pas.querySelector('b').textContent = 'VENTAJA';
+    pas.querySelector('span').textContent = locked('set', id) ? `${C.perkTxt} · Logro: ${C.goal.hint}` : C.perkTxt;
+    pas.style.setProperty('--c', '#FF8A3D');
+  }
   btn.className = 'act btn-big candy';
   if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
   else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
-  else if (locked(kind, id)) { span.textContent = hatById(id).lockBtn || 'BLOQUEADO'; btn.classList.add('lk'); }
+  else if (locked(kind, id)) { span.textContent = costumeById(id).goal.hint.toUpperCase(); btn.classList.add('lk'); }
   else {
     const cost = price(kind, id);
     span.innerHTML = `COMPRAR ${ESS_IMG} ${cost}`;
@@ -342,14 +369,14 @@ function wardrobeAction() {
     sfxFanfare(true); haptic([15, 30, 15]);
     hop(true);
     sparkAround(null, 26);
-    showToast('¡NUEVO ESTILO!', `${kind === 'color' ? jellyById(id).name : hatById(id).name} equipado`, 2);
+    showToast('¡NUEVO ESTILO!', `${kind === 'color' ? jellyById(id).name : costumeById(id).name} equipado`, 2);
     renderWardrobe(); refreshLobby();
     return;
   }
   sfxDeny();
   btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
   if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
-  else if (r === 'locked') { const m = hatById(id).lockMsg || ['', 'Aún bloqueado']; showToast(m[0], m[1], 2.4); }
+  else if (r === 'locked') { const C = costumeById(id); showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6); }
 }
 
 // ---------- Misiones ----------

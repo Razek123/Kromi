@@ -1,6 +1,7 @@
 // Mapas con suelo ilustrado (pradera del mundo y arena de la Grieta) renderizados en chunks cacheados.
 // La pintura se "hornea" en los chunks: coste por frame fijo y manchas persistentes nítidas.
 // El muro perimetral (prop-wall.webp) también se hornea: es estático y no necesita Y-sort.
+import { cosPerk } from './customization.js';
 import { WORLD, ARENA, COLORS, OUTLINE_W } from './config.js';
 import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/math.js';
 import { smoothClosed } from './render/shapes.js';
@@ -389,6 +390,7 @@ export function setPaintHook(fn) { paintHook = fn; }
 
 // type 0 = charco/salpicadura, 1 = gota de rastro
 export function paintSplat(x, y, r, color, type = 0) {
+  if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark) r *= cosPerk.paintMul();   // + Pintor Maestro
   if (paintHook && type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && zoneAt(x, y)) paintHook();
   const rec = { x, y, r, color, type, seed: (Math.random() * 2147483647) | 0, t: paintNow };
   // Charcos propios (no gotas de rastro ni tinta enemiga) → pintura fresca para deslizarse
