@@ -34,7 +34,9 @@ import { playStory } from './story.js';
 import { initLobby, openLobby, closeLobby, updateLobby, drawLobby, refreshLobby, lobbyOpen } from './lobby.js';
 import { addXp, XP, touchStreak, setLevelUpHook } from './progress.js';
 import { ensureToday, track, setMissionHook } from './missions.js';
-import { checkCostumeGoals, countReaction, setCostumeUnlockHook } from './customization.js';
+import { checkCostumeGoals, countReaction, setCostumeUnlockHook, cosPerk } from './customization.js';
+import { addSeasonXp, setSeasonLevelHook, ensureSeason } from './seasonpass.js';
+import { addRank, setRankUpHook } from './ranks.js';
 import { portraitFile } from './data/costumes.js';
 import { initOrientation } from './orient.js';
 import { initFastTap } from './tap.js';
@@ -103,7 +105,7 @@ setKillHandler((e) => {
 // Oro Solar (+25 %) y Ruta Tinta (×1,5) multiplican la Esencia; el sobrante fraccionario se acumula
 let collectCarry = 0;
 const collect = (n) => {
-  collectCarry += n * (pas.essMul() * (dungeon.active ? mods.ess : 1) - 1);
+  collectCarry += n * (pas.essMul() * cosPerk.essAll() * (dungeon.active ? mods.ess : 1) - 1);   // + Campeón Arkaden
   const extra = Math.floor(collectCarry); collectCarry -= extra;
   player.essence += n + extra; sfxCoin(); track('essence', n + extra);
 };
@@ -122,6 +124,10 @@ setCostumeUnlockHook((C) => {
   if (lobbyOpen()) refreshLobby();
 });
 checkCostumeGoals();   // por si el guardado ya cumplía un Logro sin anunciar
+// Temporada 0: nivel de pase nuevo y subida de Rango (punto rojo de TEMPORADA lo pinta el lobby)
+ensureSeason();
+setSeasonLevelHook((lv) => { sfxFanfare(true); showToast(`★ TEMPORADA · NIVEL ${lv}`, '¡Recompensa lista para reclamar en TEMPORADA!', 2.6); if (lobbyOpen()) refreshLobby(); });
+setRankUpHook((R) => { sfxFanfare(true); haptic([20, 40, 20, 40, 80]); showToast(`🏅 ¡RANGO ${R.roman}: ${R.name.toUpperCase()}!`, `${R.pts} Puntos de Rango · tu nueva medalla brilla en el Santuario`, 3); if (lobbyOpen()) refreshLobby(); });
 // v2.2: Reacciones Cromáticas, escudos y Guerra de Pintura
 initReactions();
 setInkCleanHook(rainbowOnClean);
@@ -160,12 +166,14 @@ setDungeonHooks({
   event: (name, d) => {
     if (name === 'win') {
       track('arena');
-      if (d !== 'abyss') { save.raids++; writeSave(); }   // Santuario Vivo: Maestro Pincel
+      if (d !== 'abyss') { save.raids++; addSeasonXp('raidWin'); writeSave(); }   // Santuario Vivo: Maestro Pincel
       if (d === 'assault') addXp(XP.assault);
       if (d === 'garden') addXp(XP.garden);
-      if (d === 'boss') syncBossPortal();
+      if (d === 'boss') { syncBossPortal(); addSeasonXp('boss'); addRank('boss'); }
     } else if (name === 'purify') addXp(XP.rift);
-    else if (name === 'abyssWave') addXp(XP.abyssWave);
+    else if (name === 'abyssWave') { addXp(XP.abyssWave); addSeasonXp('abyssWave'); addRank('wave'); }
+    else if (name === 'room') { addSeasonXp('room'); addRank('room'); }
+    else if (name === 'queen') { addSeasonXp('boss'); addRank('boss'); }
   },
 });
 

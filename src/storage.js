@@ -60,6 +60,13 @@ const defaults = () => ({
   evos: [],           // Evoluciones de carta descubiertas (Códice 0/4)
   raids: 0,           // incursiones completadas (Grieta, Asalto, Jefe o Jardín ganados)
   rescued: [],        // compañeros del Santuario ya presentados con su aviso
+  // ---- v3.6 (Temporada 0 · Tienda Prisma · Rangos) ----
+  gems: 0,            // Gemas Prisma (Tienda en Beta simulada, Pase Premium)
+  // Pase de la temporada en curso: si cambia el id (temporada nueva) el progreso del pase vuelve a cero;
+  // lo ya ganado (gelatinas, disfraces, Gemas, vanity) se conserva.
+  season: { id: '', xp: 0, premium: false, free: [], prem: [], boost: false },
+  vanity: { vip: false, crown: false, trail: false },   // Insignia VIP + Marco Dorado · Corona · Estela Dorada
+  rank: { rooms: 0, bosses: 0, waves: 0 },   // contadores de por vida para los Puntos de Rango
 });
 
 export const save = defaults();
@@ -149,6 +156,19 @@ export function loadSave() {
   save.evos = strs(raw.evos).filter((id) => EVO_IDS.includes(id));
   save.raids = int(raw.raids, 0, 1e7);
   save.rescued = strs(raw.rescued).filter((id) => NPC_IDS.includes(id));
+  // v3.6: Gemas, pase de temporada, vanity y contadores de Rango (los guardados viejos arrancan con el
+  // Rango que ya les corresponde por lo jugado: incursiones, jefes vencidos y récord del Abismo)
+  save.gems = int(raw.gems, 0, 1e7);
+  const se = raw.season && typeof raw.season === 'object' ? raw.season : {};
+  const lvls = (a) => (Array.isArray(a) ? [...new Set(a.filter((n) => Number.isInteger(n) && n >= 1 && n <= 100))] : []);
+  save.season = {
+    id: typeof se.id === 'string' ? se.id : '', xp: int(se.xp, 0, 1e7), premium: se.premium === true,
+    free: lvls(se.free), prem: lvls(se.prem), boost: se.boost === true,
+  };
+  const va = raw.vanity || {};
+  save.vanity = { vip: va.vip === true, crown: va.crown === true, trail: va.trail === true };
+  if (raw.rank && typeof raw.rank === 'object') save.rank = { rooms: int(raw.rank.rooms, 0, 1e8), bosses: int(raw.rank.bosses, 0, 1e7), waves: int(raw.rank.waves, 0, 1e8) };
+  else save.rank = { rooms: save.raids * 4, bosses: (save.boss ? 1 : 0) + (save.reina ? 1 : 0), waves: save.abyssBest };
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };
     for (const [id, ok] of Object.entries(done)) if (ok) {

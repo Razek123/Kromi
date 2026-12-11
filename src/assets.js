@@ -60,6 +60,12 @@ export const NPC_FILES = {
   npc_prism_flower: 'extras/npc_prism_flower.webp', npc_crystal_owl: 'extras/npc_crystal_owl.webp',
 };
 export const ARKADEN_LOGO_FILE = 'logo-arkaden-games.webp';
+// Temporada 0 · Tienda Prisma · Medallas de Rango (npm run slice-season → season/). Se usan en el DOM
+// y en la Run Card; cada <img> lleva su respaldo (emoji) por si el archivo falta.
+export const SEASON_IMG = {
+  shield: 'season/season_shield.webp', vip: 'season/season_vip_ticket.webp', chest: 'season/season_chest.webp', crown: 'season/season_crown.webp',
+  gem: 'season/gem_pack_1.webp',
+};
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
   crystal: 'reac_crystal.webp', nova: 'reac_nova.webp', acid: 'reac_acid.webp', eclipse: 'reac_eclipse.webp',
@@ -207,44 +213,48 @@ async function loadAtlas(name) {
   }
 }
 
-// Disfraces integrales (npm run slice-kromi-costumes): una fila del atlas por disfraz, con los 11
-// cuadros idle×3 · move×3 · dash×2 · attack · hurt · rainbow. Se guarda la imagen y cada disfraz se
-// corta en canvases solo la primera vez que se dibuja (memoria: un disfraz ≈ 1,5 MB, no seis).
-let cosMeta = null, cosImg = null;
+// Disfraces integrales: una fila del atlas por disfraz, con los 11 cuadros idle×3 · move×3 · dash×2 ·
+// attack · hurt · rainbow (el atlas de Temporada trae además el retrato, cuadro 11). Dos hojas:
+//   kromi-costumes-atlas (npm run slice-kromi-costumes) y season-costumes-atlas (npm run slice-season).
+// Se guarda la imagen y cada disfraz se corta en canvases solo la primera vez que se dibuja
+// (memoria: un disfraz ≈ 1,5 MB, no ocho).
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas'];
+let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
-async function loadCostumeAtlas() {
+async function loadCostumeAtlas(file) {
   try {
-    const [res, img] = await Promise.all([fetch(BASE + 'kromi-costumes-atlas.json'), loadImage(BASE + 'kromi-costumes-atlas.webp')]);
+    const [res, img] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp')]);
     if (!res.ok || !img) throw new Error('atlas de disfraces no disponible');
-    cosMeta = await res.json(); cosImg = img;
+    const meta = await res.json();
+    // Cada hoja está dibujada a su propia escala: ancho de cuerpo común = el mayor idle 1 de esa hoja
+    // (en los demás la capa o la bufanda tapa los costados y achicaría la medida).
+    const bw = Math.max(...Object.values(meta.costumes).map((c) => c.idle[0].bw));
+    cosSheets.push({ meta, img, bw });
   } catch (e) {
-    cosMeta = cosImg = null;
-    if (DEBUG) console.warn('[assets] falta kromi-costumes-atlas: los disfraces usan el Kromi base', e);
+    if (DEBUG) console.warn(`[assets] falta ${file}: esos disfraces usan el Kromi base`, e);
   }
 }
 // id → { idle, move, dash, attack, hurt, rainbow, bw } | null (sin atlas o disfraz desconocido).
 // Los cuadros llevan sel: el teñido del Vestidor solo toca la gelatina, no el disfraz.
 export function costumeAtlas(id) {
   if (id in cosCache) return cosCache[id];
-  const m = cosMeta?.costumes?.[id];
-  if (!m || !cosImg) return null;
+  const sh = cosSheets.find((x) => x.meta.costumes?.[id]);
+  if (!sh) return null;
   const out = {};
-  for (const [state, frames] of Object.entries(m)) {
+  for (const [state, frames] of Object.entries(sh.meta.costumes[id])) {
     out[state] = frames.map((f) => {
       const cv = canvas(f.w, f.h);
-      cv.getContext('2d').drawImage(cosImg, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+      cv.getContext('2d').drawImage(sh.img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
       return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, sel: true };
     });
   }
-  // Toda la hoja está dibujada a la misma escala: ancho de cuerpo común = el mayor idle 1 (en los
-  // demás la capa o la bufanda tapa los costados y achicaría la medida).
-  out.bw = Math.max(...Object.values(cosMeta.costumes).map((c) => c.idle[0].bw));
+  out.bw = sh.bw;
   return (cosCache[id] = out);
 }
 
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
-  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), loadCostumeAtlas()]);
+  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas)]);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
   await logoP;

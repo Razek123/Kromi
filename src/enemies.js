@@ -18,6 +18,7 @@ import { OUT, floorShadow, glossArc, dropPoints, sparklePath } from './render/to
 import { area, zones } from './world.js';
 import { sprites, silhouette, atlases } from './assets.js';
 import { animateEnemy, makeEnemyAnim, enemyDieTime } from './animator.js';
+import { pas } from './passives.js';
 import { collideProps } from './props.js';
 import { collideWalls, hitsWall } from './walls.js';
 import { fireInk } from './projectiles.js';
@@ -277,6 +278,7 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.invul) { if (!o.quiet) burst(t.x - dx * t.r * 0.6, t.y - dy * t.r * 0.3, '#ffffff', 3, 120, { size: 3 }); return; }
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
+  if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
   t.hp -= amt;
   t.flash = 1;
   t.an.hurtT = 0.15;   // frame de golpe (no interrumpe un aviso de ataque)

@@ -1,4 +1,4 @@
-// Disfraces de Kromi: 6 Sets Completos (+ "Sin disfraz"). Cada set tiene retrato para el Vestidor,
+// Disfraces de Kromi: 6 Sets Completos + 2 de Temporada (+ "Sin disfraz"). Cada set tiene retrato para el Vestidor,
 // una pequeña ventaja pasiva y se compra con Esencia o se gana con un Logro.
 
 // Cada disfraz es un sprite integral animado (fila de kromi-costumes-atlas, ver assets.costumeAtlas).
@@ -26,10 +26,19 @@ export const COSTUMES = [
     id: 'seraph', name: 'Serafín Prisma', cost: 0, perk: 'dash', perkTxt: '+10 % velocidad de recarga del Dash', pill: '+10% recarga de Dash',
     goal: { key: 'abyss', n: 10, label: 'Oleada', hint: 'Llega a la Oleada 10 del Abismo' },
   },
+  // Temporada 0 (carril Premium del Pase): atlas propio, season-costumes-atlas (npm run slice-season)
+  {
+    id: 'astro', name: 'Astro Prisma', cost: 0, perk: 'astro', perkTxt: '+12 % velocidad de los proyectiles y chispas estelares', pill: '+12% vel. de proyectiles',
+    season: { lv: 8, lane: 'prem' },
+  },
+  {
+    id: 'arkaden', name: 'Campeón Arkaden', cost: 0, perk: 'arkaden', perkTxt: '+10 % daño de las Reacciones y +10 % de Esencia', pill: '+10% Reacción · +10% Esencia',
+    season: { lv: 15, lane: 'prem' },
+  },
 ];
 
 // Valores de las ventajas (los lee customization.cosPerk)
-export const PERK = { paint: 0.10, shot: 0.08, react: 0.10, ess: 0.15, hp: 15, dash: 0.10 };
+export const PERK = { paint: 0.10, shot: 0.08, react: 0.10, ess: 0.15, hp: 15, dash: 0.10, astro: 0.12, arkReact: 0.10, arkEss: 0.10 };
 
 // Guardados antiguos: cada accesorio suelto comprado/ganado pasa a su set completo
 export const LEGACY_HAT = { beret: 'painter', shades: 'cyber', wizard: 'wizard', crown: 'king', halo: 'seraph' };

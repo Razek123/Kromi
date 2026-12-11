@@ -5,6 +5,8 @@
 //   Oro Solar           +25 % Esencia y +1 rebote del disparo Oro
 //   Lavanda Cósmica     +25 % daño de las Reacciones
 //   Prisma Iridiscente  +1 Cambio de cartas gratis y +10 % de probabilidad de Carta Prismática
+//   Obsidiana Ámbar     +10 % daño a Jefes (Temporada 0)
+//   Galaxia Neón        +15 % carga del Arcoíris (Temporada 0)
 import { save } from './storage.js';
 
 export const PASSIVE_TXT = {
@@ -14,11 +16,14 @@ export const PASSIVE_TXT = {
   solar: '+25 % Esencia · +1 rebote del disparo Oro',
   lavender: '+25 % daño de las Reacciones',
   prism: '+1 Cambio de cartas gratis · +10 % Carta Prismática',
+  obsidiana_ambar: '+10 % daño a Jefes',
+  galaxia_neon: '+15 % carga del Arcoíris',
 };
 
 const is = (id) => save.cos.color === id;
 export const pas = {
-  rainbowCharge: () => (is('mint') ? 1.1 : 1),
+  rainbowCharge: () => (is('mint') ? 1.1 : is('galaxia_neon') ? 1.15 : 1),
+  bossMul: () => (is('obsidiana_ambar') ? 1.1 : 1),   // Obsidiana Ámbar (Temporada 0)
   redMul: () => (is('coral') ? 1.15 : 1),
   slideMul: () => (is('glacial') ? 1.15 : 1),
   dashCut: () => (is('glacial') ? 0.25 : 0),

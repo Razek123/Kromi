@@ -27,6 +27,7 @@ import { closePortal } from './portals.js';
 import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, showBossIntro } from './hud.js';
 import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
 import { EVOS, withEvolution, isEvo, discoverEvo } from './evolutions.js';
+import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/routes.js';
@@ -95,6 +96,7 @@ async function transition(swap, at = null) {
 
 // ---------- Arena ----------
 function setupArena() {
+  markSeasonRun();   // la barra de XP de Temporada del cierre cuenta desde aquí
   const bossFight = !!dungeon.portal?.boss;
   const garden = isGarden();
   setArenaSkin(garden ? 'crystal' : 'pradera');   // Jardín de Cristal: suelo de cristal y cristales de cobertura
@@ -664,6 +666,7 @@ export function updateDungeon(dt) {
           save.eliteClear = true; writeSave();
           checkUnlocks();
         }
+        if (!dungeon.eventFight && dungeon.mode !== 'abyss') emitEv('room', dungeon.mode);   // XP de Temporada y Rango
         if (dungeon.eventFight) {   // Brutos del Cofre Maldito vencidos: a la siguiente sala
           dungeon.eventFight = false;
           dungeon.state = 'between';

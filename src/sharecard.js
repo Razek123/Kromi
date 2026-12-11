@@ -3,7 +3,8 @@
 // Epílogo conseguido y el sello de ARKADEN GAMES abajo a la derecha.
 // Vista previa en un modal con "GUARDAR / COMPARTIR": navigator.share con el PNG si el navegador lo
 // permite; si no, descarga directa como kromi-arkaden-run.png. El lienzo se crea solo al abrirlo.
-import { logoImg, loadImage, spriteUrl, CARD_IMG, ARKADEN_LOGO_FILE } from './assets.js';
+import { logoImg, loadImage, spriteUrl, CARD_IMG, ARKADEN_LOGO_FILE, SEASON_IMG } from './assets.js';
+import { rankInfo } from './ranks.js';
 import { drawKromi, makeKromiState } from './render/kromi.js';
 import { PIGMENTS, COLORS, RAINBOW } from './config.js';
 import { save } from './storage.js';
@@ -49,7 +50,9 @@ export async function renderRunCard(snap) {
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
-  const files = [...snap.cards.map((k) => CARD_IMG[k.id]), ...snap.evos.map((id) => CARD_IMG[id]), ARKADEN_LOGO_FILE].filter(Boolean);
+  const R = rankInfo(), vip = save.vanity.vip, crown = save.vanity.crown;
+  const files = [...snap.cards.map((k) => CARD_IMG[k.id]), ...snap.evos.map((id) => CARD_IMG[id]), ARKADEN_LOGO_FILE, R.img,
+    vip ? SEASON_IMG.vip : null, crown ? SEASON_IMG.crown : null].filter(Boolean);
   const ims = {};
   await Promise.all(files.map(async (f) => { ims[f] = await Promise.race([img(f), new Promise((r) => setTimeout(() => r(null), 2500))]); }));
 
@@ -75,9 +78,21 @@ export async function renderRunCard(snap) {
     c.fillStyle = i % 4 ? 'rgba(255,255,255,0.5)' : RAINBOW[i % RAINBOW.length];
     c.beginPath(); c.arc(x, y, s, 0, Math.PI * 2); c.fill();
   }
-  // Marco
-  c.lineWidth = 10; c.strokeStyle = '#FFD23F'; roundRect(c, 12, 12, W - 24, H - 40, 28); c.stroke();
-  c.lineWidth = 4; c.strokeStyle = OUT; roundRect(c, 20, 20, W - 40, H - 56, 22); c.stroke();
+  // Marco (Insignia VIP del Pase Premium: Marco Dorado doble con brillo y cinta VIP)
+  if (vip) {
+    const gg = c.createLinearGradient(0, 0, W, H);
+    gg.addColorStop(0, '#FFF3B0'); gg.addColorStop(0.3, '#FFC93C'); gg.addColorStop(0.55, '#FFF7D6'); gg.addColorStop(0.8, '#E8A12A'); gg.addColorStop(1, '#FFE680');
+    c.lineWidth = 18; c.strokeStyle = gg; roundRect(c, 12, 12, W - 24, H - 40, 28); c.stroke();
+    c.lineWidth = 4; c.strokeStyle = OUT; roundRect(c, 3, 3, W - 6, H - 22, 34); c.stroke();
+    c.lineWidth = 4; c.strokeStyle = OUT; roundRect(c, 23, 23, W - 46, H - 62, 20); c.stroke();
+    for (const [x, y] of [[20, 20], [W - 20, 20], [20, H - 38], [W - 20, H - 38]]) {   // gemas en las esquinas
+      c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 11, y); c.lineTo(x, y + 14); c.lineTo(x - 11, y); c.closePath();
+      c.fillStyle = '#29C5F6'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = OUT; c.stroke();
+    }
+  } else {
+    c.lineWidth = 10; c.strokeStyle = '#FFD23F'; roundRect(c, 12, 12, W - 24, H - 40, 28); c.stroke();
+    c.lineWidth = 4; c.strokeStyle = OUT; roundRect(c, 20, 20, W - 40, H - 56, 22); c.stroke();
+  }
 
   // Logo KROMI
   if (logoImg) contain(c, logoImg, 40, 28, 280, 170);
@@ -90,6 +105,18 @@ export async function renderRunCard(snap) {
   const p = makeKromiState({ x: 320, y: 478, r: 118, lookX: 0.25, lookY: 0.15, facing: 1, costume: save.cos.set });
   try { drawKromi(c, p, 1.2); } catch { /* sin atlas: queda la sombra */ }
   c.restore();
+  // Medalla de Rango (y Corona de Temporada encima), entre el logo y la columna derecha
+  const med = ims[R.img];
+  if (med) contain(c, med, 452, 44, 130, 118);
+  else { c.beginPath(); c.arc(517, 103, 50, 0, Math.PI * 2); c.fillStyle = R.c; c.fill(); c.lineWidth = 6; c.strokeStyle = OUT; c.stroke(); }
+  if (crown && ims[SEASON_IMG.crown]) contain(c, ims[SEASON_IMG.crown], 487, 6, 60, 46);
+  toonText(c, `RANGO ${R.roman}`, 517, 186, 22, R.c, 'center', 7);
+  c.font = '800 14px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#E9E3FF'; c.fillText(R.name, 517, 206); c.textAlign = 'left';
+  if (vip) {   // cinta VIP
+    const vi = ims[SEASON_IMG.vip];
+    if (vi) contain(c, vi, 34, 552, 100, 70);
+    toonText(c, 'VIP', 52, 546, 24, '#FFD23F', 'left', 7);
+  }
   const J = jellyById(save.cos.color), C = costumeById(save.cos.set);
   c.font = '800 20px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#E9E3FF';
   c.fillText(`${J.name}${C.id !== 'none' ? ' · ' + C.name : ''}`, 320, 640);

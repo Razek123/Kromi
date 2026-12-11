@@ -13,6 +13,9 @@ export const JELLY = [
   { id: 'solar', name: 'Oro Solar', cost: 50, hue: 44, squeeze: 0.35, sat: 1.15, light: 1.02, swatch: '#FFC93C' },
   { id: 'lavender', name: 'Lavanda Cósmica', cost: 70, hue: 272, squeeze: 0.45, sat: 0.95, light: 1.04, swatch: '#A98BFF' },
   { id: 'prism', name: 'Prisma Iridiscente', cost: 150, hue: 0, squeeze: 0.45, sat: 1.05, light: 1.02, cycle: true, swatch: 'conic-gradient(#FF6B81,#FFC93C,#57D9A3,#3CC8F4,#A98BFF,#FF6B81)' },
+  // Temporada 0 (carril Gratis del Pase): no se compran, se reclaman en TEMPORADA
+  { id: 'obsidiana_ambar', name: 'Obsidiana Ámbar', cost: 0, season: { lv: 5, lane: 'free' }, hue: 32, squeeze: 0.3, sat: 1.15, light: 0.72, swatch: 'linear-gradient(135deg,#2B2140 0 38%,#FFB13C 100%)' },
+  { id: 'galaxia_neon', name: 'Galaxia Neón', cost: 0, season: { lv: 12, lane: 'free' }, hue: 292, squeeze: 0.55, sat: 1.25, light: 0.98, swatch: 'radial-gradient(circle at 32% 30%,#fff 0 6%,#FF6BF2 14%,#7B3CFF 58%,#1B1240)' },
 ];
 
 export const jellyById = (id) => JELLY.find((j) => j.id === id) || JELLY[0];
@@ -38,8 +41,17 @@ const achieved = (C) => !!C.goal && goalProgress(C) >= C.goal.n;
 export const owned = (kind, id) => (kind === 'color' ? save.cos.colors.includes(id)
   : id === 'none' || save.cos.sets.includes(id) || achieved(costumeById(id)));
 export const equipped = (kind, id) => (kind === 'color' ? save.cos.color : save.cos.set) === id;
-// Los sets de Logro no se compran: se ganan (quien tenía el accesorio antiguo conserva su set)
-export const locked = (kind, id) => kind === 'set' && !owned(kind, id) && !!costumeById(id).goal;
+// Los sets de Logro no se compran: se ganan (quien tenía el accesorio antiguo conserva su set).
+// Lo de Temporada (gelatinas y disfraces con `season`) tampoco: se reclama en el Pase.
+const itemOf = (kind, id) => (kind === 'color' ? jellyById(id) : costumeById(id));
+export const locked = (kind, id) => !owned(kind, id) && (!!itemOf(kind, id).season || (kind === 'set' && !!costumeById(id).goal));
+export const seasonLock = (kind, id) => (locked(kind, id) ? itemOf(kind, id).season || null : null);
+// Texto del requisito de algo bloqueado (Logro o Pase de Temporada)
+export function lockHint(kind, id) {
+  const it = itemOf(kind, id);
+  if (it.season) return `Pase de Temporada · Nivel ${it.season.lv}${it.season.lane === 'prem' ? ' Premium' : ''}`;
+  return it.goal?.hint || '';
+}
 export const price = (kind, id) => (kind === 'color' ? jellyById(id) : costumeById(id)).cost;
 
 export function equip(kind, id) {
@@ -98,7 +110,12 @@ export function chestEss(v, exact = false) {
 }
 export const cosPerk = {
   paintMul: () => (on('paint') ? 1 + PERK.paint : 1),
-  shotMul: () => (on('shot') ? 1 + PERK.shot : 1),
+  // Cyber Arcade +8 % · Astro Prisma +12 % (con chispas estelares en la estela del disparo)
+  shotMul: () => (on('shot') ? 1 + PERK.shot : on('astro') ? 1 + PERK.astro : 1),
+  starTrail: () => on('astro'),
+  // Campeón Arkaden: +10 % daño de las Reacciones y +10 % de toda la Esencia recogida
+  reactDmg: () => (on('arkaden') ? 1 + PERK.arkReact : 1),
+  essAll: () => (on('arkaden') ? 1 + PERK.arkEss : 1),
   reactRad: () => (on('react') ? 1 + PERK.react : 1),
   essMul: () => (on('ess') ? 1 + PERK.ess : 1),
   hpBonus: () => (on('hp') ? PERK.hp : 0),

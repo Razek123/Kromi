@@ -4,6 +4,7 @@
 import { chestEss } from './customization.js';
 import { save, markDirty, writeSave } from './storage.js';
 import { localDay, addXp } from './progress.js';
+import { addSeasonXp } from './seasonpass.js';
 
 // kind → texto, objetivos posibles y premio base
 export const POOL = {
@@ -87,6 +88,7 @@ export function claimMission(i, player) {
   m.claimed = true;
   player.essence += r.ess; save.essence = player.essence;
   addXp(r.xp);
+  addSeasonXp('mission');   // + XP de Temporada
   writeSave();
   return r;
 }
@@ -98,6 +100,7 @@ export function claimBonus(player) {
   save.missions.bonus = true;
   const got = bonusEss();
   player.essence += got; save.essence = player.essence;
+  addSeasonXp('dailyChest');
   writeSave();
   return got;
 }

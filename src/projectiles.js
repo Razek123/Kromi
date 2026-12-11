@@ -32,7 +32,7 @@ export const SHOT = {
 };
 
 const pool = new Pool(LIMITS.projectiles, () => ({
-  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1, hits: [], zap: false,
+  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1, hits: [], zap: false, star: false,
 }));
 
 
@@ -208,9 +208,10 @@ function onHit(p, t) {
   }
 }
 
+const STAR_C = ['#FFE680', '#FFFFFF', '#9FE8FF'];
 export function updateProjectiles(dt) {
   updateComets(dt);
-  const it = pool.items;
+  const it = pool.items, stars = cosPerk.starTrail();
   for (let i = pool.count - 1; i >= 0; i--) {
     const p = it[i];
     const d = SHOT[p.type];
@@ -220,7 +221,9 @@ export function updateProjectiles(dt) {
     p.trailT -= dt;
     if (p.trailT <= 0) {
       p.trailT = d.trail;
-      emit(p.x, p.y, p.color, { vx: rand(-25, 25) - p.vx * 0.05, vy: rand(-25, 25) - p.vy * 0.05, life: 0.25, size: p.r * 0.45, drag: 5 });
+      // Astro Prisma: una de cada dos gotas de estela es una chispa estelar (mismo número de partículas)
+      if (stars && (p.star = !p.star)) emit(p.x, p.y, STAR_C[(p.spin * 3 | 0) % 3], { vx: rand(-30, 30) - p.vx * 0.06, vy: rand(-30, 30) - p.vy * 0.06, life: 0.32, size: 6, drag: 4, kind: 1 });
+      else emit(p.x, p.y, p.color, { vx: rand(-25, 25) - p.vx * 0.05, vy: rand(-25, 25) - p.vy * 0.05, life: 0.25, size: p.r * 0.45, drag: 5 });
       if (p.type === 'cyan') stamp(p.x + rand(-3, 3), p.y + 12, rand(3, 5), p.color);
     }
     let dead = false;

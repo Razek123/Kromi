@@ -5,7 +5,7 @@
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
-import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl } from './assets.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG } from './assets.js';
 import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
 import { animate } from './animator.js';
 import { OUT, floorShadow } from './render/toon.js';
@@ -15,7 +15,7 @@ import { save, writeSave, resetSave } from './storage.js';
 import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
-import { JELLY, jellyById, costumeById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip, goalProgress, freshCostumes, seeCostumes } from './customization.js';
+import { JELLY, jellyById, costumeById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint } from './customization.js';
 import { COSTUMES, portraitFile } from './data/costumes.js';
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
 import { openShop, closeShop } from './shop.js';
@@ -24,6 +24,11 @@ import { PASSIVE_TXT } from './passives.js';
 import { showToast } from './hud.js';
 import { exportCode, checkCode, importCode, copyText } from './backup.js';
 import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
+import { buildSeasonSheet, renderSeason, openSeason } from './season.js';
+import { claimableCount as seasonClaimable } from './seasonpass.js';
+import { openGemShop } from './gemshop.js';
+import { rankInfo } from './ranks.js';
+import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -42,6 +47,9 @@ const MODES = [
   // Mundo 2: incursión de 5 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
   { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 5 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
     lock: () => (!save.boss && !save.tryW2 ? 'Vence al Tintero Mayor' : '') },
+  // Teaser del Lanzamiento Oficial v1.0: siempre bloqueada, no abre ningún modo
+  { id: 'world3', name: 'MUNDO 3', desc: '', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', teaser: true,
+    lock: () => 'Fortaleza de Obsidiana · Próximamente v1.0' },
 ];
 const modeLock = (m) => m.lock?.() || '';
 
@@ -63,6 +71,7 @@ const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟',
 
 // Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
 const TABS = [
+  { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, '🛡') },
   { id: 'wardrobe', name: 'VESTIDOR', icon: SVG.shirt },
   { id: 'upgrades', name: 'MEJORAS', icon: SVG.up },
   { id: 'missions', name: 'MISIONES', icon: SVG.scroll },
@@ -96,11 +105,13 @@ function build() {
   root.innerHTML = `
     <div class="lb-top">
       <button class="lv candy" type="button" aria-label="Nivel de Pintor">
-        <span class="badge"><small>NV</small><b>1</b></span>
+        <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, '👑')}</span></span>
         <span class="info"><small>NIVEL DE PINTOR</small><span class="xpbar"><i></i></span><em>0 / 150 XP</em></span>
       </button>
+      <button class="rank candy" type="button" aria-label="Medalla de Rango"><img alt="" src=""><b></b></button>
       <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
       <div class="ess candy">${ESS_IMG}<b>0</b></div>
+      <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, '💎')}<b>0</b><i class="plus">+</i></button>
       <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
     </div>
     <nav class="lb-nav lb-side">
@@ -137,12 +148,30 @@ function build() {
     </div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => { if (e.target !== root) e.stopPropagation(); });
+  // TEMPORADA (Pase de Batalla): hoja panorámica propia (season.js)
+  el.season = buildSeasonSheet(root, {
+    player,
+    close: () => setTab('home'),
+    refresh: () => refreshLobby(),
+    openGems: () => openGems(),
+    celebrate: () => { hop(true); sparkAround(null, 30); },
+    preview: (id) => { L.wkind = 'set'; setTab('wardrobe'); selectItem(id); },
+  });
 
   el.lvBadge = root.querySelector('.lv .badge b');
   el.xpFill = root.querySelector('.lv .xpbar i');
   el.xpTxt = root.querySelector('.lv em');
   el.streak = root.querySelector('.streak b');
   el.ess = root.querySelector('.lb-top .ess b');
+  el.gems = root.querySelector('.lb-top .gems b');
+  el.rank = root.querySelector('.lb-top .rank');
+  el.lv = root.querySelector('.lb-top .lv');
+  root.querySelector('.lb-top .gems').onclick = () => { sfxTap(); openGems(); };
+  el.rank.onclick = () => {
+    sfxTap();
+    const R = rankInfo();
+    showToast(`🏅 RANGO ${R.roman} · ${R.name.toUpperCase()}`, R.next ? `${R.pts} Puntos de Rango · ${R.next.min - R.pts} para ${R.next.name}. Suma con salas, jefes y oleadas del Abismo.` : `${R.pts} Puntos de Rango · ¡el rango más alto de Cromalia!`, 3.2);
+  };
   el.essBox = root.querySelector('.lb-top .ess');
   el.play = root.querySelector('.play');
   el.playSub = el.play.querySelector('small');
@@ -179,6 +208,11 @@ function build() {
   el.wardrobe.querySelector('.act').onclick = wardrobeAction;
   el.missions.querySelector('.open').onclick = openBonus;
   buildSettings();
+}
+
+// Tienda Prisma (Gemas): al acreditar, se refrescan contadores, punto rojo y la hoja de TEMPORADA
+function openGems() {
+  openGemShop(() => { refreshLobby(); hop(true); sparkAround(null, 18); });
 }
 
 // ---------- Apertura / cierre ----------
@@ -219,6 +253,8 @@ function setTab(id) {
   el.home.classList.toggle('hidden', id !== 'home');
   el.wardrobe.classList.toggle('hidden', id !== 'wardrobe');
   el.missions.classList.toggle('hidden', id !== 'missions');
+  el.season.classList.toggle('hidden', id !== 'season');
+  if (id === 'season') openSeason();
   if (id === 'wardrobe') {
     L.sel.color = save.cos.color; L.sel.set = save.cos.set;
     // Disfraz nuevo por Logro: se abre directo en DISFRACES con su insignia ¡NUEVO! (el punto rojo se apaga)
@@ -239,7 +275,17 @@ export function refreshLobby() {
   el.xpTxt.textContent = `${I.cur} / ${I.need} XP`;
   el.streak.textContent = save.streak.count || 1;
   el.ess.textContent = player.essence;
+  el.gems.textContent = save.gems;
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
+  // Perfil: medalla de Rango, Insignia VIP (Marco Dorado) y Corona de Temporada
+  const R = rankInfo();
+  if (el.rank.dataset.n !== String(R.n)) { el.rank.dataset.n = R.n; el.rank.querySelector('img').src = spriteUrl(R.img); }
+  el.rank.querySelector('b').textContent = R.roman;
+  el.rank.style.setProperty('--c', R.c);
+  el.lv.classList.toggle('vip', save.vanity.vip);
+  el.lv.classList.toggle('crowned', save.vanity.crown);
+  el.tabs.season.classList.toggle('notify', seasonClaimable() > 0);
+  if (L.tab === 'season') renderSeason();
   for (const m of MODES) {
     const b = el.modes[m.id], why = modeLock(m);
     b.classList.toggle('locked', !!why);
@@ -248,6 +294,7 @@ export function refreshLobby() {
     if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 5 salas · Jefa: la Reina';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
+  el.modes.world3.classList.add('teaser');
   for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
   el.playSub.textContent = MODES.find((m) => m.id === L.mode).name;
   // Puntos rojos: algo para reclamar o comprar
@@ -260,6 +307,13 @@ export function refreshLobby() {
 
 function pickMode(id) {
   const m = MODES.find((x) => x.id === id), why = modeLock(m);
+  if (m.teaser) {
+    sfxTap();
+    const b = el.modes[id];
+    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    showToast('🏰 ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
+    return;
+  }
   if (why) {
     sfxDeny();
     const b = el.modes[id];
@@ -294,11 +348,12 @@ function renderWardrobe() {
   paintAction();
 }
 function colorCard(it) {
-  const own = owned('color', it.id), eq = equipped('color', it.id);
+  const own = owned('color', it.id), eq = equipped('color', it.id), sl = seasonLock('color', it.id);
   const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
     : own ? '<span class="tag own">TUYO</span>'
+    : sl ? `<span class="tag season">${SVG.lock}NV ${sl.lv}</span>`
     : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
-  return `<button class="item candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="nm">${it.name}</span>${tag}</button>`;
+  return `<button class="item candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${sl ? 'lk sn' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="nm">${it.name}</span>${tag}</button>`;
 }
 // Tarjeta de Set Completo: retrato, nombre, ventaja (píldora de 1 línea) y estado
 function setCard(C) {
@@ -308,12 +363,13 @@ function setCard(C) {
   let st;
   if (eq) st = `<span class="st eq">${SVG.check}EQUIPADO</span>`;
   else if (own) st = '<span class="st own">TUYO · EQUIPAR</span>';
+  else if (lk && C.season) st = `<span class="st season">${SVG.lock}TEMPORADA · NV ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
   else if (lk) {
     const g = C.goal, v = goalProgress(C);
     st = `<span class="st goal"><span class="gt">${SVG.lock}${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
   } else st = `<span class="st cost">${ESS_IMG}${C.cost}<small>COMPRAR</small></span>`;
   const isNew = L.fresh.includes(C.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span></button>`;
+  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span></button>`;
 }
 
 function selectItem(id) {
@@ -335,18 +391,18 @@ function paintAction() {
   pas.classList.toggle('hidden', kind !== 'color');   // en DISFRACES la ventaja ya va en la píldora de cada tarjeta
   if (kind === 'color') {
     pas.querySelector('b').textContent = 'PASIVA';
-    pas.querySelector('span').textContent = PASSIVE_TXT[id] || '';
+    pas.querySelector('span').textContent = (PASSIVE_TXT[id] || '') + (locked('color', id) ? ` · ${lockHint('color', id)}` : '');
     pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5');
   } else {
     const C = costumeById(id);
     pas.querySelector('b').textContent = 'VENTAJA';
-    pas.querySelector('span').textContent = locked('set', id) ? `${C.perkTxt} · Logro: ${C.goal.hint}` : C.perkTxt;
+    pas.querySelector('span').textContent = locked('set', id) ? `${C.perkTxt} · ${C.goal ? 'Logro: ' : ''}${lockHint('set', id)}` : C.perkTxt;
     pas.style.setProperty('--c', '#FF8A3D');
   }
   btn.className = 'act btn-big candy';
   if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
   else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
-  else if (locked(kind, id)) { span.textContent = costumeById(id).goal.hint.toUpperCase(); btn.classList.add('lk'); }
+  else if (locked(kind, id)) { span.textContent = lockHint(kind, id).toUpperCase(); btn.classList.add('lk'); }
   else {
     const cost = price(kind, id);
     span.innerHTML = `COMPRAR ${ESS_IMG} ${cost}`;
@@ -366,6 +422,7 @@ function wardrobeAction() {
     renderWardrobe(); refreshLobby();
     return;
   }
+  if (seasonLock(kind, id)) { sfxTap(); setTab('season'); return; }   // se reclama en el Pase
   const r = buy(kind, id, player);
   if (r === 'ok') {
     setPreview(kind, null);
@@ -379,7 +436,11 @@ function wardrobeAction() {
   sfxDeny();
   btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
   if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
-  else if (r === 'locked') { const C = costumeById(id); showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6); }
+  else if (r === 'locked') {
+    const C = kind === 'color' ? jellyById(id) : costumeById(id);
+    if (C.season) { showToast('🔒 ' + C.name.toUpperCase(), lockHint(kind, id) + ' · ábrelo en TEMPORADA', 2.6); return; }
+    showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+  }
 }
 
 // ---------- Misiones ----------
@@ -483,7 +544,7 @@ function buildSettings() {
         <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
         <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
       </div>
-      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games</div>
+      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
     </div>`;
   document.body.appendChild(set);
   set.addEventListener('pointerdown', (e) => e.stopPropagation());

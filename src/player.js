@@ -1,5 +1,6 @@
 // Kromi: movimiento, física gelatinosa, estómago de pigmentos, disparo y Rayo Arcoíris.
 import { cosPerk } from './customization.js';
+import { save } from './storage.js';
 import { TUNING, PIGMENTS, PIGMENT_KEYS, COLORS, RAINBOW, DASH } from './config.js';
 import { input, isHeld, keyHeld, consumePress } from './input.js';
 import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
@@ -46,6 +47,7 @@ export function addCrystalShield() {
   if (p.cshield > before) burst(p.x, p.y - p.r, '#BDEFFF', 4, 130, { size: 4, up: 50 });
 }
 const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
+const GOLD_TRAIL = ['#FFD23F', '#FF4D6D', '#FFE680', '#29C5F6', '#FFB13C', '#57D9A3', '#FFFFFF'];
 const RAM = { fill: 0.6, stun: 1.2, dmg: 10, knock: 520 };
 const MASS_GROW = 0.2;
 const RAINBOW_ON_CLEAN = 0.02, RAINBOW_ON_SWALLOW = 0.35;
@@ -286,8 +288,10 @@ export function updatePlayer(dt, active, time) {
     // Impulso fijo + estela arcoíris
     p.dashT -= dt;
     p.vx = p.dashX * DASH.speed; p.vy = p.dashY * DASH.speed;
-    stamp(p.x + rand(-6, 6), p.y + p.r * 0.4 + rand(-4, 4), rand(6, 10), RAINBOW[(p.t * 30 | 0) % RAINBOW.length]);
-    emit(p.x, p.y, pick(RAINBOW), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4 });
+    // Estela Arcoíris Dorada (Pase de Temporada 0, Nivel 15 Premium): mismos sellos y partículas, en oro y arcoíris
+    const TR = save.vanity.trail ? GOLD_TRAIL : RAINBOW;
+    stamp(p.x + rand(-6, 6), p.y + p.r * 0.4 + rand(-4, 4), rand(6, 10), TR[(p.t * 30 | 0) % TR.length]);
+    emit(p.x, p.y, pick(TR), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4, kind: save.vanity.trail && (p.t * 60 | 0) % 3 === 0 ? 1 : 0 });
     if (p.ram) ramGoteros(p);
     if (p.dashT <= 0) {
       p.vx *= 0.45; p.vy *= 0.45;

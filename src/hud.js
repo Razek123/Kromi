@@ -1,5 +1,6 @@
 // HUD estilo caramelo/arcade en DOM + CSS (bordes gruesos, relieve 3D, brillo, presión elástica).
 // Solo escribe en el DOM cuando un valor cambia.
+import { seasonStrip } from './seasonbar.js';
 import { view } from './canvas.js';
 import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
@@ -269,6 +270,7 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
 
 // Botón "📸 Compartir Run": abre la vista previa de la Run Card (sharecard.js) sin cerrar el panel
 function shareBtn(panel, snap) {
+  seasonStrip(panel);   // + barra animada de XP de Temporada de esta partida
   const b = panel.querySelector('.share-run');
   if (!b) return;
   b.classList.toggle('hidden', !snap);

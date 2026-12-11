@@ -133,7 +133,7 @@ function trigger(kind, t) {
   floatText(x, enemyTop(t) - 10, R.text, R.color, R.edge);
   sfxReaction(kind);
   haptic([15, 20, 25]);
-  const dm = dmgMul(kind) * pas.reactMul() * mods.react, rm = radMul(kind) * cosPerk.reactRad();   // Alquimia, Lavanda Cósmica, Ruta Alquimia y Mago Prisma
+  const dm = dmgMul(kind) * pas.reactMul() * mods.react * cosPerk.reactDmg(), rm = radMul(kind) * cosPerk.reactRad();   // Alquimia, Lavanda Cósmica, Ruta Alquimia, Campeón Arkaden y Mago Prisma
   if (kind !== 'storm' && kind !== 'steam' && kind !== 'solar') triggerW2(kind, t, dm, rm);
   else if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
