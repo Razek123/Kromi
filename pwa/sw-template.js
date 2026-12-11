@@ -21,8 +21,13 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
+// Beta Cerrada (Firebase Auth + Firestore): SIEMPRE red, nunca caché → sin sesiones ni datos obsoletos.
+// Sin respondWith el navegador hace la petición normal (network-only).
+const NETWORK_ONLY = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|firebaseio\.com|firebaseapp\.com)\//i;
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (NETWORK_ONLY.test(req.url)) return;   // googleapis.com, firestore/identitytoolkit/securetoken.googleapis.com, firebaseio.com
   if (req.method !== 'GET' || !req.url.startsWith(BASE)) return;
   // Navegación (con o sin ?debug, /, /index.html): siempre la página precargada
   if (req.mode === 'navigate') {

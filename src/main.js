@@ -57,6 +57,10 @@ import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
 import { gates, drawGate, drawGateShadow } from './routes.js';
 import { rebuildOrbs } from './hud.js';
 import { blessShown } from './hud.js';
+import { betaGate } from './ui/betaGateUI.js';
+import { openFeedback, feedbackOpen } from './ui/feedbackUI.js';
+import { isTyping } from './input.js';
+import { queueProgressSync } from './firebase/progressSync.js';
 
 const canvasEl = document.getElementById('game');
 const ctx = initCanvas(canvasEl);
@@ -221,7 +225,16 @@ function openPause() {
     pad: save.pad,
     onPad: () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); return save.pad; },
     onHome: goHome,
+    onFeedback: () => openFeedback({ contexto: playContext() }),
   });
+}
+
+// Contexto de la partida para el feedback desde la Pausa
+function playContext() {
+  if (!dungeon.active) return 'Pradera Prisma';
+  if (dungeon.mode === 'garden') return 'Jardín de Cristal';
+  if (dungeon.mode === 'boss' || dungeon.bossFight) return 'Jefe: El Tintero Mayor';
+  return 'Pradera Prisma';
 }
 
 // ---------- Santuario (Lobby) ----------
@@ -243,6 +256,7 @@ function goLobby(tab = 'home') {
   ensureToday();
   writeSave();
   openLobby(tab);
+  queueProgressSync();   // Beta: copia del progreso en player_progress/{uid} (con pausa mínima entre envíos)
 }
 
 // "Volver al Santuario" desde la pausa (en cualquier modo)
@@ -317,6 +331,7 @@ initOrientation((blocked) => {
 });
 initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory() });
 addEventListener('keydown', (e) => {
+  if (isTyping(e) || feedbackOpen()) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }
 });
 
@@ -358,6 +373,8 @@ async function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
   await splashDone;
+  // Beta Cerrada: nadie pasa al menú sin acceso verificado (solo en desarrollo, ?nogate la salta para pruebas)
+  if (!(import.meta.env.DEV && new URLSearchParams(location.search).has('nogate'))) await betaGate.start();
   await showTitle();
   // Primera vez: prólogo narrativo. Después, siempre directo al Santuario.
   if (!save.prologue) { state = 'story'; await playStory(); }

@@ -1,0 +1,171 @@
+// Beta Cerrada de KROMI: acceso solo con correo + contraseña (cuentas creadas por ARKADEN con
+// scripts/seed-beta-testers.mjs). NO hay registro público: createUserWithEmailAndPassword no se usa.
+//
+// Colecciones (ver firestore.rules):
+//   beta_testers/{correo}      whitelist (activo, username, recompensas)
+//   usernames/{usernameLower}  reserva única de @usuario
+//   founder_rewards/{uid}      recompensas de Fundador (sobreviven al reseteo de la v1.0)
+//   player_progress/{uid}      progreso de la beta (se puede borrar en la v1.0 sin tocar lo anterior)
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc, setDoc, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
+import { getFirebaseAuth, getDb, isFirebaseConfigured } from './firebaseConfig.js';
+import {
+  APP_VERSION, FOUNDER_REWARDS, DENIED_MSG, validateUsername, rememberAccess, recallAccess, forgetAccess,
+  canClaimOfficialLaunchRewards,
+} from './betaShared.js';
+
+export { validateUsername, canClaimOfficialLaunchRewards, isFirebaseConfigured };
+
+const lower = (s) => String(s ?? '').trim().toLowerCase();
+const NET_CODES = new Set(['unavailable', 'deadline-exceeded', 'auth/network-request-failed', 'auth/timeout']);
+const isNetErr = (e) => NET_CODES.has(e?.code) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+
+function authError(e) {
+  switch (e?.code) {
+    case 'auth/invalid-credential': case 'auth/wrong-password': case 'auth/user-not-found': case 'auth/invalid-login-credentials':
+      return 'Correo o contraseña incorrectos.';
+    case 'auth/invalid-email': return 'Ese correo no es válido.';
+    case 'auth/user-disabled': return 'Esta cuenta está desactivada. Escríbenos a ARKADEN Studio.';
+    case 'auth/too-many-requests': return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+    case 'auth/network-request-failed': return 'Sin conexión a internet. Revisa tu red y vuelve a intentar.';
+    default: return 'No pudimos iniciar sesión. Inténtalo de nuevo.';
+  }
+}
+
+// ---------- Acceso ----------
+// Decide qué puede hacer un usuario autenticado según su documento en beta_testers.
+// → { status: 'signed_out' | 'denied' | 'needs_onboarding' | 'ready' | 'error', message?, uid, email, username, founder, offline }
+export async function resolveAccess(user) {
+  if (!user) return { status: 'signed_out' };
+  const email = lower(user.email);
+  const base = { uid: user.uid, email, username: '', founder: null, offline: false };
+  let tester;
+  try {
+    const snap = await getDoc(doc(getDb(), 'beta_testers', email));
+    tester = snap.exists() ? snap.data() : null;
+  } catch (e) {
+    if (isNetErr(e)) {
+      // Sin red: si este mismo uid ya fue verificado en este dispositivo, se juega con lo guardado
+      const a = recallAccess(user.uid);
+      if (a) return { ...base, status: 'ready', username: a.username, offline: true };
+      return { ...base, status: 'error', message: 'Sin conexión: necesitamos internet para verificar tu acceso la primera vez.' };
+    }
+    tester = null;    // permission-denied u otro: se trata como no autorizado
+  }
+  if (!tester || tester.activo !== true) {
+    await logoutBeta();
+    return { status: 'denied', message: DENIED_MSG };
+  }
+  const username = typeof tester.username === 'string' ? tester.username.trim() : '';
+  if (!username) return { ...base, status: 'needs_onboarding' };
+  let founder = null;
+  try {
+    const f = await getDoc(doc(getDb(), 'founder_rewards', user.uid));
+    founder = f.exists() ? f.data() : null;
+  } catch { /* las recompensas se vuelven a leer en la próxima sesión */ }
+  const out = { ...base, status: 'ready', username, founder };
+  rememberAccess(out);
+  return out;
+}
+
+// Restaura la sesión guardada (PWA reabierta): primera notificación de onAuthStateChanged
+export function restoreBetaSession() {
+  const auth = getFirebaseAuth();
+  return new Promise((resolve) => {
+    const off = onAuthStateChanged(auth, (user) => { off(); resolve(resolveAccess(user)); }, () => { off(); resolve({ status: 'signed_out' }); });
+  });
+}
+
+// Avisa si la sesión se cierra o cambia después (p. ej. cuenta revocada en otro dispositivo)
+export function watchBetaSession(cb) {
+  return onAuthStateChanged(getFirebaseAuth(), (user) => { resolveAccess(user).then(cb); });
+}
+
+export async function loginBeta(email, password) {
+  const e = lower(email);
+  if (!e || !password) return { status: 'error', message: 'Escribe tu correo y tu contraseña.' };
+  try {
+    const cred = await signInWithEmailAndPassword(getFirebaseAuth(), e, password);
+    return resolveAccess(cred.user);
+  } catch (err) {
+    return { status: 'error', message: authError(err) };
+  }
+}
+
+export async function logoutBeta() {
+  forgetAccess();
+  try { await signOut(getFirebaseAuth()); } catch { /* ya estaba fuera */ }
+}
+
+// ---------- Username único ----------
+// Disponibilidad en vivo (usernames/{lower}). → { ok, available, error }
+export async function checkUsernameAvailable(name) {
+  const v = validateUsername(name);
+  if (!v.ok) return { ok: false, available: false, error: v.error };
+  try {
+    const snap = await getDoc(doc(getDb(), 'usernames', lower(name)));
+    return { ok: true, available: !snap.exists(), error: snap.exists() ? 'Ese usuario ya está ocupado' : '' };
+  } catch (e) {
+    return { ok: false, available: false, error: isNetErr(e) ? 'Sin conexión para comprobar el nombre' : 'No se pudo comprobar el nombre' };
+  }
+}
+
+// Reserva atómica: usernames + beta_testers + founder_rewards en UNA transacción (o nada).
+// → { ok, username?, founder?, error? }
+export async function claimUsername(name) {
+  const v = validateUsername(name);
+  if (!v.ok) return { ok: false, error: v.error };
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Vuelve a entrar.' };
+  const username = String(name).trim(), usernameLower = username.toLowerCase(), email = lower(user.email);
+  const db = getDb();
+  const uRef = doc(db, 'usernames', usernameLower), tRef = doc(db, 'beta_testers', email), fRef = doc(db, 'founder_rewards', user.uid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const [uSnap, tSnap] = [await tx.get(uRef), await tx.get(tRef)];
+      if (uSnap.exists()) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
+      const t = tSnap.exists() ? tSnap.data() : null;
+      if (!t || t.activo !== true) throw Object.assign(new Error('denied'), { code: 'kromi/denied' });
+      if (t.username) throw Object.assign(new Error('already'), { code: 'kromi/already' });
+      tx.set(uRef, { uid: user.uid, email, username, createdAt: serverTimestamp() });
+      tx.update(tRef, {
+        uid: user.uid, username, usernameLower, betaRewardsUnlocked: true, rewards: [...FOUNDER_REWARDS],
+        rewardsClaimedInLaunch: false, onboardedAt: serverTimestamp(),
+      });
+      tx.set(fRef, {
+        uid: user.uid, email, username, usernameLower, betaRewardsEligible: true, rewards: [...FOUNDER_REWARDS],
+        claimedInOfficialLaunch: false, unlockedAt: serverTimestamp(),
+      });
+    });
+  } catch (e) {
+    const msg = {
+      'kromi/taken': 'Ese usuario ya está ocupado. Prueba con otro.',
+      'kromi/denied': 'Este correo no está autorizado en la beta cerrada de Kromi',
+      'kromi/already': 'Tu cuenta ya tiene un usuario. Recarga para entrar.',
+      'permission-denied': 'Ese usuario no está disponible. Prueba con otro.',   // carrera: alguien lo tomó primero
+    }[e?.code] || (isNetErr(e) ? 'Sin conexión. Vuelve a intentar.' : 'No se pudo reservar el usuario. Inténtalo de nuevo.');
+    return { ok: false, error: msg, code: e?.code };
+  }
+  const founder = { uid: user.uid, email, username, usernameLower, betaRewardsEligible: true, rewards: [...FOUNDER_REWARDS], claimedInOfficialLaunch: false };
+  rememberAccess({ uid: user.uid, email, username });
+  return { ok: true, username, founder };
+}
+
+// ---------- Progreso de la beta (separado: se reinicia a 0 en la v1.0) ----------
+export async function savePlayerProgress(snapshot) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return false;
+  try {
+    await setDoc(doc(getDb(), 'player_progress', user.uid), { ...snapshot, uid: user.uid, appVersion: APP_VERSION, updatedAt: serverTimestamp() });
+    return true;
+  } catch { return false; }
+}
+
+export async function loadPlayerProgress() {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return null;
+  try {
+    const snap = await getDoc(doc(getDb(), 'player_progress', user.uid));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}

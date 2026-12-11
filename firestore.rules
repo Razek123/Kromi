@@ -1,0 +1,126 @@
+rules_version = '2';
+
+// KROMI · Beta Cerrada (ARKADEN Studio) — reglas de Firestore.
+// Todo está bloqueado por defecto; solo se abre lo mínimo que usa el cliente:
+//   beta_testers/{email}       whitelist (la crea scripts/seed-beta-testers.mjs con firebase-admin)
+//   usernames/{usernameLower}  @usuario único (se reserva una vez, nunca se cambia ni se borra)
+//   founder_rewards/{uid}      recompensas de Fundador (inmutables durante la Beta)
+//   player_progress/{uid}      progreso de la Beta (se reinicia en la v1.0)
+//   beta_feedback/{id}         opiniones y bugs (solo escritura)
+// El onboarding escribe usernames + beta_testers + founder_rewards en UNA transacción: cada regla
+// comprueba con getAfter() que las otras dos escrituras llegan juntas y con los mismos datos.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Ayudantes ----------
+    function signedIn() {
+      return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function testerPath() { return /databases/$(database)/documents/beta_testers/$(myEmail()); }
+    function usernamePath(lowerName) { return /databases/$(database)/documents/usernames/$(lowerName); }
+    function tester() { return get(testerPath()).data; }
+    function isActiveTester() { return signedIn() && exists(testerPath()) && tester().activo == true; }
+    function noUsernameYet(t) { return t.get('username', null) == null || t.get('username', null) == ''; }
+    function founderRewards() { return ['skin_beta_founder', 'power_prisma_founder', 'badge_beta_20']; }
+    function reserved() {
+      return ['admin', 'administrador', 'arkaden', 'arkaden_games', 'arkadenstudio', 'kromi', 'staff', 'soporte', 'support',
+              'moderador', 'mod', 'root', 'system', 'sistema', 'oficial', 'official', 'dev', 'developer', 'null', 'undefined'];
+    }
+    function validUsername(name) {
+      return name is string && name.matches('^[a-zA-Z0-9_]{3,16}$') && !(name.lower() in reserved());
+    }
+
+    // ---------- Bloqueo por defecto ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Whitelist ----------
+    match /beta_testers/{email} {
+      allow get: if signedIn() && myEmail() == email;
+      allow list, create, delete: if false;
+      // Una sola vez: el onboarding (activo, sin usuario) fija uid + @usuario + recompensas exactas
+      allow update: if signedIn() && myEmail() == email
+        && resource.data.activo == true
+        && noUsernameYet(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['uid', 'username', 'usernameLower', 'betaRewardsUnlocked', 'rewards', 'rewardsClaimedInLaunch', 'onboardedAt'])
+        && request.resource.data.activo == true
+        && request.resource.data.uid == request.auth.uid
+        && validUsername(request.resource.data.username)
+        && request.resource.data.usernameLower == request.resource.data.username.lower()
+        && request.resource.data.betaRewardsUnlocked == true
+        && request.resource.data.rewards == founderRewards()
+        && request.resource.data.rewardsClaimedInLaunch == false
+        && request.resource.data.onboardedAt == request.time
+        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == request.auth.uid;
+    }
+
+    // ---------- @usuario único ----------
+    match /usernames/{usernameLower} {
+      allow get: if isActiveTester();                 // comprobar disponibilidad en vivo
+      allow list, update, delete: if false;           // nadie puede listar, robar ni liberar nombres
+      // create falla si el documento ya existe (sería update): reserva atómica y única
+      allow create: if isActiveTester()
+        && noUsernameYet(tester())
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == myEmail()
+        && validUsername(request.resource.data.username)
+        && request.resource.data.username.lower() == usernameLower
+        && request.resource.data.createdAt == request.time
+        && getAfter(testerPath()).data.usernameLower == usernameLower
+        && getAfter(testerPath()).data.uid == request.auth.uid;
+    }
+
+    // ---------- Recompensas de Fundador ----------
+    match /founder_rewards/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, update, delete: if false;           // inmutables durante la Beta
+      allow create: if isActiveTester() && request.auth.uid == uid
+        && noUsernameYet(tester())
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == myEmail()
+        && validUsername(request.resource.data.username)
+        && request.resource.data.usernameLower == request.resource.data.username.lower()
+        && request.resource.data.betaRewardsEligible == true
+        && request.resource.data.rewards == founderRewards()
+        && request.resource.data.claimedInOfficialLaunch == false
+        && request.resource.data.unlockedAt == request.time
+        && getAfter(testerPath()).data.username == request.resource.data.username
+        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == uid;
+    }
+
+    // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
+    match /player_progress/{uid} {
+      allow get: if isActiveTester() && request.auth.uid == uid;
+      allow create, update: if isActiveTester() && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow list, delete: if false;
+    }
+
+    // ---------- Feedback in-game ----------
+    match /beta_feedback/{id} {
+      allow create: if isActiveTester()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == myEmail()
+        && request.resource.data.username == tester().username
+        && request.resource.data.categoria in ['bug', 'sugerencia', 'opinion']
+        && request.resource.data.contexto in ['Pradera Prisma', 'Jardín de Cristal', 'Jefe: El Tintero Mayor', 'Alquimia / Cartas', 'Otro']
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.mensaje is string
+        && request.resource.data.mensaje.size() >= 3 && request.resource.data.mensaje.size() <= 1500
+        && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 32
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 200
+        && request.resource.data.timestamp == request.time;
+      allow read, update, delete: if false;
+    }
+  }
+}

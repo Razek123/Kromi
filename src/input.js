@@ -87,6 +87,7 @@ function press(id) {
 
 const KEY_PRESS = { Space: 'fire', KeyE: 'rainbow', Digit1: 'pig-red', Digit2: 'pig-cyan', Digit3: 'pig-gold', KeyF: 'enter', Enter: 'enter', ShiftLeft: 'dash', ShiftRight: 'dash' };
 const BLOCK = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+export const isTyping = (e) => !!e.target?.closest?.('input, textarea, select, [contenteditable="true"]');
 
 export function initInput(canvas) {
   setKbm(!matchMedia('(pointer: coarse)').matches);
@@ -96,6 +97,7 @@ export function initInput(canvas) {
   window.addEventListener('pointercancel', onUp);
 
   window.addEventListener('keydown', (e) => {
+    if (isTyping(e)) return;   // escribiendo en un campo (beta, feedback, respaldo): las teclas no van al juego
     if (BLOCK.has(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);

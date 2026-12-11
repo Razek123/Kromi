@@ -15,10 +15,15 @@
     "slice-costumes": "node scripts/slice-costumes.mjs",
     "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs",
     "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs",
-    "slice-season": "node scripts/slice-season-and-shop.mjs"
+    "slice-season": "node scripts/slice-season-and-shop.mjs",
+    "seed-beta": "node scripts/seed-beta-testers.mjs"
   },
   "devDependencies": {
+    "firebase-admin": "^13.10.0",
     "sharp": "^0.35.6",
     "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0"
   }
 }

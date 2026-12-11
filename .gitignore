@@ -9,3 +9,9 @@ kromi-v2*.png
 assets/sprites-src/
 assets/*-src.png
 raw-assets/
+# Beta Cerrada (Firebase): secretos y credenciales NUNCA van al repo
+.env
+.env.local
+.env.*.local
+scripts/serviceAccountKey.json
+scripts/beta-credentials-private.csv

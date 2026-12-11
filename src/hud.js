@@ -168,6 +168,7 @@ function buildOverlays() {
       <div class="side">
         <div class="title toon-text">PAUSA</div>
         <div class="stats"></div>
+        <button class="fbk" type="button">💬 Enviar Opinión / Reportar Bug</button>
       </div>
       <div class="acts">
         <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
@@ -333,7 +334,7 @@ export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
 }
 
-// Menú de pausa. o: { music, sfx, fragments, total, purified, rifts, stats, onResume, onMusic() → bool, onSfx() → bool, onHome }
+// Menú de pausa. o: { music, sfx, fragments, total, purified, rifts, stats, onResume, onMusic() → bool, onSfx() → bool, onHome, onFeedback? }
 export function showPause(o) {
   const P = el.pause, bgm = P.querySelector('.bgm'), fx = P.querySelector('.sfx');
   const paint = (b, label, on) => { b.querySelector('span').textContent = `${label}: ${on ? 'SÍ' : 'NO'}`; b.classList.toggle('off', !on); };
@@ -348,6 +349,9 @@ export function showPause(o) {
   bgm.onclick = () => { paint(bgm, 'MÚSICA', o.onMusic()); sfxTap(); };
   fx.onclick = () => { paint(fx, 'EFECTOS', o.onSfx()); sfxTap(); };
   P.querySelector('.home').onclick = () => { sfxTap(); P.classList.add('hidden'); o.onHome(); };
+  const fbk = P.querySelector('.fbk');
+  fbk.classList.toggle('hidden', !o.onFeedback);
+  fbk.onclick = () => { sfxTap(); o.onFeedback?.(); };
 }
 export const pauseShown = () => !el.pause.classList.contains('hidden');
 

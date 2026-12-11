@@ -1,0 +1,32 @@
+// Copia del progreso de la Beta en player_progress/{uid} (colección aparte: en la v1.0 se reinicia a 0
+// sin tocar usernames ni founder_rewards). El guardado LOCAL sigue siendo la fuente de verdad: esto
+// solo sube un resumen, como mucho cada 90 s, al volver al Santuario y sin bloquear nunca el juego.
+import { save } from '../storage.js';
+import { rankPoints } from '../ranks.js';
+import { beta, betaReady, authApi, APP_VERSION } from './betaShared.js';
+
+const MIN_GAP = 90000;
+let lastAt = 0, busy = false;
+
+export function progressSnapshot() {
+  return {
+    pradera: { grietas: [...save.purified], fragmentos: save.fragments.length, tintero: !!save.boss },
+    jardin: { reina: !!save.reina, probar: !!save.tryW2 },
+    cartas: { evoluciones: [...save.evos], reacciones: [...(save.seenUnlocks || [])] },
+    abismoRecord: save.abyssBest | 0,
+    rango: { puntos: rankPoints(), ...save.rank },
+    finales: [...save.endings],
+    nivelXp: save.xp | 0,
+    clientVersion: APP_VERSION,
+  };
+}
+
+export async function queueProgressSync(force = false) {
+  if (!betaReady() || beta.offline || busy) return;
+  const now = Date.now();
+  if (!force && now - lastAt < MIN_GAP) return;
+  lastAt = now;
+  busy = true;
+  try { await (await authApi()).savePlayerProgress(progressSnapshot()); } catch { /* sin red: se reintenta en la próxima visita */ }
+  busy = false;
+}

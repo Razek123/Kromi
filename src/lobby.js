@@ -29,6 +29,9 @@ import { claimableCount as seasonClaimable } from './seasonpass.js';
 import { openGemShop } from './gemshop.js';
 import { rankInfo } from './ranks.js';
 import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
+import { founderBadge, betaLogout } from './ui/betaGateUI.js';
+import { openFeedback } from './ui/feedbackUI.js';
+import { beta } from './firebase/betaShared.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -148,6 +151,9 @@ function build() {
     </div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => { if (e.target !== root) e.stopPropagation(); });
+  // Beta Cerrada: @usuario + insignia de Fundador y acceso al feedback (solo en la pestaña de inicio)
+  el.beta = founderBadge(() => openFeedback({ contexto: 'Otro' }));
+  root.appendChild(el.beta);
   // TEMPORADA (Pase de Batalla): hoja panorámica propia (season.js)
   el.season = buildSeasonSheet(root, {
     player,
@@ -278,6 +284,7 @@ export function refreshLobby() {
   el.gems.textContent = save.gems;
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   // Perfil: medalla de Rango, Insignia VIP (Marco Dorado) y Corona de Temporada
+  el.beta.refresh();
   const R = rankInfo();
   if (el.rank.dataset.n !== String(R.n)) { el.rank.dataset.n = R.n; el.rank.querySelector('img').src = spriteUrl(R.img); }
   el.rank.querySelector('b').textContent = R.roman;
@@ -544,6 +551,7 @@ function buildSettings() {
         <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
         <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
       </div>
+      <div class="beta-acct"><span>Beta Cerrada · <b class="ba-user"></b></span><button class="beta-out" type="button">Cerrar sesión</button></div>
       <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
     </div>`;
   document.body.appendChild(set);
@@ -564,6 +572,14 @@ function buildSettings() {
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
   set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
   set.querySelector('.yes').onclick = () => resetSave();
+  // Cerrar sesión de la Beta (2 toques): al recargar vuelve la pantalla de acceso; el guardado local se queda
+  const out = set.querySelector('.beta-out');
+  out.onclick = () => {
+    sfxTap();
+    if (out.dataset.sure !== '1') { out.dataset.sure = '1'; out.textContent = '¿Cerrar sesión? Toca de nuevo'; return; }
+    out.textContent = 'Cerrando…';
+    betaLogout();
+  };
   // Respaldo de Partida
   const txt = set.querySelector('.bk-txt'), go = set.querySelector('.bk-go'), msg = set.querySelector('.bk-msg');
   const say = (m, bad) => { msg.textContent = m; msg.classList.toggle('bad', !!bad); };
@@ -597,6 +613,10 @@ function paintSettings() {
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
   set.querySelector('[data-k="w2"]').classList.toggle('on', save.tryW2 || save.boss);
   set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
+  set.querySelector('.beta-acct').classList.toggle('hidden', !beta.username);
+  set.querySelector('.ba-user').textContent = '@' + beta.username;
+  const out = set.querySelector('.beta-out');
+  out.dataset.sure = ''; out.textContent = 'Cerrar sesión';
 }
 function openSettings() {
   paintSettings();
