@@ -12,6 +12,8 @@ const BEASTS = [
   { id: 'manchador', name: 'Manchador', sprite: 'manchador', txt: 'Guarda distancia, se infla y escupe tinta. ¡Esquiva su aviso!' },
   { id: 'bruto', name: 'Bruto de Tinta', sprite: 'bruto', txt: 'Lento y pesado. Mucha vida: el Rayo Arcoíris lo derrite.' },
   { id: 'tintero', name: 'El Tintero Mayor', sprite: 'tintero', txt: 'Jefe de la Gran Mancha. Golpea el suelo, embiste e invoca Goteros.', boss: true },
+  { id: 'prismato', name: 'Prismato', sprite: 'prismato', txt: 'Mundo 2. Tinta cristalizada: guarda distancia y dispara ráfagas de 2 esquirlas.' },
+  { id: 'reina', name: 'La Reina de Cristal', sprite: 'reina', txt: 'Jefa del Jardín. Rayo Prisma con carril de aviso y, furiosa, una Nova de esquirlas.', boss: true },
 ];
 // Títulos de los fragmentos (el texto vive en lore.js)
 const FRAG_TITLES = { totem0: 'Tótem del Rocío', totem1: 'Tótem del Latido', totem2: 'Tótem de la Lluvia', rift0: 'Primera Grieta', rift1: 'Segunda Grieta' };

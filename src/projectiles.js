@@ -9,6 +9,7 @@ import { parryUnlocked } from './alchemy.js';
 import { run, perk } from './blessings.js';
 import { pas } from './passives.js';
 import { cleanInkAt, inkLanded } from './inkpools.js';
+import { dropAcid } from './acid.js';
 import { Pool } from './utils/pool.js';
 import { TAU, rand, pick, angleDamp, distToSegment, shade } from './utils/math.js';
 import { emit, burst, stamp, splash, haptic, sparkles } from './fx.js';
@@ -23,10 +24,13 @@ export const SHOT = {
   red: { speed: 330, r: 10, dmg: 0, life: 0.85, cd: 0.55, cost: 6, aoe: 64, aoeDmg: 32, recoil: 70, kick: 6, trail: 0.035, color: COLORS.red },
   cyan: { speed: 760, r: 6, dmg: 7, life: 0.5, cd: 0.11, cost: 2, knock: 240, slow: 1.2, spread: 0.07, recoil: 12, kick: 1.8, trail: 0.06, color: COLORS.cyan },
   gold: { speed: 640, r: 7, dmg: 16, life: 0.8, cd: 0.28, cost: 4, bounces: 2, recoil: 35, kick: 3.5, trail: 0.04, color: COLORS.gold },
+  // Mundo 2: Violeta perfora (hasta 3 enemigos) · Esmeralda deja un charco ácido que derrite escudos
+  violet: { speed: 640, r: 7, dmg: 14, life: 0.8, cd: 0.3, cost: 4, pierce: 3, recoil: 28, kick: 3, trail: 0.035, color: COLORS.violet },
+  emerald: { speed: 440, r: 9, dmg: 8, life: 0.62, cd: 0.5, cost: 6, recoil: 40, kick: 4.5, trail: 0.04, color: COLORS.emerald },
 };
 
 const pool = new Pool(LIMITS.projectiles, () => ({
-  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1,
+  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1, hits: [],
 }));
 
 
@@ -37,7 +41,7 @@ export function fireShot(type, x, y, dx, dy) {
   p.type = type; p.x = x; p.y = y;
   p.vx = dx * d.speed; p.vy = dy * d.speed;
   p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
-  p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU);
+  p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU); p.hits.length = 0;
   burst(x, y, d.color, 4, 150, { size: 3.5, life: 0.25 });
 }
 
@@ -105,6 +109,15 @@ function onHit(p, t) {
       }
       return true;
     }
+    case 'violet':   // perforante: sigue de largo hasta su 3.er enemigo
+      damageTarget(t, d.dmg * p.mul, nx, ny, { knock: 50, color: p.color, numColor: '#D9C2FF', elem: 'violet' });
+      p.hits.push(t);
+      burst(p.x, p.y, p.color, 4, 150, { size: 3.5, life: 0.25 });
+      return p.hits.length >= d.pierce;
+    case 'emerald':
+      damageTarget(t, d.dmg * p.mul, nx, ny, { knock: 40, color: p.color, numColor: '#B6F25A', elem: 'emerald' });
+      dropAcid(t.x, t.y + t.r * 0.5);   // el charco nace a los pies del enemigo
+      return true;
     default:
       damageTarget(t, d.dmg * p.mul, nx, ny, { knock: 80, color: p.color });
       splash(p.x, p.y, 9, p.color);
@@ -143,11 +156,12 @@ export function updateProjectiles(dt) {
       dead = true;
     } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6)) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
+      else if (p.type === 'emerald') dropAcid(p.x, p.y + 12);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
       dead = true;
     } else {
       for (const t of targets) {
-        if (!t.alive || t === p.lastHit) continue;
+        if (!t.alive || t === p.lastHit || (p.hits.length && p.hits.includes(t))) continue;
         const dx = t.x - p.x, dy = t.y - p.y, rr = t.r + p.r;
         if (dx * dx + dy * dy < rr * rr) { dead = onHit(p, t); break; }
       }
@@ -165,7 +179,7 @@ export function drawProjectiles(ctx) {
     const p = it[i];
     ctx.save();
     ctx.translate(p.x, p.y);
-    if (p.type === 'cyan' || p.type === 'mint') {
+    if (p.type === 'cyan' || p.type === 'mint' || p.type === 'violet') {
       // Gota alargada en la dirección del vuelo
       ctx.rotate(Math.atan2(p.vy, p.vx));
       const r = p.r;
@@ -199,18 +213,25 @@ export function drawProjectiles(ctx) {
 
 export function clearProjectiles() { pool.clear(); ink.clear(); beam.active = false; }
 
-// ---------- Bolas de tinta enemigas (Manchador) ----------
-const ink = new Pool(LIMITS.ink, () => ({ x: 0, y: 0, vx: 0, vy: 0, r: 10, life: 0, dmg: 0, t: 0 }));
+// ---------- Proyectiles enemigos: bolas de tinta (kind 0) y esquirlas de cristal (kind 1, Mundo 2) ----------
+const ink = new Pool(LIMITS.ink, () => ({ x: 0, y: 0, vx: 0, vy: 0, r: 10, life: 0, dmg: 0, t: 0, kind: 0 }));
+const SHARD = '#C9B6FF', SHARD_LIGHT = '#EAF6FF';
 
-export function fireInk(x, y, dx, dy, speed, dmg) {
+export function fireInk(x, y, dx, dy, speed, dmg, kind = 0) {
   const b = ink.get();
   if (!b) return;
-  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = 10; b.life = 2.6; b.dmg = dmg; b.t = 0;
+  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind;
+  if (kind) { burst(x, y, SHARD, 5, 150, { size: 3.5, life: 0.25 }); burst(x, y, '#ffffff', 2, 110, { kind: 1, size: 7, life: 0.25 }); return; }
   burst(x, y, COLORS.ink, 6, 140, { size: 4, life: 0.3 });
   burst(x, y, '#9B5DE5', 3, 110, { size: 3, life: 0.25 });
 }
 
 function inkSplat(b) {
+  if (b.kind) {   // la esquirla se hace añicos (no deja charco)
+    burst(b.x, b.y, SHARD, 7, 170, { size: 3.5, life: 0.3 });
+    burst(b.x, b.y, '#ffffff', 2, 120, { kind: 1, size: 7, life: 0.3 });
+    return;
+  }
   splash(b.x, b.y + 10, 13, COLORS.ink);
   inkLanded(b.x, b.y);
   burst(b.x, b.y, COLORS.ink, 7, 160, { size: 4, life: 0.35 });
@@ -223,7 +244,7 @@ export function updateInk(dt) {
     const b = it[i];
     b.life -= dt; b.t += dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (Math.random() < 0.35) emit(b.x, b.y, COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
+    if (Math.random() < 0.35) emit(b.x, b.y, b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
     let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4) || hitsProp(b.x, b.y + 10, 4);
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
@@ -244,6 +265,7 @@ export function drawInk(ctx) {
   for (let i = 0; i < ink.count; i++) floorShadow(ctx, it[i].x, it[i].y + 18, it[i].r * 0.9, it[i].r * 0.35);
   for (let i = 0; i < ink.count; i++) {
     const b = it[i], r = b.r, w = 1 + 0.12 * Math.sin(b.t * 22);
+    if (b.kind) { drawShard(ctx, b); continue; }
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(Math.atan2(b.vy, b.vx));
@@ -258,6 +280,20 @@ export function drawInk(ctx) {
     ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.38, r * 0.34, r * 0.18, -0.5, 0, TAU); ctx.fill();
     ctx.restore();
   }
+}
+
+// Esquirla de cristal: rombo alargado lila con faceta clara, gira un poco al volar
+function drawShard(ctx, b) {
+  const r = b.r;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(Math.atan2(b.vy, b.vx) + Math.sin(b.t * 18) * 0.12);
+  ctx.beginPath(); ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.75); ctx.lineTo(-r * 1.3, 0); ctx.lineTo(0, r * 0.75); ctx.closePath();
+  ctx.fillStyle = SHARD; ctx.fill();
+  ctx.lineWidth = OUTLINE_W * 0.85; ctx.lineJoin = 'round'; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, -r * 0.75); ctx.lineTo(-r * 0.2, 0); ctx.closePath();
+  ctx.fillStyle = SHARD_LIGHT; ctx.fill();
+  ctx.restore();
 }
 
 // ---------- Rayo Arcoíris ----------

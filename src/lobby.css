@@ -95,6 +95,9 @@
 .mode.sel { transform: scale(1.04); outline: calc(var(--u) * 3.5) solid #fff; outline-offset: calc(var(--u) * -8); z-index: 2; }
 .mode:not(.sel) { filter: saturate(.8) brightness(.95); }
 .mode .lockv { display: none; }
+/* 5 modos: tarjetas algo más bajas y el Jardín de Cristal (Mundo 2) a lo ancho */
+.lb-home .modes .mode { height: calc(var(--u) * 62); }
+.mode[data-m="garden"] { grid-column: span 2; }
 .mode.locked { filter: none; }
 .mode.locked::after { background: rgba(35, 33, 54, .64); }
 .mode.locked .pic { filter: grayscale(1) brightness(.6); }

@@ -17,6 +17,7 @@ const WALL = WORLD.wall;
 const KIND = {
   bush: { w: 96, aspect: 512 / 451, col: 0.36, colY: 0.2 },
   barrel: { w: 48, aspect: 416 / 512, col: 0.42, colY: 0.26 },
+  crystalProp: { w: 104, aspect: 1, col: 0.3, colY: 0.18 },   // cobertura del Jardín de Cristal
 };
 
 export function makeProp(type, x, y, scale = 1) { return make(type, x, y, scale); }
@@ -117,6 +118,7 @@ export function drawProp(ctx, p) {
     return;
   }
   if (p.type === 'bush') drawBushFallback(ctx, p);
+  else if (p.type === 'crystalProp') drawCrystalFallback(ctx, p);
   else drawBarrelFallback(ctx, p);
 }
 
@@ -130,6 +132,15 @@ function drawBushFallback(c, p) {
   for (const [dx, dy, rr] of lobes) { c.beginPath(); c.arc(x + dx, y + dy, rr - 1, 0, TAU); c.fill(); }
   c.fillStyle = '#74CF62';
   for (const [dx, dy, rr] of lobes) { c.beginPath(); c.arc(x + dx - rr * 0.2, y + dy - rr * 0.25, rr * 0.55, 0, TAU); c.fill(); }
+}
+
+function drawCrystalFallback(c, p) {
+  c.lineWidth = OUTLINE_W; c.strokeStyle = OUT; c.lineJoin = 'round';
+  for (const [dx, h, w, col] of [[-0.22, 0.62, 0.2, '#B79CFF'], [0.2, 0.5, 0.18, '#8FE3FF'], [0, 0.9, 0.24, '#D7C8FF']]) {
+    const x = p.x + dx * p.w, y = p.y, W = w * p.w, H = h * p.h;
+    c.beginPath(); c.moveTo(x - W / 2, y); c.lineTo(x - W / 2, y - H * 0.75); c.lineTo(x, y - H); c.lineTo(x + W / 2, y - H * 0.75); c.lineTo(x + W / 2, y); c.closePath();
+    c.fillStyle = col; c.fill(); c.stroke();
+  }
 }
 
 function drawBarrelFallback(c, p) {

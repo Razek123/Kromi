@@ -2,10 +2,13 @@
 //  - Vapor (Cian+Rojo) y Dash Cromático: libres desde el inicio.
 //  - Tormenta (Cian+Oro): al sellar la Grieta 1 o superar por primera vez una Sala 4 (Élite).
 //  - Solar (Rojo+Oro) y el Parry "Tragar Tinta": al vencer al Tintero Mayor.
+//  - Mundo 2 (Jardín de Cristal): Cristalización (Cian+Violeta) y Supernova (Rojo+Violeta) llegan con el
+//    Violeta; Ácido (Oro+Esmeralda) con la Esmeralda; Eclipse (Violeta+Esmeralda) al vencer a la Reina.
 //  - Con Esencia se sube el Daño o el Radio de cada reacción (5 niveles cada uno).
-import { save, writeSave } from './storage.js';
+import { save, writeSave, ALCH_ALL } from './storage.js';
 
-export const ALCH_KINDS = ['steam', 'storm', 'solar'];
+export const ALCH_KINDS = ALCH_ALL;
+export const REAC_ICON = { steam: '💨', storm: '⚡', solar: '☀️', crystal: '❄️', nova: '🌀', acid: '☣️', eclipse: '🌑' };
 export const ALCH_MAX = 5;
 export const ALCH_COSTS = [30, 60, 100, 160, 240];
 const DMG_STEP = 0.15, R_STEP = 0.1;
@@ -14,12 +17,23 @@ export const ALCH_INFO = {
   steam: { name: 'Vapor', recipe: ['cyan', 'red'], txt: 'Explosión amplia de doble daño que empuja a todos lejos.', hint: 'Libre desde el inicio' },
   storm: { name: 'Tormenta', recipe: ['cyan', 'gold'], txt: 'Rayo que encadena daño hasta 3 enemigos y los frena.', hint: 'Se desbloquea al sellar la Grieta 1 o superar una Sala 4 (Élite)' },
   solar: { name: 'Solar', recipe: ['red', 'gold'], txt: 'Charco dorado hirviendo que quema 4 s a quien lo pise.', hint: 'Se desbloquea al vencer al Tintero Mayor' },
+  crystal: { name: 'Cristalización', recipe: ['cyan', 'violet'], txt: 'Congela 2 s al enemigo y a los que estén pegados a él.', hint: 'Llega con el Violeta (Sala 2 del Jardín de Cristal)' },
+  nova: { name: 'Supernova', recipe: ['red', 'violet'], txt: 'Vórtice que atrae a los enemigos cercanos y luego explota.', hint: 'Llega con el Violeta (Sala 2 del Jardín de Cristal)' },
+  acid: { name: 'Ácido', recipe: ['gold', 'emerald'], txt: 'Nube tóxica 4 s que corroe y derrite escudos.', hint: 'Llega con la Esmeralda (Sala 4 del Jardín de Cristal)' },
+  eclipse: { name: 'Eclipse', recipe: ['violet', 'emerald'], txt: 'Daño masivo al objetivo y su entorno, y cura a Kromi.', hint: 'Se desbloquea al vencer a la Reina de Cristal' },
 };
+// Reacción que forman dos colores (null si no combinan)
+const PAIRS = {};
+for (const k of ALCH_ALL) { const [a, b] = ALCH_INFO[k].recipe; PAIRS[a + '+' + b] = PAIRS[b + '+' + a] = k; }
+export const reactionOf = (a, b) => PAIRS[a + '+' + b] || null;
 export const PARRY_HINT = 'Se desbloquea al vencer al Tintero Mayor';
 
 export function reactionUnlocked(kind) {
   if (kind === 'storm') return save.purified.length > 0 || save.eliteClear;
   if (kind === 'solar') return save.boss;
+  if (kind === 'crystal' || kind === 'nova') return save.violet;
+  if (kind === 'acid') return save.emerald;
+  if (kind === 'eclipse') return save.reina;
   return true;
 }
 export const parryUnlocked = () => save.boss;

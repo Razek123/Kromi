@@ -87,7 +87,7 @@ export const EANIM = {
   defeat: 0.45, fade: 0.2,    // salpicadura + charco, y luego se desvanece
   boss: { melt: 0.35, hold: 1.5, fade: 0.3 },   // Tintero: se derrite y deja el charquito con corona
 };
-export const enemyDieTime = (type) => (type === 'tintero' ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
+export const enemyDieTime = (type) => (type === 'tintero' || type === 'reina' ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
 
 export function makeEnemyAnim(a = {}) {
   return Object.assign(a, { state: 'move', f: 0, mt: Math.random() * 4, hurtT: 0, alpha: 1 });
@@ -108,13 +108,14 @@ export function animateEnemy(e, dt, kingTell = 1) {
 
   if (!e.alive) {                                    // defeat: últimos 2 cuadros y desvanecido
     const total = enemyDieTime(e.type), el = total - e.dieT;
-    if (e.type === 'tintero') {
+    if (e.type === 'tintero' || e.type === 'reina') {
       const B = EANIM.boss;
       pose(a, 'defeat', el < B.melt ? 0 : 1, el > B.melt + B.hold ? Math.max(0, 1 - (el - B.melt - B.hold) / B.fade) : 1);
     } else pose(a, 'defeat', el < EANIM.defeat / 2 ? 0 : 1, el > EANIM.defeat ? Math.max(0, 1 - (el - EANIM.defeat) / EANIM.fade) : 1);
     return;
   }
   if (e.type === 'tintero') { bossPose(e, a, loop); return; }
+  if (e.type === 'reina') { queenPose(e, a, loop); return; }
   if (e.stun > 0) return pose(a, 'hurt', 1);
   if (e.tell > 0) return pose(a, 'attack', tellFrame(e.tell, e.tellDur));
   if (e.kingTell > 0) return pose(a, 'attack', tellFrame(e.kingTell, kingTell));
@@ -140,6 +141,22 @@ function bossPose(e, a, loop) {
       return pose(a, 'slam', 3);
   }
   if (e.burstRec > 0) return pose(a, 'barrage', 3);
+  if (a.hurtT > 0) return pose(a, 'hurt', 0);
+  pose(a, 'move', loop);
+}
+
+// Reina de Cristal: estados de queen.js → filas move / beam / nova / hurt
+//  beam: 1 brazos arriba (carga) · 2 apunta · 3 dispara · 4 cierre — nova: 1 se encoge · 2 estalla · 3–4 cierre
+function queenPose(e, a, loop) {
+  switch (e.bs) {
+    case 'intro': case 'roar': return pose(a, 'nova', 2);
+    case 'beamTell': return pose(a, 'beam', e.bt > e.tellDur * 0.5 ? 0 : 1);
+    case 'beam': return pose(a, 'beam', 2);
+    case 'novaTell': return pose(a, 'nova', 0);
+    case 'nova': return pose(a, 'nova', 1);
+    case 'fanTell': return pose(a, 'beam', 1);
+    case 'recover': return pose(a, e.rec === 'nova' ? 'nova' : 'beam', 3);
+  }
   if (a.hurtT > 0) return pose(a, 'hurt', 0);
   pose(a, 'move', loop);
 }

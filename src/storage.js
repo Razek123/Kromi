@@ -5,6 +5,8 @@
 const KEY = 'kromi_save_v1';
 // Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
 export const PALETTE_ALL = ['red', 'cyan', 'gold', 'violet', 'emerald'];
+// Todas las Reacciones de Alquimia (las 4 últimas llegan con el Mundo 2)
+export const ALCH_ALL = ['steam', 'storm', 'solar', 'crystal', 'nova', 'acid', 'eclipse'];
 export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
 
 const defaults = () => ({
@@ -32,13 +34,18 @@ const defaults = () => ({
   kills: {},        // bestiario: derrotas por tipo
   abyssBest: 0,     // mejor oleada del Abismo Infinito
   // ---- v3 ----
-  alchemy: { steam: { dmg: 0, r: 0 }, storm: { dmg: 0, r: 0 }, solar: { dmg: 0, r: 0 } },   // niveles de Alquimia
+  alchemy: Object.fromEntries(ALCH_ALL.map((k) => [k, { dmg: 0, r: 0 }])),   // niveles de Alquimia
   // ---- v3.2 (Entrega B) ----
   palette: ['red', 'cyan', 'gold'],   // los 3 colores equipados (PALETA 3/3)
   eliteClear: false,  // superó alguna Sala 4 (Élite): desbloquea Tormenta
   seenUnlocks: ['steam'],   // desbloqueos ya celebrados con su tarjeta
   alchTut: false,     // mini-tutorial de Alquimia visto
   endings: [],        // epílogos conseguidos: 'luz' | 'alquimia' | 'tinta'
+  // ---- v3.2 (Entrega C · Mundo 2: Jardín de Cristal) ----
+  tryW2: false,       // Ajustes › "Probar Mundo 2": abre el Jardín sin haber vencido al Tintero
+  violet: false,      // Violeta (Sala 2 del Jardín)
+  emerald: false,     // Esmeralda (Sala 4 del Jardín)
+  reina: false,       // La Reina de Cristal vencida (desbloquea Eclipse)
 });
 
 export const save = defaults();
@@ -93,7 +100,7 @@ export function loadSave() {
   if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
   save.abyssBest = int(raw.abyssBest, 0, 9999);
   // v3: Alquimia (los desbloqueos se derivan de purified/boss: retroactivos para partidas viejas)
-  for (const k of ['steam', 'storm', 'solar']) save.alchemy[k] = { dmg: int(raw.alchemy?.[k]?.dmg, 0, 5), r: int(raw.alchemy?.[k]?.r, 0, 5) };
+  for (const k of ALCH_ALL) save.alchemy[k] = { dmg: int(raw.alchemy?.[k]?.dmg, 0, 5), r: int(raw.alchemy?.[k]?.r, 0, 5) };
   // v3.2: paleta, desbloqueos celebrados, tutorial y epílogos. Quien ya jugaba no recibe tarjetas
   // de desbloqueos que ya tenía, ni el tutorial si ya había combatido.
   save.eliteClear = !!raw.eliteClear;
@@ -108,6 +115,11 @@ export function loadSave() {
   const fought = Object.values(save.kills).some((n) => n > 0);
   save.alchTut = typeof raw.alchTut === 'boolean' ? raw.alchTut : fought;
   save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
+  // Mundo 2
+  save.tryW2 = raw.tryW2 === true;
+  save.violet = !!raw.violet;
+  save.emerald = !!raw.emerald;
+  save.reina = !!raw.reina;
   if (legacy) writeSave();      // deja el guardado migrado a v2
   return save;
 }

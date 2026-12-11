@@ -22,7 +22,7 @@ import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } f
 export const player = makeKromiState({
   vx: 0, vy: 0, speed: 0, aimX: 0, aimY: 1, aimManual: false,   // aimManual: stick derecho arrastrado o mouse
   squashV: 0, blinkT: 2, cd: 0, trailAcc: 0, t: 0,
-  stomach: { red: 0, cyan: 0, gold: 0 },
+  stomach: { red: 0, cyan: 0, gold: 0, violet: 0, emerald: 0 },
   rainbowReady: false,
   hp: TUNING.maxHp, maxHp: TUNING.maxHp, invuln: 0, hurtT: 0, sinceHurt: 99, dead: false, deadT: 0,
   essence: 0, regen: true, absorbs: 0,
@@ -40,7 +40,7 @@ const RAINBOW_ON_CLEAN = 0.02, RAINBOW_ON_SWALLOW = 0.35;
 
 export function resetPlayer(x, y) {
   Object.assign(player, { x, y, vx: 0, vy: 0, squash: 0, squashV: 0, stretch: 1, cd: 0, current: null, rainbowReady: false, mass: 0, r: TUNING.kromiR });
-  player.stomach.red = player.stomach.cyan = player.stomach.gold = 0;
+  emptyStomach();
   revivePlayer(x, y);
 }
 
@@ -149,7 +149,9 @@ let hurtHook = null;           // main.js: corta el Combo
 export function setHurtHook(fn) { hurtHook = fn; }
 let swallowHook = null;
 export function setSwallowHook(fn) { swallowHook = fn; }
-const stomachFill = (p) => (p.stomach.red + p.stomach.cyan + p.stomach.gold) / (3 * p.stomachMax);
+// Llenado de la panza: solo cuentan los 3 colores equipados (PALETA)
+function stomachFill(p) { let s = 0; for (const k of PIGMENT_KEYS) s += p.stomach[k]; return s / (PIGMENT_KEYS.length * p.stomachMax); }
+function emptyStomach() { const s = player.stomach; for (const k in s) s[k] = 0; }
 
 function selectPigment(type) {
   if (player.stomach[type] > 0) { player.current = type; player.squashV += 3; player.coreFlash = 1; }
@@ -206,7 +208,7 @@ function startDash(mx, my, mag) {
 function fireRainbow() {
   const p = player;
   p.rainbowReady = false;
-  p.stomach.red = p.stomach.cyan = p.stomach.gold = 0;
+  emptyStomach();
   p.current = null;
   startBeam(Math.atan2(p.aimY, p.aimX));
   addShake(0.55);

@@ -1,16 +1,17 @@
 // Calabozo de la Grieta de Tinta: transición iris → arena cerrada → 3 oleadas → victoria o derrota.
 // Modos (v2): 'rift' (Grieta del mapa), 'assault' (Asalto Rápido), 'boss' (Jefe) y 'abyss' (Abismo Infinito).
+// Mundo 2 (v3.2): 'garden' (Jardín de Cristal): 5 salas con piel de cristal, Prismatos, colores nuevos y la Reina.
 // Los modos lanzados desde el Santuario vuelven al Santuario al terminar.
 // El estado del mundo (muros, props, enemigos, cristales) se guarda al entrar y se restaura al salir.
 import { WAVES, TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
 import { TAU, rand, pick } from './utils/math.js';
-import { setArea, resetArena, purifyZone, arenaZones, area } from './world.js';
+import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin } from './world.js';
 import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
 import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
 import { ROUTE, ROOM_INFO, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp } from './rooms.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
-import { BIOME, fromEdge } from './data/biomes.js';
+import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
 import { BOSS_INTRO_LOCK } from './data/bosses.js';
 import { placeAltars, clearAltars, updateAltars, resolveRest } from './events.js';
 import { resetCombo } from './combo.js';
@@ -35,6 +36,7 @@ import { addPurified, save, writeSave } from './storage.js';
 import { discoverFragment } from './lore.js';
 import { sfxFanfare, sfxRoar } from './audio.js';
 import { drawBossGround } from './boss.js';
+import { drawQueenGround, drawQueenFx } from './queen.js';
 import { view } from './canvas.js';
 import { input, releaseAll } from './input.js';
 import { OUT } from './render/toon.js';
@@ -67,7 +69,9 @@ function shieldChance() {
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks(CARDS.filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id] }))); }
 function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
-const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssEnemies(i + 1) : roomEnemies(i));
+const isGarden = () => dungeon.mode === 'garden';
+const roomBoss = () => (isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
+const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssEnemies(i + 1) : roomEnemies(i, isGarden()));
 const barrelCount = () => BARRELS_PER_ROOM[0] + ((Math.random() * (BARRELS_PER_ROOM[1] - BARRELS_PER_ROOM[0] + 1)) | 0);
 const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
 let worldSnap = null;
@@ -91,13 +95,15 @@ async function transition(swap, at = null) {
 // ---------- Arena ----------
 function setupArena() {
   const bossFight = !!dungeon.portal?.boss;
+  const garden = isGarden();
+  setArenaSkin(garden ? 'crystal' : 'pradera');   // Jardín de Cristal: suelo de cristal y cristales de cobertura
   setArea('arena');
   resetArena();
   clearWalls();
   // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
-  const cxA = area.w / 2, A = BIOME.arena;
+  const cxA = area.w / 2, A = BIOME.arena, cover = garden ? JARDIN.props.cover : BIOME.props.cover;
   for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
-  loadProps(bossFight ? [] : A.bushes.map(([x, y, s]) => makeProp(BIOME.props.cover, fromEdge(x, area.w), fromEdge(y, area.h), s)));
+  loadProps(bossFight ? [] : A.bushes.map(([x, y, s]) => makeProp(cover, fromEdge(x, area.w), fromEdge(y, area.h), s)));
   clearHearts();
   clearEnemies(); clearNodes(); clearProjectiles(); clearCoins(); clearFx();
   endRunState();          // cada intento es una run nueva: sin bendiciones
@@ -113,6 +119,7 @@ function setupArena() {
   dungeon.cine = false;
   dungeon.bossFight = bossFight;
   dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
+  dungeon.queen = null; dungeon.queenDown = false;
   bossBar(bossFight);
   queue.length = 0;
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
@@ -138,8 +145,12 @@ function startIntro() {
   // Cada sala nueva repone barriles hasta 3–6
   if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()));
   if (type === 'rest') { showBanner('✨ SALA DE DESCANSO', 'Camina hacia uno de los dos altares', 2); return; }
-  if (type === 'boss') { startBossIntro(BIOME.roomBoss); return; }
+  if (type === 'boss') { startBossIntro(roomBoss()); return; }
   if (type === 'elite') showBanner('☠ SALA ÉLITE', 'Enemigos más fuertes y con escudo', 2);
+  else if (isGarden()) {
+    const col = JARDIN.colorRewards[dungeon.wave], C = col && !save[col] ? (col === 'violet' ? 'el Violeta' : 'la Esmeralda') : '';
+    showBanner(`${room} · JARDÍN DE CRISTAL`, C ? `Supérala para ganar ${C}` : '¡Cuidado con las esquirlas!', 1.8);
+  }
   else if (abyss) showBanner(`${room} · ${ROOM_INFO[type].name.toUpperCase()}`, n === save.abyssBest + 1 && n > 1 ? '¡Por el récord!' : `Abismo · Ciclo ${cyc + 1}`, 1.8);
   else showBanner(`${room} · COMBATE`, '¡Prepárate!', 1.8);
 }
@@ -161,13 +172,15 @@ function spawnPoint() {
 function queueWave() {
   const def = waveDef(dungeon.wave);
   const list = [];
-  for (const type of ['bruto', 'manchador', 'gotero']) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
+  for (const type of ['bruto', 'manchador', 'prismato', 'gotero']) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
   list.length = Math.min(list.length, LIMITS.enemies - 3);
   list.forEach((type, i) => {
     const p = spawnPoint();
     queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite });
   });
-  if (isKingWave()) {   // el Bruto Rey aparece arriba al centro, con un charco más grande
+  if (isKingWave() && isGarden()) {   // la Reina de Cristal aparece arriba al centro
+    queue.push({ type: 'reina', x: area.w / 2, y: area.wall + 200, delay: 0.4, puddle: PUDDLE * 1.8, king: true, queen: true });
+  } else if (isKingWave()) {   // el Bruto Rey aparece arriba al centro, con un charco más grande
     queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
   }
 }
@@ -208,7 +221,7 @@ function victory() {
   dropCoins(player.x, player.y - 20, 30, true);
   addShake(0.8);
   haptic([40, 30, 40, 30, 90]);
-  showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
+  if (!isGarden()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
   sfxFanfare(true);
   // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
   const end = dungeon.endRoute;
@@ -233,6 +246,34 @@ function abyssCleared() {
   dungeon.blessDue = true;
   showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · +Vida`, 1.8);
   sfxFanfare(record);
+}
+
+// ---------- Jardín de Cristal ----------
+// Sala superada: el Violeta (Sala 2) y la Esmeralda (Sala 4) se ganan la primera vez (tarjeta al instante)
+function gardenColor() {
+  const col = JARDIN.colorRewards[dungeon.wave];
+  if (!col || save[col]) return;
+  save[col] = true; writeSave();
+  checkUnlocks();
+  emitEv('color', col);
+}
+// La Reina cae: su escolta se disuelve, lluvia de Esencia (220 la 1.ª vez, 80 en revancha) y Eclipse
+function queenWin() {
+  const q = dungeon.queen, R = JARDIN.roomBoss.reward;
+  dungeon.queenDown = true;
+  queue.length = 0;
+  for (const e of enemies) if (e.alive && e !== q) damageEnemy(e, 9999, 0, 1, {});
+  RAINBOW.forEach((c, i) => burst(q.x, q.y, c, 14, 300 + i * 70, { size: 7, life: 1.1 }));
+  for (let i = 0; i < 3; i++) burst(q.x, q.y, i % 2 ? '#ffffff' : '#B79CFF', 1, 0, { kind: 2, size: 240 + i * 200, life: 0.5 + i * 0.18 });
+  sparkles(q.x, q.y, 18, 460);
+  dungeon.firstQueen = !save.reina;
+  dropCoins(q.x, q.y - 30, (dungeon.firstQueen ? R.first : R.again) / 4, true, 4);
+  save.reina = true; writeSave();
+  bossBar(false);
+  addShake(1); haptic([60, 40, 60, 40, 160]);
+  showBanner('¡LA REINA CAE!', `+${dungeon.firstQueen ? R.first : R.again} Esencia Cromática`, 3.2);
+  sfxFanfare(true);
+  emitEv('queen', dungeon.firstQueen);
 }
 
 // ---------- Rutas de portal ----------
@@ -379,7 +420,8 @@ function cleared() {
   showVictory(got, player.essence,
     () => { input.enabled = true; exitToWorld(true, true); },
     () => { input.enabled = true; exitToWorld(true, false); },
-    { title: dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+    { title: isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+  if (isGarden()) checkUnlocks();   // ¡ECLIPSE! (primera victoria sobre la Reina)
   const end = dungeon.newEnding;
   if (end) {
     dungeon.newEnding = null;
@@ -414,6 +456,8 @@ function retry() { transition(setupArena); }
 function restoreWorld() {
   player.essence += coinsValue();
   setArea('world');
+  setArenaSkin('pradera');
+  dungeon.queen = null;
   bossBar(false);
   clearHearts();
   loadWalls(worldSnap.walls); loadProps(worldSnap.props); loadEnemies(worldSnap.enemies); loadNodes(worldSnap.nodes);
@@ -498,8 +542,8 @@ export function dungeonInfo(out) {
   out.cycle = roomCycle(dungeon.wave);
   out.roomType = roomType(dungeon.wave);
   out.remaining = aliveCount() + queue.length;
-  out.bossFight = dungeon.active && dungeon.bossFight;
-  const b = dungeon.boss;
+  out.bossFight = dungeon.active && (dungeon.bossFight || !!(dungeon.queen && dungeon.queen.alive));
+  const b = dungeon.boss || dungeon.queen;
   out.bossFrac = b ? Math.max(0, b.hp / b.max) : 0;
   out.bossP2 = !!(b && b.p2);
   return out;
@@ -573,7 +617,8 @@ export function updateDungeon(dt) {
         if (q.delay > 0) { q.delay -= dt; continue; }
         q.puddle -= dt;
         if (q.puddle <= 0) {
-          const e = spawnEnemy(q.type, q.x, q.y, { king: q.king, elite: q.elite });
+          const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen, elite: q.elite });
+          if (e && q.queen) { dungeon.queen = e; bossBar(true, JARDIN.roomBoss.hpBarName); }
           if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
           if (e && !q.king && Math.random() < shieldChance()) giveShield(e);
           burst(q.x, q.y, COLORS.ink, q.king ? 24 : 10, q.king ? 300 : 180, { size: 4.5, up: 80 });
@@ -584,7 +629,9 @@ export function updateDungeon(dt) {
       // Cristales de los 3 colores cada 5 s en puntos seguros (obliga a moverse)
       dungeon.crystalT -= dt;
       if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
+      if (dungeon.queen && !dungeon.queen.alive && !dungeon.queenDown) queenWin();
       if (!queue.length && aliveCount() === 0) {
+        if (isGarden() && !dungeon.eventFight) gardenColor();
         // Primera Sala 4 (Élite) superada en cualquier modo: desbloquea ¡TORMENTA!
         if (!dungeon.eventFight && roomType(dungeon.wave) === 'elite' && !save.eliteClear) {
           save.eliteClear = true; writeSave();
@@ -636,10 +683,10 @@ export function updateDungeon(dt) {
         input.enabled = false;
         const L = dungeon.lobby, m = dungeon.mode;
         showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
-          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : 'REINTENTAR CALABOZO',
+          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : 'REINTENTAR CALABOZO',
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
-            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : 'Kromi se derramó en la Arena…',
+            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : 'Kromi se derramó en la Arena…',
             extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : '',
           });
       }
@@ -651,6 +698,7 @@ export function updateDungeon(dt) {
 export function drawDungeonGround(ctx, time) {
   if (!dungeon.active) return;
   if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
+  if (dungeon.queen) drawQueenGround(ctx, dungeon.queen, time);
   for (const q of queue) {
     if (q.delay > 0) continue;
     const k = 1 - q.puddle / (q.king ? PUDDLE * 1.8 : PUDDLE), r = (12 + 30 * k) * (q.king ? 1.8 : 1), wob = 1 + 0.08 * Math.sin(time * 18 + q.x);
@@ -661,4 +709,9 @@ export function drawDungeonGround(ctx, time) {
     ctx.fillStyle = '#9B5DE5';
     ctx.beginPath(); ctx.ellipse(q.x - r * 0.3, q.y + 10, r * 0.25, r * 0.08, 0, 0, TAU); ctx.fill();
   }
+}
+
+// Sobre las entidades: el Rayo Prisma de la Reina
+export function drawDungeonFx(ctx, time) {
+  if (dungeon.active && dungeon.queen) drawQueenFx(ctx, dungeon.queen, time);
 }

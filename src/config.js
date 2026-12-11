@@ -1,7 +1,7 @@
 // Paleta oficial — dirección de arte caricatura 2D cel-shaded (ver GDD §2 y assets/style-ref.png).
 // Los datos de bioma, salas y jefes viven en src/data/ (listos para el Mundo 2).
-import { BIOME } from './data/biomes.js';
-import { TINTERO } from './data/bosses.js';
+import { BIOME, JARDIN } from './data/biomes.js';
+import { TINTERO, REINA } from './data/bosses.js';
 export { WAVES } from './data/rooms.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
 export const VERSION_LABEL = 'v3.2 Beta';
@@ -23,6 +23,7 @@ export const COLORS = {
   // Acentos arcoíris
   orange: '#FF9F43',
   violet: '#9B5DE5',
+  emerald: '#2ECC8F',
   // Tinta enemiga
   ink: '#3B2D54',
   inkDark: '#2A1F3D',
@@ -33,6 +34,9 @@ export const PIGMENTS = {
   red: { color: COLORS.red, name: 'Rojo Coral' },
   cyan: { color: COLORS.cyan, name: 'Azul Cielo' },
   gold: { color: COLORS.gold, name: 'Amarillo Sol' },
+  // Mundo 2 (se equipan en MEJORAS › PALETA)
+  violet: { color: COLORS.violet, name: 'Violeta' },
+  emerald: { color: COLORS.emerald, name: 'Esmeralda' },
 };
 export const PIGMENT_KEYS = ['red', 'cyan', 'gold'];
 
@@ -86,8 +90,8 @@ export const TUNING = {
   worldRespawn: 9,      // reaparición de enemigos en el mundo (s)
 };
 
-// Enemigos del bioma activo + el jefe del mundo (estadísticas en data/biomes.js y data/bosses.js)
-export const ENEMY = { ...BIOME.enemies, tintero: TINTERO.stats };
+// Enemigos del bioma activo + los del Jardín de Cristal + los jefes (estadísticas en data/biomes.js y data/bosses.js)
+export const ENEMY = { ...BIOME.enemies, ...JARDIN.enemies, tintero: TINTERO.stats, reina: REINA.stats };
 
 // El Tintero Mayor (patrones de ataque)
 export const BOSS = TINTERO.ai;

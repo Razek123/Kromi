@@ -1,4 +1,4 @@
-// Recolectables: cristales ilustrados (rojo, azul, oro) con imán, flotación senoidal y brillo.
+// Recolectables: cristales ilustrados (los 3 colores de la PALETA: rojo, azul, oro, violeta, esmeralda) con imán, flotación senoidal y brillo.
 // Si faltan los PNG: cristales facetados vectoriales y baya dorada.
 import { TUNING, LIMITS, PIGMENTS, PIGMENT_KEYS, OUTLINE_W } from './config.js';
 import { area } from './world.js';
@@ -8,7 +8,7 @@ import { OUT, floorShadow, sparklePath } from './render/toon.js';
 import { sprites, silhouette } from './assets.js';
 import { hitsProp } from './props.js';
 
-const SPR = { red: 'crystalRed', cyan: 'crystalCyan', gold: 'crystalGold' };
+const SPR = { red: 'crystalRed', cyan: 'crystalCyan', gold: 'crystalGold', violet: 'crystalViolet', emerald: 'crystalEmerald' };
 const CRYSTAL_H = 38;   // alto en pantalla (unidades lógicas)
 const BASE = 12;        // el "piso" del cristal queda 12 u bajo su centro de recogida
 
@@ -20,11 +20,14 @@ function spawnNode(type, x, y) {
   nodes.push({ kind: 'crystal', type, x, y, vx: 0, vy: 0, r: 13, t: rand(0, 10), born: 0, sortY: y + BASE });
 }
 
+// Color equipado con menos cristales en el piso (los 3 de la PALETA)
+const cnt = {};
 function leastType() {
-  const c = { red: 0, cyan: 0, gold: 0 };
-  for (const n of nodes) c[n.type]++;
-  const min = Math.min(c.red, c.cyan, c.gold);
-  const opts = PIGMENT_KEYS.filter((k) => c[k] === min);
+  for (const k of PIGMENT_KEYS) cnt[k] = 0;
+  for (const n of nodes) if (cnt[n.type] !== undefined) cnt[n.type]++;
+  let min = 1e9;
+  for (const k of PIGMENT_KEYS) min = Math.min(min, cnt[k]);
+  const opts = PIGMENT_KEYS.filter((k) => cnt[k] === min);
   return opts[(Math.random() * opts.length) | 0];
 }
 

@@ -5,7 +5,7 @@ import { save, markDirty, writeSave } from './storage.js';
 export const xpNeed = (lv) => 100 + 50 * lv;
 
 // Recompensas de XP por evento
-export const XP = { gotero: 2, manchador: 4, bruto: 8, tintero: 200, rift: 60, assault: 40, abyssWave: 10 };
+export const XP = { gotero: 2, manchador: 4, bruto: 8, prismato: 5, tintero: 200, reina: 240, garden: 70, rift: 60, assault: 40, abyssWave: 10 };
 
 export function levelInfo(xp = save.xp) {
   let lv = 1, rest = xp;

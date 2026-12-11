@@ -4,6 +4,8 @@
 //      Cian + Oro  → ¡TORMENTA!  rayo que encadena daño hasta a 3 enemigos cercanos.
 //      Cian + Rojo → ¡VAPOR!     explosión amplia (2× daño) con empuje fuerte.
 //      Rojo + Oro  → ¡SOLAR!     charco dorado hirviendo 4 s que daña a quien lo pise.
+//  - Mundo 2 (reactions-w2.js): Cristalización, Supernova, Ácido y Eclipse con Violeta y Esmeralda.
+//  - Dos colores que no combinan: la marca nueva reemplaza a la vieja.
 //  - El Rayo Arcoíris ni marca ni reacciona.
 //  - Escudo de Color: −50% de daño de otros colores; su propio color (o una Reacción) lo revienta con crítico ×2.5.
 // Pools fijos (charcos, rayos, textos): cero asignaciones durante el combate.
@@ -16,16 +18,21 @@ import { burst, sparkles, splash, haptic, hitStop } from './fx.js';
 import { addShake } from './camera.js';
 import { OUT } from './render/toon.js';
 import { sfxReaction, sfxShieldBreak, sfxShieldTink, sfxDeny } from './audio.js';
-import { reactionUnlocked, firstLockedWarn, dmgMul, radMul, ALCH_INFO } from './alchemy.js';
+import { reactionUnlocked, firstLockedWarn, dmgMul, radMul, ALCH_INFO, reactionOf } from './alchemy.js';
+import { triggerW2, updateW2, clearW2, drawW2Ground, drawW2Overlay } from './reactions-w2.js';
+import { updateAcid, clearAcid, drawAcidGround } from './acid.js';
 
 export const MARK_T = 4;
-const ELEM_COLOR = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold };
+const ELEM_COLOR = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold, violet: COLORS.violet, emerald: COLORS.emerald };
 export const REACTIONS = {
   storm: { text: '¡TORMENTA!', color: '#7FE3FF', edge: COLORS.gold },
   steam: { text: '¡VAPOR!', color: '#FFB3C7', edge: COLORS.cyan },
   solar: { text: '¡SOLAR!', color: COLORS.gold, edge: COLORS.red },
+  crystal: { text: '¡CRISTALIZACIÓN!', color: '#E6F8FF', edge: COLORS.violet },
+  nova: { text: '¡SUPERNOVA!', color: '#FFB3E6', edge: COLORS.violet },
+  acid: { text: '¡ÁCIDO!', color: '#D8FF8A', edge: COLORS.emerald },
+  eclipse: { text: '¡ECLIPSE!', color: '#E9D9FF', edge: COLORS.emerald },
 };
-const KIND = (a, b) => (a !== 'red' && b !== 'red' ? 'storm' : a !== 'gold' && b !== 'gold' ? 'steam' : 'solar');
 
 const STORM = { jumps: 3, range: 270, dmg: 30, slow: 1.4 };
 const STEAM = { r: 140, dmg: 64, knock: 560 };
@@ -96,8 +103,8 @@ function preDamage(t, amt, o) {
 function postDamage(t, o) {
   const el = o.elem;
   if (!el || o.reaction || o.beam) return;
-  if (t.mark && t.mark !== el && t.markT > 0) {
-    const kind = KIND(t.mark, el);
+  const kind = t.mark && t.mark !== el && t.markT > 0 ? reactionOf(t.mark, el) : null;
+  if (kind) {
     if (!reactionUnlocked(kind)) {           // Alquimia: aún bloqueada → la marca nueva reemplaza a la vieja
       if (t.alive) { t.mark = el; t.markT = MARK_T; }
       if (firstLockedWarn(kind)) {
@@ -120,7 +127,8 @@ function trigger(kind, t) {
   sfxReaction(kind);
   haptic([15, 20, 25]);
   const dm = dmgMul(kind) * pas.reactMul() * mods.react, rm = radMul(kind);   // Alquimia, Lavanda Cósmica y Ruta Alquimia
-  if (kind === 'storm') {
+  if (kind !== 'storm' && kind !== 'steam' && kind !== 'solar') triggerW2(kind, t, dm, rm);
+  else if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
     let from = t; const hit = [t];
     damageEnemy(t, STORM.dmg * 0.6 * dm, 0, 0, { reaction: true, slow: STORM.slow, color: R.color, numColor: '#BDEFFF' });
@@ -173,6 +181,7 @@ export function clearReactions() {
   for (const p of pools) p.on = false;
   for (const b of bolts) b.on = false;
   for (const s of texts) s.on = false;
+  clearW2(); clearAcid();
 }
 
 export function updateReactions(dt) {
@@ -196,11 +205,14 @@ export function updateReactions(dt) {
     }
   }
   for (const b of bolts) if (b.on && (b.t += dt) >= B_LIFE) b.on = false;
+  updateW2(dt); updateAcid(dt);
   for (const s of texts) if (s.on && (s.t += dt) >= T_LIFE) s.on = false;
 }
 
 // Capa de suelo: charcos solares y auras de marca
 export function drawReactionGround(ctx, time) {
+  drawAcidGround(ctx, time);
+  drawW2Ground(ctx, time);
   for (const p of pools) {
     if (!p.on) continue;
     const a = Math.min(1, p.t * 6, (SOLAR.life - p.t) * 2), r = p.R * (0.6 + 0.4 * Math.min(1, p.t * 5));
@@ -273,6 +285,7 @@ export function drawReactionOverlay(ctx, time) {
       if (!blink) markIcon(ctx, e.x, y, c, 9);
     }
   }
+  drawW2Overlay(ctx);
   // Rayos en zigzag
   for (const b of bolts) {
     if (!b.on) continue;

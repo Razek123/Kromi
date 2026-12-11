@@ -5,7 +5,7 @@ import { WORLD, ARENA, COLORS, OUTLINE_W } from './config.js';
 import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/math.js';
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
-import { grassTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
+import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
 import { BIOME, fromEdge, mapPt } from './data/biomes.js';
 
 const CH = 256;
@@ -418,16 +418,17 @@ function buildChunk(i, j) {
   c.setTransform(K, 0, 0, K, -x0 * K, -y0 * K);
   const b = M.bins[j * M.cols + i];
   const deco = b.deco;
-  if (grassTile) {
+  const ground = groundTile();
+  if (ground) {
     // Suelo pintado: patrón anclado al origen del mundo (sin costuras entre chunks)
-    c.fillStyle = tilePattern(c, grassTile, GRASS_TILE_SIZE);
+    c.fillStyle = tilePattern(c, ground, GRASS_TILE_SIZE);
     c.fillRect(x0, y0, CH, CH);
     drawPaths(c, x0, y0);
     // Capa corrupta ENCIMA del pasto y la piedra: la textura se sigue viendo
     for (const d of deco) if (d.type === 'zone' && !d.purified) drawZoneOverlay(c, d);
   } else {
-    // Fallback procedural (sin tile-grass.webp)
-    c.fillStyle = COLORS.grass;
+    // Fallback procedural (sin tile-grass.webp / tile-crystal.webp)
+    c.fillStyle = crystalSkin() ? CRYSTAL_FLOOR : COLORS.grass;
     c.fillRect(x0, y0, CH, CH);
     let k = 0;
     while (k < deco.length && deco[k].type === 'patch') drawPatch(c, deco[k++]);
@@ -473,17 +474,31 @@ export function setWorldResolution(k) {
   flushCache(maps.world); flushCache(maps.arena);
 }
 
+// ---------- Piel de la arena (Mundo 2: Jardín de Cristal) ----------
+// La arena es una sola: el Jardín la "viste" con suelo de cristal y cristales en lugar de arbustos.
+let arenaSkin = 'pradera';
+const CRYSTAL_FLOOR = '#B9AEE0';
+const crystalSkin = () => M.id === 'arena' && arenaSkin === 'crystal';
+const groundTile = () => (crystalSkin() ? crystalTile : grassTile);
+export function setArenaSkin(id) {
+  if (arenaSkin === id) return;
+  arenaSkin = id;
+  flushCache(maps.arena);
+}
+export const arenaSkinId = () => arenaSkin;
+
 // ---------- Fuera de los muros (la cámara ya no se detiene en el borde) ----------
 // Pasto del bioma algo oscurecido + matorrales deterministas: el borde del mapa nunca muestra vacío.
 const OUT_CELL = 150;
 let outPat = null, outPatSrc = null;
 function drawOutside(ctx, x0, y0, x1, y1) {
-  if (grassTile && outPatSrc !== grassTile) { outPatSrc = grassTile; outPat = tilePattern(ctx, grassTile, GRASS_TILE_SIZE); }
-  ctx.fillStyle = outPat || COLORS.hedge;
+  const ground = groundTile();
+  if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, GRASS_TILE_SIZE); }
+  ctx.fillStyle = (ground && outPat) || (crystalSkin() ? CRYSTAL_FLOOR : COLORS.hedge);
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   ctx.fillStyle = 'rgba(35,33,54,0.34)';
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  const bush = sprites[BIOME.props.cover];
+  const bush = sprites[crystalSkin() ? 'crystalProp' : BIOME.props.cover];
   const i0 = Math.floor((x0 - 80) / OUT_CELL), i1 = Math.floor((x1 + 80) / OUT_CELL);
   const j0 = Math.floor((y0 - 40) / OUT_CELL), j1 = Math.floor((y1 + 140) / OUT_CELL);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

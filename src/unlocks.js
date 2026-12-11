@@ -2,18 +2,18 @@
 //  - Una partida nueva empieza solo con ¡VAPOR! (Cian + Rojo).
 //  - ¡TORMENTA! (Cian + Oro): al sellar la Grieta 1 o superar una Sala 4 (Élite).
 //  - ¡SOLAR! (Rojo + Oro) + Parry «Tragar Tinta»: al vencer al Tintero Mayor.
+//  - Mundo 2: ¡VIOLETA! (Sala 2 del Jardín), ¡ESMERALDA! (Sala 4) y ¡ECLIPSE! (al vencer a la Reina).
 //  - Cada desbloqueo nuevo muestra una tarjeta que explica qué hace y cómo se forma.
 //  - La primera vez que entras a combate (o abres ALQUIMIA) sale un tutorial de 2 pasos con "Entendido".
 // Mientras hay una tarjeta en pantalla, main.js congela la simulación (unlockShown).
 import { save, writeSave } from './storage.js';
-import { ALCH_INFO, reactionUnlocked } from './alchemy.js';
+import { ALCH_INFO, REAC_ICON, reactionUnlocked } from './alchemy.js';
 import { REAC_IMG, DASH_IMG, imgOr, spriteThumb } from './assets.js';
 import { COLORS } from './config.js';
 import { input, releaseAll } from './input.js';
 import { sfxFanfare, sfxTap } from './audio.js';
 import { haptic } from './fx.js';
 
-const REAC_ICON = { steam: '💨', storm: '⚡', solar: '☀️' };
 const dot = (c) => `<i class="udot" style="background:${COLORS[c]}"></i>`;
 const queue = [];
 let root = null, shown = false, prevInput = true, doneCb = null;
@@ -127,13 +127,37 @@ const UNLOCK_CARDS = {
     txt: ALCH_INFO.solar.txt, extra: `${imgOr(DASH_IMG, '⚡', 'mini')} <b>+ Parry «Tragar Tinta»:</b> dashea contra una bola de tinta para tragártela y cargar el Arcoíris.`,
   }),
 };
+// Colores del Mundo 2: su tarjeta presenta también las Alquimias que traen (y las da por vistas)
+const COLOR_CARDS = {
+  violet: () => ({
+    tag: '¡NUEVO COLOR!', title: '¡VIOLETA!', img: 'crystal_violet.webp', imgFb: '💜',
+    txt: 'Disparo perforante: atraviesa hasta 3 enemigos en línea.',
+    extra: `Nuevas Alquimias: <b>❄️ Cristalización</b> ${dot('cyan')}+${dot('violet')} y <b>🌀 Supernova</b> ${dot('red')}+${dot('violet')}. Equípalo en MEJORAS › PALETA.`,
+  }),
+  emerald: () => ({
+    tag: '¡NUEVO COLOR!', title: '¡ESMERALDA!', img: 'crystal_emerald.webp', imgFb: '💚',
+    txt: 'Disparo ácido: deja un charco que corroe y derrite los Escudos de Color.',
+    extra: `Nueva Alquimia: <b>☣️ Ácido</b> ${dot('gold')}+${dot('emerald')}. Equípala en MEJORAS › PALETA.`,
+  }),
+};
+UNLOCK_CARDS.eclipse = () => ({
+  title: '¡ECLIPSE!', img: REAC_IMG.eclipse, imgFb: REAC_ICON.eclipse, recipe: ALCH_INFO.eclipse.recipe, recipeTxt: 'Violeta + Esmeralda',
+  txt: ALCH_INFO.eclipse.txt, extra: 'La Alquimia definitiva: marca con Violeta y remata con Esmeralda (o al revés).',
+});
+const STEPS = [
+  { id: 'storm', ok: () => reactionUnlocked('storm'), card: () => ({ tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS.storm() }) },
+  { id: 'solar', ok: () => reactionUnlocked('solar'), card: () => ({ tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS.solar() }) },
+  { id: 'violet', ok: () => save.violet, card: COLOR_CARDS.violet, also: ['crystal', 'nova'] },
+  { id: 'emerald', ok: () => save.emerald, card: COLOR_CARDS.emerald, also: ['acid'] },
+  { id: 'eclipse', ok: () => reactionUnlocked('eclipse'), card: () => ({ tag: '¡ALQUIMIA DEFINITIVA!', ...UNLOCK_CARDS.eclipse() }) },
+];
 // Revisa lo recién desbloqueado y encola sus tarjetas. Devuelve cuántas salieron.
 export function checkUnlocks() {
   let n = 0;
-  for (const k of ['storm', 'solar']) {
-    if (!reactionUnlocked(k) || save.seenUnlocks.includes(k)) continue;
-    save.seenUnlocks.push(k);
-    showCard({ tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS[k]() });
+  for (const S of STEPS) {
+    if (!S.ok() || save.seenUnlocks.includes(S.id)) continue;
+    save.seenUnlocks.push(S.id, ...(S.also || []));
+    showCard(S.card());
     n++;
   }
   if (n) writeSave();

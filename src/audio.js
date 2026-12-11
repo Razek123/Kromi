@@ -180,6 +180,14 @@ export function sfxShot(type) {
       tone({ type: 'sine', f0: 3300 * j, dur: 0.05, vol: 0.05, at: 0.02 });
       noise({ dur: 0.05, vol: 0.05, type: 'highpass', f0: 5000 });
       break;
+    case 'violet':   // cristalino y cortante
+      tone({ type: 'triangle', f0: 1200 * j, f1: 700 * j, dur: 0.09, vol: 0.13 });
+      tone({ type: 'sine', f0: 2400 * j, f1: 2600 * j, dur: 0.08, vol: 0.06, at: 0.01 });
+      break;
+    case 'emerald':  // gloop ácido
+      tone({ type: 'sine', f0: 300 * j, f1: 160 * j, dur: 0.14, vol: 0.24 });
+      noise({ dur: 0.12, vol: 0.07, type: 'bandpass', f0: 1800, f1: 900, q: 2 });
+      break;
     default:      // menta: bloop básico
       tone({ type: 'sine', f0: 380 * j, f1: 820 * j, dur: 0.09, vol: 0.2 });
       tone({ type: 'sine', f0: 190 * j, f1: 260 * j, dur: 0.06, vol: 0.1 });
@@ -391,6 +399,20 @@ export function sfxReaction(kind) {
     noise({ dur: 0.55, vol: 0.24, type: 'bandpass', f0: 5200, f1: 1600, q: 0.7 });
     tone({ type: 'sine', f0: 160, f1: 45, dur: 0.4, vol: 0.4 });
     noise({ dur: 0.2, vol: 0.2, type: 'lowpass', f0: 1200, f1: 200 });
+  } else if (kind === 'crystal') {   // hielo que cruje
+    noise({ dur: 0.3, vol: 0.18, type: 'highpass', f0: 6000, f1: 2500 });
+    for (let i = 0; i < 4; i++) tone({ type: 'triangle', f0: 2600 - i * 300, at: i * 0.04, dur: 0.12, vol: 0.07 });
+  } else if (kind === 'nova') {      // succión y estallido
+    tone({ type: 'sawtooth', f0: 90, f1: 420, dur: 0.8, vol: 0.08, filter: { f: 900 } });
+    tone({ type: 'sine', f0: 200, f1: 40, at: 0.85, dur: 0.45, vol: 0.4 });
+    noise({ dur: 0.4, vol: 0.22, type: 'lowpass', f0: 1800, f1: 200, at: 0.85 });
+  } else if (kind === 'acid') {      // burbujeo tóxico
+    for (let i = 0; i < 6; i++) tone({ type: 'sine', f0: 200 + Math.random() * 300, f1: 500 + Math.random() * 400, at: i * 0.06, dur: 0.07, vol: 0.1 });
+    noise({ dur: 0.5, vol: 0.1, type: 'bandpass', f0: 1400, f1: 600, q: 1.5 });
+  } else if (kind === 'eclipse') {   // golpe profundo y coro
+    tone({ type: 'sine', f0: 120, f1: 30, dur: 0.7, vol: 0.5 });
+    noise({ dur: 0.5, vol: 0.18, type: 'lowpass', f0: 900, f1: 120 });
+    [0, 3, 7].forEach((s2, i) => tone({ type: 'triangle', f0: hz(s2, 440), at: 0.1 + i * 0.04, dur: 0.6, vol: 0.07 }));
   } else {
     tone({ type: 'triangle', f0: 330, f1: 660, dur: 0.35, vol: 0.14, curve: 'lin' });
     for (let i = 0; i < 5; i++) tone({ type: 'sine', f0: 500 + Math.random() * 500, f1: 900 + Math.random() * 600, at: 0.05 + i * 0.06, dur: 0.06, vol: 0.07 });

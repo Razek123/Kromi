@@ -17,7 +17,10 @@ export const coins = pool;
 export function dropCoins(x, y, n, rain = false, value = 1) {
   for (let i = 0; i < n; i++) {
     const c = pool.get();
-    if (!c) return;
+    if (!c) {   // pool lleno: el valor que falta se suma a una moneda ya en juego (nunca se pierde Esencia)
+      if (pool.count) pool.items[pool.count - 1].v += value * (n - i);
+      return;
+    }
     const a = rand(0, TAU), s = rain ? rand(30, 260) : rand(60, 150);
     c.x = x + (rain ? Math.cos(a) * rand(0, 60) : 0); c.y = y + (rain ? Math.sin(a) * rand(0, 40) : 0);
     c.vx = Math.cos(a) * s; c.vy = Math.sin(a) * s * 0.7;

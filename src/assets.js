@@ -44,6 +44,7 @@ const MANIFEST = {
   portalAlquimia: 'portal_alquimia.webp',
   portalTinta: 'portal_tinta.webp',
   crystalProp: 'prop-crystal.webp',
+  crystalGround: 'tile-crystal.webp',   // piel de la arena del Jardín de Cristal (world.js)
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
@@ -66,7 +67,7 @@ export const PORTAL_IMG = { luz: 'portal_luz.webp', alquimia: 'portal_alquimia.w
 const thumbs = {};
 export function spriteThumb(key) {
   if (thumbs[key]) return thumbs[key];
-  const s = sprites[key];
+  const s = sprites[key] || atlases[key]?.move?.[0];   // sin sprite fijo: primer cuadro del atlas
   if (!s) return null;               // aún cargando o sin sprite: se reintenta la próxima vez
   try { thumbs[key] = s.cv.toDataURL(); } catch { return null; }
   return thumbs[key];
@@ -98,6 +99,7 @@ export const atlases = {};
 export let kromiAtlas = null;
 export let grassTile = null;    // canvas repetible sin costuras | null
 export const GRASS_TILE_SIZE = 256; // tamaño del tile en unidades lógicas
+export let crystalTile = null;  // suelo de cristal (repetible) | null
 export let stoneTile = null;    // tile-stone.webp ya es repetible: solo se reduce
 export const STONE_TILE_SIZE = 200;
 export let logoImg = null;      // logo de la pantalla de título (precargado y decodificado)
@@ -216,8 +218,9 @@ export async function loadAssets(pixelRatio) {
       continue;
     }
     try {
-      if (k === 'grass') {
-        grassTile = seamless(downscale(img, Math.round(GRASS_TILE_SIZE * Math.min(2, pr))));
+      if (k === 'grass' || k === 'crystalGround') {
+        const t = seamless(downscale(img, Math.round(GRASS_TILE_SIZE * Math.min(2, pr))));
+        if (k === 'grass') grassTile = t; else crystalTile = t;
         continue;
       }
       if (k === 'stone') {

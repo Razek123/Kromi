@@ -17,7 +17,7 @@ import { props, initProps, propVisible, drawProp, drawPropShadow } from './props
 import { walls, wallVisible, drawWall, drawWallShadow, initWorldWalls } from './walls.js';
 import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePortal, bossPortal, riftPortals, activateBossPortal } from './portals.js';
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
-import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
+import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
 import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
@@ -147,6 +147,7 @@ setDungeonHooks({
     if (name === 'win') {
       track('arena');
       if (d === 'assault') addXp(XP.assault);
+      if (d === 'garden') addXp(XP.garden);
       if (d === 'boss') { grantBossCrown(); syncBossPortal(); }
     } else if (name === 'purify') addXp(XP.rift);
     else if (name === 'abyssWave') addXp(XP.abyssWave);
@@ -164,7 +165,7 @@ function syncMusic() {
   const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
   if (fight && dungeon.bossFight && dungeon.state === 'pre') return;   // el tema de Jefe arranca con su entrada
   setMusic(fight ? (dungeon.bossFight || bossRoom ? 'boss' : 'combat') : 'calm');
-  if (fight && dungeon.bossFight) setBossPhase2(!!dungeon.boss?.p2);
+  if (fight && (dungeon.bossFight || dungeon.queen)) setBossPhase2(!!(dungeon.boss || dungeon.queen)?.p2);
 }
 
 // ---------- Pausa y tienda ----------
@@ -469,6 +470,7 @@ function render() {
   }
   drawProjectiles(ctx);
   drawInk(ctx);
+  drawDungeonFx(ctx, time);
   drawEnemyBars(ctx);
   if (state === 'play') drawStatusBar(ctx, player, time, dungeon.active && !dungeon.busy);
   drawReactionOverlay(ctx, time);

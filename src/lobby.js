@@ -36,6 +36,9 @@ const MODES = [
     lock: () => (save.purified.length < 2 ? 'Purifica las 2 Grietas' : '') },
   { id: 'abyss', name: 'ABISMO INFINITO', desc: '', img: 'portal-grieta.webp', c: '#3B2D54',
     lock: () => (!save.boss ? 'Vence al Tintero Mayor' : '') },
+  // Mundo 2: incursión de 5 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
+  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 5 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
+    lock: () => (!save.boss && !save.tryW2 ? 'Vence al Tintero Mayor' : '') },
 ];
 const modeLock = (m) => m.lock?.() || '';
 
@@ -232,6 +235,7 @@ export function refreshLobby() {
     b.classList.toggle('locked', !!why);
     b.querySelector('.why').textContent = why;
     if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
+    if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 5 salas · Jefa: la Reina';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
   for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
@@ -434,6 +438,7 @@ function buildSettings() {
       <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
       <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
       <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
+      <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
       <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
       <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
       <button class="reset" type="button">Reiniciar progreso</button>
@@ -451,6 +456,10 @@ function buildSettings() {
   set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
+  set.querySelector('[data-k="w2"]').onclick = () => {
+    save.tryW2 = !save.tryW2; writeSave(); sfxTap(); paintSettings(); refreshLobby();
+    if (save.tryW2 && !save.boss) showToast('MUNDO 2 ABIERTO', 'El Jardín de Cristal ya se puede jugar desde el Santuario.', 2.4);
+  };
   set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
@@ -462,6 +471,7 @@ function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
   set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
+  set.querySelector('[data-k="w2"]').classList.toggle('on', save.tryW2 || save.boss);
   set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
 }
 function openSettings() {

@@ -20,6 +20,8 @@ const ICONS = {
   red: `<svg viewBox="-20 -22 40 44"><path d="M0-18L9-9V9L0 18L-9 9V-9Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-18L9-9V9L0 18Z" fill="rgba(35,33,54,.18)"/></svg>`,
   cyan: `<svg viewBox="-20 -22 40 44"><path d="M0-17L11-3L0 16L-11-3Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-17L11-3L0 16L2-3Z" fill="rgba(35,33,54,.18)"/></svg>`,
   gold: `<svg viewBox="-20 -22 40 44"><g stroke="${O}" stroke-width="3.2" fill="#fff"><circle cx="-6" cy="4" r="7.5"/><circle cx="6" cy="4" r="7.5"/><circle cx="0" cy="-4" r="8"/></g><ellipse cx="4" cy="-14" rx="6" ry="3" fill="#57B34B" stroke="${O}" stroke-width="2.5" transform="rotate(-28 4 -14)"/></svg>`,
+  violet: `<svg viewBox="-20 -22 40 44"><path d="M0-19L7-6L5 14L0 18L-5 14L-7-6Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M0-19L7-6L5 14L0 18Z" fill="rgba(35,33,54,.18)"/></svg>`,
+  emerald: `<svg viewBox="-20 -22 40 44"><path d="M-7-15H7L13-4L0 17L-13-4Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-13-4H13" stroke="${O}" stroke-width="2.5"/><path d="M7-15L13-4L0 17Z" fill="rgba(35,33,54,.18)"/></svg>`,
   mint: `<svg viewBox="-20 -22 40 44"><path d="M0-17C8-6 12 0 12 6A12 12 0 0 1-12 6C-12 0-8-6 0-17Z" fill="#fff" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/></svg>`,
   heart: `<svg viewBox="-20 -20 40 40"><path d="M0 15C-20 2-16-14-6-14C-2-14 0-10 0-8C0-10 2-14 6-14C16-14 20 2 0 15Z" fill="#FF4D6D" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="-7" cy="-7" rx="4" ry="2.4" fill="#fff" transform="rotate(-30 -7 -7)"/></svg>`,
   drop: `<svg viewBox="-20 -22 40 44"><path d="M0-17C8-6 12 0 12 6A12 12 0 0 1-12 6C-12 0-8-6 0-17Z" fill="#4B3470" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="-4" cy="2" rx="2.5" ry="4" fill="#C9A8FF"/></svg>`,
@@ -304,8 +306,9 @@ export function showBossIntro(o, dur = 1.9) {
   introTimer = setTimeout(() => E.classList.add('hidden'), dur * 1000);
 }
 
-export function bossBar(on) {
+export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (!el.boss) return;
+  if (on) el.boss.querySelector('.name').textContent = name;
   el.boss.classList.toggle('hidden', !on);
   document.body.classList.toggle('bossfight', on);
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
@@ -518,9 +521,12 @@ export function updateHud(player, playTime, fps, dt, info) {
   toggle(el.rainbow, 'active', beam.active, 'active');
   toggle(el.label, 'show', player.rainbowReady && !beam.active, 'label');
   const cap = player.stomachMax;
-  setVar(el.rainbow, '--pr', Math.min(1, player.stomach.red / cap).toFixed(2), 'pr');
-  setVar(el.rainbow, '--pc', Math.min(1, player.stomach.cyan / cap).toFixed(2), 'pc');
-  setVar(el.rainbow, '--pg', Math.min(1, player.stomach.gold / cap).toFixed(2), 'pg');
+  // Anillo del Rayo: un tercio por cada color equipado (PALETA)
+  for (let i = 0; i < 3; i++) {
+    const k = PIGMENT_KEYS[i];
+    setVar(el.rainbow, '--p' + i, Math.min(1, (player.stomach[k] || 0) / cap).toFixed(2), 'p' + i);
+    if (last['rc' + i] !== k) { last['rc' + i] = k; el.rainbow.style.setProperty('--c' + i, PIGMENTS[k]?.color || '#5C5677'); }
+  }
   if (beam.active) setVar(el.rainbow, '--pt', (beam.t / beam.dur).toFixed(3), 'pt');
 
   // Joystick de movimiento (px CSS): en reposo se muestra tenue abajo a la izquierda

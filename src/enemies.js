@@ -2,6 +2,8 @@
 //  - gotero: perseguidor rápido; de cerca se infla 0,3 s y da un saltito (embestida corta).
 //  - bruto: lento, pesado y con mucha vida; baja los cuernos 0,45 s y embiste.
 //  - manchador: mantiene distancia media (180–260), se infla 0.4 s (aviso) y escupe tinta esquivable.
+//  - prismato (Mundo 2): igual que el Manchador, pero dispara una ráfaga de 2 esquirlas de cristal.
+//  - reina: la Reina de Cristal (jefa del Jardín, IA en queen.js).
 // Animación frame-by-frame desde sus atlas (animator.js): el golpe/disparo cae justo en el frame 3, y al
 // morir reproducen la salpicadura y el charco antes de desvanecerse. Sin atlas: sprite fijo o vectorial.
 // Parpadeo blanco (silueta cacheada), rebote de escala al impacto y números de daño flotantes.
@@ -23,6 +25,7 @@ import { hurtPlayer } from './player.js';
 import { portals } from './portals.js';
 import { sfxHit, sfxKill } from './audio.js';
 import { initBoss, updateBoss, drawBoss, drawBossShadow } from './boss.js';
+import { initQueen, updateQueen } from './queen.js';
 import { hitStop } from './fx.js';
 
 export const enemies = [];
@@ -48,6 +51,7 @@ export function spawnEnemy(type, x, y, o = {}) {
     // Animación: aviso (tell/tellDur) → golpe (goT, frame 3) → recuperación (recT); embestida (lunge)
     an: makeEnemyAnim(e.an || {}), dieT: 0, tellDur: T.tell || 0, goT: 0, recT: 0, recDur: 0,
     lunge: false, ldx: 0, ldy: 0, lungeCd: rand(0.8, 1.8),
+    burstLeft: 0, burstT: 0, frozen: 0,
   });
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
@@ -55,6 +59,7 @@ export function spawnEnemy(type, x, y, o = {}) {
   e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
   if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
   if (type === 'tintero') initBoss(e);
+  else if (type === 'reina') initQueen(e);
   enemies.push(e);
   return e;
 }
@@ -89,7 +94,7 @@ export function removeZoneEnemies(z) {
 
 function flushDamage(t) {
   if (t.dmgAcc <= 0) return;
-  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.type === 'bruto' ? 1.75 : 1.5;
+  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.type === 'reina' ? 2.6 : t.type === 'bruto' ? 1.75 : 1.5;
   damageNumber(t.x + (t.type === 'tintero' ? rand(-30, 30) : 0), t.y - t.r * up, t.dmgAcc, t.dmgColor, t.dmgAcc >= 30);
   t.dmgAcc = 0;
 }
@@ -127,8 +132,9 @@ export function updateEnemies(dt, pl, mode) {
     if (e.dmgT <= 0) { flushDamage(e); e.dmgT = 0.22; }
 
     if (e.type === 'tintero') { e.aggro = true; updateBoss(e, dt, pl); continue; }
-    if (e.stun > 0) {   // aturdido por la embestida de Kromi: se queda quieto y sin pegar
-      e.stun -= dt; e.tell = 0; e.kingTell = 0; e.goT = e.recT = 0; e.lunge = false;
+    if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
+    if (e.stun > 0) {   // aturdido por la embestida de Kromi (o congelado por Cristalización): quieto y sin pegar
+      e.stun -= dt; e.frozen = Math.max(0, e.frozen - dt); e.burstLeft = 0; e.tell = 0; e.kingTell = 0; e.goT = e.recT = 0; e.lunge = false;
       const k = 1 - Math.exp(-6 * dt);
       e.vx -= e.vx * k; e.vy -= e.vy * k;
       e.x = clamp(e.x + e.vx * dt, M, area.w - M); e.y = clamp(e.y + e.vy * dt, M, area.h - M);
@@ -161,7 +167,7 @@ export function updateEnemies(dt, pl, mode) {
     let tx = 0, ty = 0; // velocidad deseada
     const sp = T.speed * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);
     if (e.aggro) {
-      if (e.type === 'manchador') {
+      if (T.shotSpeed) {   // a distancia: Manchador (1 bola de tinta) y Prismato (ráfaga de esquirlas)
         e.strafeT -= dt;
         if (e.strafeT <= 0) { e.strafe = -e.strafe; e.strafeT = rand(1.5, 3); }
         let rad = 0;
@@ -173,10 +179,18 @@ export function updateEnemies(dt, pl, mode) {
           tx = ty = 0;
           e.tell -= dt;
           if (e.tell <= 0) {
-            fireInk(e.x + nx * e.r * 0.7, e.y - e.r * 0.25 + ny * e.r * 0.5, nx, ny, T.shotSpeed, T.dmg);
+            fireInk(e.x + nx * e.r * 0.7, e.y - e.r * 0.25 + ny * e.r * 0.5, nx, ny, T.shotSpeed, T.dmg, T.burst ? 1 : 0);
+            if (T.burst) { e.burstLeft = T.burst - 1; e.burstT = T.gap; }
             e.vx -= nx * 90; e.vy -= ny * 90; e.hit = 0.8;
             attackGo(e, 0.14, 0.24);   // frame 3 (escupe) justo ahora, luego frame 4
             e.shootCd = rand(T.cdMin, T.cdMax);
+          }
+        } else if (e.burstLeft > 0) {   // resto de la ráfaga del Prismato (apunta de nuevo a Kromi)
+          tx = ty = 0;
+          if ((e.burstT -= dt) <= 0) {
+            e.burstLeft--; e.burstT = T.gap;
+            fireInk(e.x + nx * e.r * 0.7, e.y - e.r * 0.25 + ny * e.r * 0.5, nx, ny, T.shotSpeed, T.dmg, 1);
+            e.hit = 0.6; attackGo(e, 0.12, 0.2);
           }
         } else {
           e.shootCd -= dt;
@@ -224,7 +238,7 @@ export function updateEnemies(dt, pl, mode) {
     collideProps(e, 0, e.r * 0.8);
 
     // Daño por contacto
-    if (e.aggro && e.type !== 'manchador' && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
+    if (e.aggro && !T.shotSpeed && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
       if (hurtPlayer(e.king ? T.dmg + KS.dmgBonus : T.dmg, nx, ny, T.mass)) {
         e.atkCd = 0.9;
         e.vx -= nx * 160 / T.mass; e.vy -= ny * 160 / T.mass;
@@ -261,7 +275,7 @@ function stepAttack(e, dt) {
 export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (!t.alive) return;
   if (t.invul) { if (!o.quiet) burst(t.x - dx * t.r * 0.6, t.y - dy * t.r * 0.3, '#ffffff', 3, 120, { size: 3 }); return; }
-  if (t.type === 'tintero') { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
+  if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
   t.hp -= amt;
   t.flash = 1;
@@ -284,13 +298,13 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
 
 function killEnemy(t, color, o = {}) {
   if (t.type === 'bruto' && (o.beam || o.crit || t.king)) { hitStop(t.king ? 0.09 : 0.035); haptic(30); }
-  if (t.type === 'tintero') { hitStop(0.16); t.z = 0; }
+  if (t.T.boss) { hitStop(0.16); t.z = 0; }
   flushDamage(t);
   t.alive = false;
   t.tell = 0; t.kingTell = 0; t.goT = t.recT = 0; t.lunge = false;
   t.dieT = enemyDieTime(t.type);   // se retira al terminar la animación de derrota (updateEnemies)
   if (t.respawn) t.deadT = TUNING.worldRespawn;
-  t.mark = null; t.shield = null; t.stun = 0;
+  t.mark = null; t.shield = null; t.stun = 0; t.frozen = 0; t.burstLeft = 0;
   const big = t.type === 'bruto';
   sfxKill(big);
   splash(t.x, t.y, t.r * 1.6, color);
@@ -368,7 +382,8 @@ export function drawEnemy(ctx, t, time, player) {
   ctx.globalAlpha = A0;
   ctx.drawImage(fr.cv, X, Y, W, H);
   if (tell) { ctx.globalAlpha = A0 * tell * 1.4; ctx.drawImage(silhouette(fr, '#FF4FA3'), X, Y, W, H); }
-  if (t.slow > 0 && live) { ctx.globalAlpha = 0.42; ctx.drawImage(silhouette(fr, COLORS.cyan), X, Y, W, H); }
+  if (t.frozen > 0 && live) { ctx.globalAlpha = 0.6; ctx.drawImage(silhouette(fr, '#CDEFFF'), X, Y, W, H); }
+  else if (t.slow > 0 && live) { ctx.globalAlpha = 0.42; ctx.drawImage(silhouette(fr, COLORS.cyan), X, Y, W, H); }
   if (t.flash > 0) { ctx.globalAlpha = A0 * Math.min(1, t.flash * 1.25); ctx.drawImage(silhouette(fr, '#ffffff'), X, Y, W, H); }
   ctx.globalAlpha = 1;
   ctx.restore();
@@ -415,7 +430,14 @@ function drawExtras(ctx, t, time, top) {
     }
     ctx.restore();
   }
-  if (t.stun > 0) {
+  if (t.frozen > 0) {   // Cristalización: cristales de hielo sobre la cabeza
+    ctx.lineWidth = 2.5; ctx.strokeStyle = OUT;
+    for (let i = -1; i <= 1; i++) {
+      const x = t.x + i * t.r * 0.45, y = top + 2 - (i ? 0 : 8), h = i ? 14 : 20;
+      ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + 6, y - h * 0.4); ctx.lineTo(x, y); ctx.lineTo(x - 6, y - h * 0.4); ctx.closePath();
+      ctx.fillStyle = i ? '#BFEFFF' : '#E6F8FF'; ctx.fill(); ctx.stroke();
+    }
+  } else if (t.stun > 0) {
     for (let i = 0; i < 3; i++) {
       const a = time * 6 + (i / 3) * TAU, x = t.x + Math.cos(a) * t.r * 0.7, y = top - 6 + Math.sin(a) * t.r * 0.22;
       sparklePath(ctx, x, y, 8, a);
@@ -427,7 +449,7 @@ function drawExtras(ctx, t, time, top) {
 // Barra de vida tipo píldora (después del Y-sort para que no la tapen los props).
 export function drawEnemyBars(ctx) {
   for (const t of enemies) {
-    if (!t.alive || t.hp >= t.max || t.type === 'tintero') continue; // el jefe usa la barra grande del HUD
+    if (!t.alive || t.hp >= t.max || t.T.boss) continue; // el jefe usa la barra grande del HUD
     const w = t.r * 1.6, h = 7, x = t.x - w / 2, y = enemyTop(t) - 12;
     ctx.fillStyle = OUT; ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 5); ctx.fill();
     ctx.fillStyle = COLORS.red; ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w * t.hp / t.max), h, 3.5); ctx.fill();

@@ -5,7 +5,7 @@
 export const TINTERO = {
   id: 'tintero',
   // Estadísticas base (se fusionan en ENEMY.tintero)
-  stats: { r: 60, hp: 1800, speed: 58, accel: 2, dmg: 18, mass: 14, sw: 3.5, base: 0.85, faceL: false, coins: 0 },
+  stats: { r: 60, hp: 1800, speed: 58, accel: 2, dmg: 18, mass: 14, sw: 3.5, base: 0.85, faceL: false, coins: 0, boss: true },
   // Patrones de ataque (boss.js)
   ai: {
     speed2: 92,                        // fase 2 (<50 % PV): más rápido
@@ -31,7 +31,26 @@ export const BRUTO_REY = {
   intro: { title: '¡EL BRUTO REY!', sub: 'Esquiva su onda de tinta', sprite: 'bruto', crown: true, color: '#FF4D6D' },
 };
 
-export const BOSSES = { tintero: TINTERO, brutoRey: BRUTO_REY };
+// La Reina de Cristal — jefa de la Sala 5 del Jardín de Cristal (Mundo 2). IA en queen.js.
+//  Fase 1 (100–50 %): flota tras Kromi, abanico de 3 esquirlas y Rayo Prisma con carril de aviso.
+//  Fase 2 (<50 %):    más rápida, Nova (anillo de esquirlas + estallido cercano) e invoca Prismatos.
+export const REINA = {
+  id: 'reina',
+  stats: { r: 56, hp: 2100, speed: 70, accel: 2.2, dmg: 16, mass: 12, sw: 3.3, base: 0.85, faceL: false, coins: 0, boss: true },
+  ai: {
+    speed2: 96,
+    fanCd: 2.6, fanTell: 0.45, fanN: 3, fanSpread: 0.28, shardSpeed: 300, shardDmg: 11,
+    beamCd: 4.2, beamTell: 1.0, beamTime: 0.6, beamLen: 900, beamW: 46, beamDmg: 22,
+    novaCd: 5.2, novaTell: 0.95, novaN: 14, novaSpeed: 240, novaR: 165, novaDmg: 20,
+    summonCd: 10, maxAdds: 3, roar: 1.3,
+  },
+  intro: { title: '¡LA REINA DE CRISTAL!', sub: 'Soberana del Jardín', sprite: 'reina', crown: false, color: '#7FDBFF' },
+  hpBarName: 'REINA DE CRISTAL',
+  escort: { prismato: 2 },
+  reward: { first: 220, again: 80 },   // Esencia: primera victoria / revancha
+};
+
+export const BOSSES = { tintero: TINTERO, brutoRey: BRUTO_REY, reina: REINA };
 
 // Bloqueo de controles durante la entrada del jefe (s)
 export const BOSS_INTRO_LOCK = 1.4;

@@ -8,7 +8,7 @@ import { COLORS } from './config.js';
 import { sfxFanfare, sfxDeny, sfxTap } from './audio.js';
 import { haptic } from './fx.js';
 import { save, PALETTE_ALL } from './storage.js';
-import { ALCH_KINDS, ALCH_INFO, ALCH_MAX, PARRY_HINT, reactionUnlocked, parryUnlocked, alchLevel, alchCost, statText, buyAlchemy } from './alchemy.js';
+import { ALCH_KINDS, ALCH_INFO, REAC_ICON, ALCH_MAX, PARRY_HINT, reactionUnlocked, parryUnlocked, alchLevel, alchCost, statText, buyAlchemy } from './alchemy.js';
 import { PAL_INFO, PALETTE_SIZE, colorUnlocked, unlockedColors, equippedColor, toggleColor, activeReactions, applyPalette } from './palette.js';
 import { maybeTutorial } from './unlocks.js';
 
@@ -23,7 +23,6 @@ const ICON = {
 
 let root = null, closeCb = null, getPlayer = null, sub = 'stats', inLobby = false;
 const cards = {};
-const REAC_ICON = { steam: '💨', storm: '⚡', solar: '☀️' };
 const dot = (c) => `<i class="cdot" style="background:${PAL_INFO[c]?.color || COLORS[c]}"></i>`;
 
 export function initShop(playerRef) {
@@ -166,9 +165,9 @@ function flashNote(r) {
   const n = root.querySelector('.view-pal .note');
   if (!n) return;
   n.textContent = !inLobby ? 'Cambia tu paleta en el Santuario, antes de jugar'
-    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta y Esmeralda llegan en el Mundo 2'
+    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta y Esmeralda se ganan en el Jardín de Cristal'
       : save.palette.length >= PALETTE_SIZE ? 'Paleta llena: quita un color para cambiarlo' : 'Necesitas 3 colores equipados')
-    : r === 'locked' ? 'Ese color llega con el Mundo 2' : n.textContent;
+    : r === 'locked' ? 'Ese color se gana en el Jardín de Cristal (Mundo 2)' : n.textContent;
   n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
   clearTimeout(noteT);
   noteT = setTimeout(() => renderPal(), 2200);

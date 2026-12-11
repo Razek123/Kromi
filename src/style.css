@@ -212,9 +212,9 @@ body.kbm #dpad { display: none; }
 #btn-rainbow .ring {
   position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(
-    #FF4D6D 0deg calc(var(--pr, 0) * 116deg), #5C5677 0 120deg,
-    #29C5F6 120deg calc(120deg + var(--pc, 0) * 116deg), #5C5677 0 240deg,
-    #FFD23F 240deg calc(240deg + var(--pg, 0) * 116deg), #5C5677 0 360deg);
+    var(--c0, #FF4D6D) 0deg calc(var(--p0, 0) * 116deg), #5C5677 0 120deg,
+    var(--c1, #29C5F6) 120deg calc(120deg + var(--p1, 0) * 116deg), #5C5677 0 240deg,
+    var(--c2, #FFD23F) 240deg calc(240deg + var(--p2, 0) * 116deg), #5C5677 0 360deg);
 }
 #btn-rainbow .core {
   position: absolute; inset: 17%;
@@ -1217,6 +1217,7 @@ body:not(.kbm) #bless .key { display: none; }
 #unlock .rec { display: flex; align-items: center; gap: calc(var(--u) * 5); font: 900 calc(var(--u) * 14) / 1 system-ui, sans-serif; }
 #unlock .rec span { margin-left: calc(var(--u) * 4); color: #6B6585; }
 #unlock .udot { display: inline-block; width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: 50%; border: calc(var(--u) * 3) solid var(--out); }
+#unlock .ex .udot { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-width: calc(var(--u) * 2); vertical-align: -6%; margin: 0 calc(var(--u) * 1); }
 #unlock p { margin: 0; font: 800 calc(var(--u) * 13.5) / 1.3 system-ui, sans-serif; }
 #unlock p.ex { font-weight: 700; font-size: calc(var(--u) * 12); color: #4A4562; background: #fff; border-radius: calc(var(--u) * 12); padding: calc(var(--u) * 7) calc(var(--u) * 9); border: calc(var(--u) * 2) solid #E4DEF3; }
 #unlock p.ex img.mini { width: calc(var(--u) * 20); height: calc(var(--u) * 20); vertical-align: middle; }

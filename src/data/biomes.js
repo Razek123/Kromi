@@ -1,7 +1,7 @@
 // Biomas (datos puros): paleta del suelo, texturas, decorado, props, plantilla de arena, enemigos y música.
 // El motor (world.js, assets.js, dungeon.js, enemies.js, music.js) lee el bioma activo desde aquí.
 // Mundo 2: añadir su objeto a BIOMES y activarlo con setBiome('id') antes de generar el mapa.
-import { TINTERO, BRUTO_REY } from './bosses.js';
+import { TINTERO, BRUTO_REY, REINA } from './bosses.js';
 
 export const PRADERA = {
   id: 'pradera',
@@ -61,7 +61,33 @@ export const PRADERA = {
   music: { calm: 'calm', combat: 'combat', boss: 'boss' },   // pistas de music.js
 };
 
-export const BIOMES = { pradera: PRADERA };
+// Mundo 2 — Jardín de Cristal. Es una incursión de 5 salas lanzada desde el Santuario: reutiliza la
+// arena de combate con su propia "piel" (suelo de cristal y cristales como cobertura, world.js →
+// setArenaSkin) y su propia fauna. Se desbloquea al vencer al Tintero (o con "Probar Mundo 2").
+export const JARDIN = {
+  id: 'jardin',
+  name: 'Jardín de Cristal',
+  world: 2,
+  tiles: { ground: 'tile-crystal.webp' },
+  props: { cover: 'crystalProp' },
+  // Prismato: guarda distancia como el Manchador, pero dispara una ráfaga de 2 esquirlas de cristal
+  enemies: {
+    prismato: { r: 25, hp: 85, speed: 100, accel: 3.5, dmg: 11, mass: 1.4, sw: 2.75, base: 0.85, faceL: false, coins: 3,
+      near: 190, far: 290, cdMin: 2.1, cdMax: 3.0, tell: 0.45, shotSpeed: 290, burst: 2, gap: 0.17 },
+  },
+  // Oleadas de las salas (Combate 1, Combate 2, Élite); la Sala 5 es la Reina con su escolta
+  waves: [
+    { prismato: 3, gotero: 3 },
+    { prismato: 4, gotero: 2, manchador: 1 },
+    { prismato: 5, manchador: 2, bruto: 1 },
+  ],
+  // Colores que se ganan al superar cada sala (índice de sala → color)
+  colorRewards: { 1: 'violet', 3: 'emerald' },
+  roomBoss: REINA,
+  music: { calm: 'calm', combat: 'combat', boss: 'boss' },
+};
+
+export const BIOMES = { pradera: PRADERA, jardin: JARDIN };
 export let BIOME = PRADERA;
 export function setBiome(id) { if (BIOMES[id]) BIOME = BIOMES[id]; return BIOME; }
 
