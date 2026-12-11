@@ -1,7 +1,8 @@
-// MEJORAS (DOM + CSS caramelo), con 3 sub-pestañas arriba:
+// MEJORAS (DOM + CSS caramelo), con 4 sub-pestañas arriba:
 //  - ESTADÍSTICAS: las 5 mejoras del GDD §8 (se aplican en el acto a Kromi y se guardan).
 //  - ALQUIMIA: fórmulas ilustradas de las Reacciones + mejora permanente (Daño/Radio) con Esencia.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
+//  - EVOLUCIONES (x/4): las Cartas Dúo Doradas descubiertas y sus 2 requisitos (antes en el Códice).
 import { UPGRADES, UPGRADE_IDS, MAX_LEVEL, level, nextCost, buyUpgrade } from './upgrades.js';
 import { ESSENCE_URL, REAC_IMG, DASH_IMG, imgOr } from './assets.js';
 import { COLORS } from './config.js';
@@ -11,6 +12,7 @@ import { save, PALETTE_ALL } from './storage.js';
 import { ALCH_KINDS, ALCH_INFO, REAC_ICON, ALCH_MAX, PARRY_HINT, reactionUnlocked, parryUnlocked, alchLevel, alchCost, statText, buyAlchemy } from './alchemy.js';
 import { PAL_INFO, PALETTE_SIZE, colorUnlocked, unlockedColors, equippedColor, toggleColor, activeReactions, applyPalette } from './palette.js';
 import { maybeTutorial } from './unlocks.js';
+import { EVOS, evoFile } from './evolutions.js';
 
 const O = COLORS.outline;
 const ICON = {
@@ -38,6 +40,7 @@ export function initShop(playerRef) {
           <button type="button" data-s="stats">ESTADÍSTICAS</button>
           <button type="button" data-s="alch">ALQUIMIA</button>
           <button type="button" data-s="pal">PALETA <span class="pc">(3/3)</span></button>
+          <button type="button" data-s="evo">EVOLUCIONES <span class="ec">(0/4)</span></button>
         </div>
         <div class="bal candy"><img src="${ESSENCE_URL}" alt=""><b>0</b></div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
@@ -56,6 +59,7 @@ export function initShop(playerRef) {
       </div>
       <div class="list scroll view-alch hidden"></div>
       <div class="view-pal hidden"></div>
+      <div class="list scroll view-evo hidden"></div>
     </div>`;
   document.body.appendChild(root);
   root.querySelector('.x').onclick = () => { sfxTap(); closeShop(); };
@@ -96,9 +100,10 @@ export function initShop(playerRef) {
 function setSub(s) {
   sub = s;
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
-  for (const v of ['stats', 'alch', 'pal']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
+  for (const v of ['stats', 'alch', 'pal', 'evo']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
   if (s === 'stats') render();
   else if (s === 'alch') { renderAlch(); maybeTutorial(); }
+  else if (s === 'evo') renderEvo();
   else renderPal();
   const v = root.querySelector('.view-' + s);
   if (v) v.scrollTop = 0;
@@ -197,7 +202,19 @@ function renderPal() {
     <div class="pright"><div class="rh">REACCIONES ACTIVAS</div><div class="rlist scroll">${rx}</div></div>`;
   paintSeg();
 }
-function paintSeg() { root.querySelector('.seg .pc').textContent = `(${save.palette.length}/${PALETTE_SIZE})`; }
+function paintSeg() {
+  root.querySelector('.seg .pc').textContent = `(${save.palette.length}/${PALETTE_SIZE})`;
+  root.querySelector('.seg .ec').textContent = `(${save.evos.length}/${EVOS.length})`;
+}
+
+// EVOLUCIONES: tarjetas de las Cartas Dúo Doradas (2 columnas); bloqueadas muestran solo sus requisitos
+function renderEvo() {
+  root.querySelector('.view-evo').innerHTML = `<div class="count">Evoluciones <b>${save.evos.length}/${EVOS.length}</b> · reúne sus 2 requisitos en una Grieta, Asalto o el Abismo</div>` + EVOS.map((E) => {
+    const got = save.evos.includes(E.id);
+    return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), E.icon)}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
+      ${got ? `<span>${E.desc()}</span>` : ''}<i>Requisitos: ${E.req}</i></div></div>`;
+  }).join('');
+}
 
 // o.sub: sub-pestaña inicial · o.lobby: desde el Santuario (la Paleta solo se cambia ahí)
 export function openShop(onClose, o = {}) {

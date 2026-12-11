@@ -642,12 +642,22 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
   border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 6); animation: dotBeat 1.4s ease-in-out infinite;
 }
 
-/* Códice › Evoluciones (v3.5) */
-#codex .frag.evo .pic { background: #3A2A12; border-color: #FFD23F; box-shadow: 0 0 calc(var(--u) * 10) rgba(255, 210, 63, .6); }
-#codex .frag.evo.lock .pic { background: #4A4458; border-color: #8E86A8; box-shadow: none; }
-#codex .frag.evo .t i { display: block; font-style: normal; font-weight: 800; font-size: calc(var(--u) * 9); color: #8A5A00; margin-top: calc(var(--u) * 3); }
-#codex .head .seg { flex-basis: calc(var(--u) * 440); }
-#codex .seg button { font-size: calc(var(--u) * 11); }
+/* MEJORAS › EVOLUCIONES (antes en el Códice): tarjetas en 2 columnas */
+#shop .view-evo { gap: calc(var(--u) * 9) calc(var(--u) * 10); }
+#shop .view-evo .count { grid-column: 1 / -1; font: 800 calc(var(--u) * 12.5) / 1.2 system-ui, sans-serif; color: #6B6585; text-align: center; }
+#shop .view-evo .count b { color: #9B5DE5; }
+#shop .evo { display: flex; gap: calc(var(--u) * 10); align-items: center; text-align: left; border-radius: calc(var(--u) * 16); background: #fff; padding: calc(var(--u) * 9) calc(var(--u) * 11); border: calc(var(--u) * 3) solid var(--out); box-shadow: 0 calc(var(--u) * 4) 0 var(--out); }
+#shop .evo .pic { flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); display: grid; place-items: center; border-radius: calc(var(--u) * 14); background: #3A2A12; border: calc(var(--u) * 3) solid #FFD23F; box-shadow: 0 0 calc(var(--u) * 10) rgba(255, 210, 63, .6); font-size: calc(var(--u) * 28); }
+#shop .evo .pic img { max-width: 92%; max-height: 92%; }
+#shop .evo .t { display: flex; flex-direction: column; gap: calc(var(--u) * 4); min-width: 0; }
+#shop .evo .t b { font: 900 calc(var(--u) * 13.5) / 1.1 system-ui, sans-serif; }
+#shop .evo .t span { font: 700 calc(var(--u) * 11.5) / 1.3 system-ui, sans-serif; color: #4A4562; }
+#shop .evo .t i { font: 800 calc(var(--u) * 10) / 1.25 system-ui, sans-serif; font-style: normal; color: #8A5A00; }
+#shop .evo.lock { background: #EEE9F7; }
+#shop .evo.lock .pic { background: #4A4458; border-color: #8E86A8; box-shadow: none; }
+#shop .evo.lock .pic img { filter: grayscale(1) brightness(.7); opacity: .6; }
+#shop .head .seg { max-width: calc(var(--u) * 470); }
+#shop .head .seg button { font-size: calc(var(--u) * 10.5); letter-spacing: .03em; }
 
 /* Ajustes › Respaldo de Partida (v3.5) */
 #settings .panel { max-height: calc(100vh - var(--sat) - var(--sab) - var(--u) * 16); overflow-y: auto; }
