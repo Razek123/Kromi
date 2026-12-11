@@ -10,7 +10,8 @@
     "optimize": "node scripts/optimize-assets.mjs",
     "slice-kromi": "node scripts/slice-kromi.mjs",
     "slice-enemies": "node scripts/slice-enemies.mjs",
-    "slice-overhaul": "node scripts/slice-overhaul.mjs"
+    "slice-overhaul": "node scripts/slice-overhaul.mjs",
+    "slice-world2": "node scripts/slice-world2-and-final.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

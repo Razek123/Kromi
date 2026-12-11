@@ -13,7 +13,7 @@ function shotType(p) {
 }
 
 export function drawAimGuide(ctx, p, time, beamOn) {
-  if (!p.aimManual || p.dead) return;
+  if (!(p.aimManual || p.aimHold) || p.dead) return;
   const S = SHOT[shotType(p)];
   const len = beamOn ? 420 : Math.min(520, S.speed * S.life);
   const ox = p.x + p.aimX * p.r * 1.1, oy = p.y + p.r * 0.45 + p.aimY * p.r * 1.1;

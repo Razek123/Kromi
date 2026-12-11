@@ -1,6 +1,7 @@
 // Fragmentos de Memoria (GDD §7): textos de historia + 3 tótems brillantes escondidos en la Pradera Prisma.
 // Los tótems son procedurales (sin sprite): obelisco de piedra con un prisma flotante.
 import { COLORS, RAINBOW, OUTLINE_W } from './config.js';
+import { BIOME, mapPt } from './data/biomes.js';
 import { TAU, rand, pick } from './utils/math.js';
 import { zones, onPath, plaza, area } from './world.js';
 import { hitsWall } from './walls.js';
@@ -36,7 +37,7 @@ const DISCOVER_R = 95;
 export const totems = [];
 
 // Rincones apartados (lejos de caminos, zonas, portales y muros). Búsqueda en espiral determinista.
-const ANCHORS = [[140, 880], [1470, 1660], [760, 2270]];
+const ANCHORS = () => BIOME.map.anchors.lore.map(mapPt);
 function freeSpot(x, y) {
   if (x < area.wall + 70 || x > area.w - area.wall - 70 || y < area.wall + 110 || y > area.h - area.wall - 40) return false;
   if (onPath(x, y, -70)) return false;
@@ -48,7 +49,7 @@ function freeSpot(x, y) {
 
 export function initTotems() {
   totems.length = 0;
-  ANCHORS.forEach(([ax, ay], i) => {
+  ANCHORS().forEach(([ax, ay], i) => {
     let x = ax, y = ay;
     for (let k = 0; k < 400; k++) {
       const a = k * 2.4, d = 6 * Math.sqrt(k) * 6;

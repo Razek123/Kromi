@@ -19,8 +19,11 @@ export const PRADERA = {
   tiles: { ground: 'tile-grass.webp', path: 'tile-stone.webp', wall: 'prop-wall.webp' },
   props: { cover: 'bush', breakable: 'barrel' },
   // Mapa del mundo (coordenadas en unidades lógicas)
+  // Las coordenadas de caminos, zonas y anclas se escriben sobre el lienzo de diseño (design) y el
+  // motor las escala al tamaño real (size): el mundo creció ×1,5 por lado (≈2,25× de área) en v3.2.
   map: {
-    size: { w: 1600, h: 2400, wall: 48 },
+    design: { w: 1600, h: 2400 },
+    size: { w: 2400, h: 3600, wall: 48 },
     seed: 20261209,
     // Caminos (puntos de control Catmull-Rom); W, H, cx, cy = ancho, alto y centro
     paths: (W, H, cx, cy) => [
@@ -30,7 +33,8 @@ export const PRADERA = {
       [[300, H], [420, 1950], [700, 1820], [cx - 40, 1770]],
     ],
     zones: [[330, 300], [1290, 330], [270, 1450], [1340, 1060], [1250, 2060], [430, 2140]],   // corrupción
-    decor: { patches: 260, tufts: 1500, flowers: 700 },
+    decor: { patches: 580, tufts: 3300, flowers: 1550 },
+    anchors: { bramble: [1440, 2080], core: [1480, 600], totem: [150, 1900], lore: [[140, 880], [1470, 1660], [760, 2270]] },
   },
   // Plantilla de la arena de combate (Grietas, Asalto, Abismo, Jefe)
   arena: {
@@ -60,6 +64,10 @@ export const PRADERA = {
 export const BIOMES = { pradera: PRADERA };
 export let BIOME = PRADERA;
 export function setBiome(id) { if (BIOMES[id]) BIOME = BIOMES[id]; return BIOME; }
+
+// Escala del lienzo de diseño al mapa real (caminos, zonas y anclas del mundo)
+export const mapScale = () => BIOME.map.size.w / BIOME.map.design.w;
+export const mapPt = ([x, y]) => [x * mapScale(), y * (BIOME.map.size.h / BIOME.map.design.h)];
 
 // Resuelve coordenadas negativas como distancia desde el borde (plantillas de arena)
 export const fromEdge = (v, size) => (v < 0 ? size + v : v);

@@ -2,7 +2,7 @@ import './style.css';
 import './lobby.css';
 import { COLORS, DEBUG, RAINBOW } from './config.js';
 import { initCanvas, onResize, resetTransform, view } from './canvas.js';
-import { input, initInput, updateInput, consumePress, releaseAll } from './input.js';
+import { input, initInput, updateInput, consumePress, releaseAll, setMovePad } from './input.js';
 import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
 import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
@@ -54,6 +54,7 @@ const ctx = initCanvas(canvasEl);
 initInput(canvasEl);
 initHud();
 loadSave();
+setMovePad(save.pad);
 initAudio({ sfx: save.sfx, music: save.music });
 initFastTap();
 initShop(player);
@@ -185,6 +186,8 @@ function openPause() {
     onResume: () => { setAudioPaused(false); freeze(false); },
     onMusic: () => { save.music = !save.music; setMusicOn(save.music); writeSave(); return save.music; },
     onSfx: () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); return save.sfx; },
+    pad: save.pad,
+    onPad: () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); return save.pad; },
     onHome: goHome,
   });
 }
@@ -386,15 +389,10 @@ function update(dt) {
   updateCompass(dt, player, world && !player.dead);
   updateGuide(dt, player, world, dungeon.active || dungeon.busy);
   updateParticles(dt);
-  // Cámara panorámica: se adelanta hacia donde apunta/corre Kromi; contra el jefe se inclina hacia él
-  let cx = player.x + player.vx * 0.25, cy = player.y + player.vy * 0.25;
-  if (player.aimManual) { cx += player.aimX * 70; cy += player.aimY * 40; }
-  const bs = dungeon.active && dungeon.bossFight ? dungeon.boss : null;
-  if (bs && bs.alive) {
-    cx += Math.max(-200, Math.min(200, (bs.x - player.x) * 0.35));
-    cy += Math.max(-250, Math.min(150, (bs.y - 110 - player.y) * 0.55));
-  }
-  updateCamera(cx, cy, dt, bs ? 40 : 0);
+  // Cámara centrada en Kromi con un adelanto suave hacia donde apunta (sin topes en los bordes)
+  let cx = player.x, cy = player.y;
+  if (player.aimManual) { cx += player.aimX * 60; cy += player.aimY * 36; }
+  updateCamera(cx, cy, dt);
 }
 
 function render() {

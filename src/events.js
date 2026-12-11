@@ -6,6 +6,7 @@ import { REST_PAIRS, REST_EVENTS, REST } from './data/rooms.js';
 import { OUTLINE_W, RAINBOW } from './config.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
+import { sprites } from './assets.js';
 import { player, addRainbowCharge } from './player.js';
 import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS } from './blessings.js';
 import { burst, sparkles, haptic } from './fx.js';
@@ -106,6 +107,15 @@ export function drawAltar(ctx, a) {
     ctx.beginPath(); ctx.ellipse(x, y, REST.pickR * 1.15, REST.pickR * 0.42, 0, 0, TAU); ctx.fill();
     ctx.globalAlpha = alpha;
   }
+  // Fuente ilustrada (prop_fountain): reemplaza pedestal y orbe
+  const fs = a.id === 'fountain' ? sprites.fountain : null;
+  if (fs) {
+    const h = 150 * (a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.08 : 1), w = h * fs.aspect;
+    ctx.drawImage(fs.cv, x - w / 2, y - h + 14 + Math.sin(t * 2) * 0.8, w, h);
+    if (!a.chosen) label(ctx, E, x, y - h - 26);
+    ctx.restore();
+    return;
+  }
   // Pedestal de piedra
   ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
   ctx.fillStyle = '#968CAE';
@@ -131,8 +141,13 @@ export function drawAltar(ctx, a) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(E.icon, x, oy + 2);
   // Cartel: nombre y efecto
-  if (!a.chosen) {
-    const ly = oy - R - 40;
+  if (!a.chosen) label(ctx, E, x, oy - R - 40);
+  ctx.restore();
+}
+
+function label(ctx, E, x, ly) {
+  {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 22px system-ui, -apple-system, sans-serif';
     ctx.lineWidth = 8; ctx.strokeStyle = OUT; ctx.strokeText(E.name, x, ly);
     ctx.fillStyle = '#FFFFFF'; ctx.fillText(E.name, x, ly);
@@ -140,5 +155,4 @@ export function drawAltar(ctx, a) {
     ctx.lineWidth = 6; ctx.strokeText(E.desc, x, ly + 22);
     ctx.fillStyle = E.color === '#9B5DE5' ? '#D9C2FF' : E.color; ctx.fillText(E.desc, x, ly + 22);
   }
-  ctx.restore();
 }

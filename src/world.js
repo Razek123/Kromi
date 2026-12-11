@@ -6,7 +6,7 @@ import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/mat
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
 import { grassTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
-import { BIOME, fromEdge } from './data/biomes.js';
+import { BIOME, fromEdge, mapPt } from './data/biomes.js';
 
 const CH = 256;
 const MAX_CACHE = 48, MAX_REC = 160;
@@ -170,11 +170,12 @@ function buildBorder(m) {
 
 function generateWorld() {
   const B = BIOME.map, m = maps.world, R = mulberry32(B.seed);
-  const W = m.w, H = m.h, cx = W / 2, cy = H / 2;
+  const D = B.design, cx = D.w / 2, cy = D.h / 2;
   m.plazas.push(plaza);
-  for (const d of B.paths(W, H, cx, cy)) addPath(m, d);
+  // Caminos y zonas en coordenadas de diseño → escaladas al mapa real
+  for (const d of B.paths(D.w, D.h, cx, cy)) addPath(m, d.map(mapPt));
   // Zonas corruptas por la Tinta (desaturadas)
-  for (const [zx, zy] of B.zones) {
+  for (const [zx, zy] of B.zones.map(mapPt)) {
     addZone(m, R, zx + (R() - 0.5) * 80, zy + (R() - 0.5) * 80, 160 + R() * 70);
   }
   decorate(m, R, B.decor);
@@ -472,6 +473,36 @@ export function setWorldResolution(k) {
   flushCache(maps.world); flushCache(maps.arena);
 }
 
+// ---------- Fuera de los muros (la cámara ya no se detiene en el borde) ----------
+// Pasto del bioma algo oscurecido + matorrales deterministas: el borde del mapa nunca muestra vacío.
+const OUT_CELL = 150;
+let outPat = null, outPatSrc = null;
+function drawOutside(ctx, x0, y0, x1, y1) {
+  if (grassTile && outPatSrc !== grassTile) { outPatSrc = grassTile; outPat = tilePattern(ctx, grassTile, GRASS_TILE_SIZE); }
+  ctx.fillStyle = outPat || COLORS.hedge;
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.fillStyle = 'rgba(35,33,54,0.34)';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const bush = sprites[BIOME.props.cover];
+  const i0 = Math.floor((x0 - 80) / OUT_CELL), i1 = Math.floor((x1 + 80) / OUT_CELL);
+  const j0 = Math.floor((y0 - 40) / OUT_CELL), j1 = Math.floor((y1 + 140) / OUT_CELL);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const h = hash2(i + 913, j + 377);
+    const x = i * OUT_CELL + (h & 63) + 40, y = j * OUT_CELL + ((h >> 6) & 63) + 50;
+    // Solo fuera del mapa y con un margen para no tapar el muro
+    if (x > -50 && x < M.w + 50 && y > -30 && y < M.h + 90) continue;
+    if ((h >> 12) % 3 === 0) continue;
+    const sc = 0.75 + ((h >> 15) & 7) / 14;
+    if (bush) {
+      const w = 120 * sc, hh = w / bush.aspect;
+      ctx.drawImage(bush.cv, x - w / 2, y - hh, w, hh);
+    } else {
+      ctx.fillStyle = COLORS.hedge; ctx.strokeStyle = COLORS.outline; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(x, y - 26 * sc, 46 * sc, 32 * sc, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
 // Cambia de mapa ('world' | 'arena'). Los canvases del mapa anterior se reciclan.
 export function setArea(id) {
   if (M.id === id) return;
@@ -505,8 +536,8 @@ export function purifyZone(z) {
 export function drawWorld(ctx, cx, cy, vw, vh) {
   frameNo++;
   const x0 = cx - vw / 2 - 24, y0 = cy - vh / 2 - 24, x1 = cx + vw / 2 + 24, y1 = cy + vh / 2 + 24;
-  ctx.fillStyle = COLORS.hedge;
-  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (x0 < 0 || y0 < 0 || x1 > M.w || y1 > M.h) drawOutside(ctx, x0, y0, x1, y1);
+  else { ctx.fillStyle = COLORS.hedge; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
   const C = M.cols, Rw = M.rows;
   const i0 = clamp(Math.floor(x0 / CH), 0, C - 1), i1 = clamp(Math.floor(x1 / CH), 0, C - 1);
   const j0 = clamp(Math.floor(y0 / CH), 0, Rw - 1), j1 = clamp(Math.floor(y1 / CH), 0, Rw - 1);

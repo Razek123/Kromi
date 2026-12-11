@@ -12,6 +12,7 @@ import { OUT, floorShadow } from './render/toon.js';
 import { burst, sparkles, updateParticles, drawParticles, clearFx, haptic } from './fx.js';
 import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } from './audio.js';
 import { save, writeSave, resetSave } from './storage.js';
+import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, BONUS_ESS } from './missions.js';
 import { JELLY, HATS, jellyById, hatById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip } from './customization.js';
@@ -427,6 +428,7 @@ function buildSettings() {
       <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
       <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
       <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
+      <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
       <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
       <button class="reset" type="button">Reiniciar progreso</button>
       <div class="confirm hidden">
@@ -443,6 +445,7 @@ function buildSettings() {
   set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
+  set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
@@ -453,6 +456,7 @@ function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
   set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
+  set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
 }
 function openSettings() {
   paintSettings();

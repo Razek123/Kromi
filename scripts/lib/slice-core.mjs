@@ -103,7 +103,9 @@ export async function sliceSheet(o) {
   // ---------- Filas ----------
   const rowCount = new Int32Array(H);
   for (let y = 0; y < H; y++) { let n = 0; for (let x = x0; x < W; x++) n += fg[y * W + x]; rowCount[y] = n; }
-  const rows = splitBy(rowCount, 0, H, o.rows.length, 20);
+  // grid: true → hoja en cuadrícula uniforme (efectos que casi tocan el cuadro vecino)
+  const rows = o.grid ? o.rows.map((_, r) => [Math.round(r * H / o.rows.length), Math.round((r + 1) * H / o.rows.length) - 1])
+    : splitBy(rowCount, 0, H, o.rows.length, 20);
   if (rows.length !== o.rows.length) throw new Error(`${o.src}: se esperaban ${o.rows.length} filas y se detectaron ${rows.length}`);
 
   // ---------- Frames, recortes y pivotes ----------
@@ -113,7 +115,9 @@ export async function sliceSheet(o) {
     const [ry0, ry1] = rows[r];
     const col = new Int32Array(W);
     for (let x = x0; x < W; x++) { let n = 0; for (let y = ry0; y <= ry1; y++) n += fg[y * W + x]; col[x] = n; }
-    const segs = splitBy(col, x0, W, count, 6);
+    const cw = (W - x0) / (o.gridCols || count);
+    const segs = o.grid ? Array.from({ length: count }, (_, k) => [x0 + Math.round(k * cw), x0 + Math.round((k + 1) * cw) - 1])
+      : splitBy(col, x0, W, count, 6);
     if (segs.length !== count) throw new Error(`${o.src} fila ${state}: se esperaban ${count} frames y se detectaron ${segs.length}`);
     frames[state] = segs.map(([fx0, fx1], fi) => {
       const fx = o.fx?.[`${state}:${fi}`];

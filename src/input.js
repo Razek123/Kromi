@@ -1,5 +1,6 @@
 // Controles twin-stick a dos manos (horizontal), multitáctil real por pointerId:
-//  - Mitad izquierda: joystick flotante solo para moverse.
+//  - Mitad izquierda: joystick flotante solo para moverse, o cruceta fija (D-Pad, 8 direcciones
+//    deslizando) abajo a la izquierda, según Ajustes (setMovePad).
 //  - Abajo a la derecha: stick de disparo. Toque rápido = disparo con auto-apuntado;
 //    mantener y arrastrar = apuntado manual con línea guía y disparo continuo.
 //    Tocar en cualquier otro punto de la mitad derecha también sirve (el stick nace ahí).
@@ -23,7 +24,18 @@ export const input = {
   buttons: new Map(),
   usingTouch: false,
   enabled: false,
+  pad: 'joy',      // 'joy' | 'dpad'
+  dir8: -1,        // cruceta: dirección activa 0..7 (0 = derecha, sentido horario) o -1
 };
+
+// Cruceta fija: su centro (px CSS) lo fija el HUD; cualquier toque en la mitad izquierda la maneja
+const dpadHome = { x: 0, y: 0, r: 1 };
+export function setDpadHome(x, y, r) { dpadHome.x = x; dpadHome.y = y; dpadHome.r = r; }
+export function setMovePad(mode) {
+  input.pad = mode === 'dpad' ? 'dpad' : 'joy';
+  input.joy.active = false; input.joy.id = -1; input.dir8 = -1;
+  document.body.classList.toggle('pad-dpad', input.pad === 'dpad');
+}
 
 // PC (mouse/teclado) vs táctil: con mouse se ocultan los sticks en pantalla (clase body.kbm)
 let kbm = null;
@@ -158,6 +170,7 @@ function onDown(e) {
     if (j.active) return;
     e.target.setPointerCapture?.(e.pointerId);
     j.active = true; j.id = e.pointerId;
+    if (input.pad === 'dpad') { j.bx = dpadHome.x; j.by = dpadHome.y; j.kx = e.clientX; j.ky = e.clientY; return; }
     j.bx = j.kx = e.clientX; j.by = j.ky = e.clientY;
   } else {
     startAim(e, false);
@@ -171,7 +184,7 @@ function onMove(e) {
     const R = TUNING.joyRadius * view.ui;
     const dx = e.clientX - j.bx, dy = e.clientY - j.by;
     const d = Math.hypot(dx, dy);
-    if (d > R) { // la base sigue al dedo
+    if (input.pad !== 'dpad' && d > R) { // la base sigue al dedo (la cruceta es fija)
       j.bx += (dx / d) * (d - R);
       j.by += (dy / d) * (d - R);
     }
@@ -187,8 +200,9 @@ function onUp(e) {
   if (input.joy.id === e.pointerId) { input.joy.active = false; input.joy.id = -1; }
   const a = input.aim;
   if (a.active && a.id === e.pointerId) {
-    // Toque rápido sin arrastrar → disparo con auto-apuntado
-    if (!a.dragged && performance.now() - a.t0 < 320) press('fire');
+    // Toque rápido (< aimDelay) sin arrastrar → disparo inmediato con auto-apuntado. Si se mantuvo
+    // más, el disparo sostenido ya empezó (player.js) y no se suma otro.
+    if (!a.dragged && performance.now() - a.t0 < TUNING.aimDelay * 1000) press('fire');
     a.active = false; a.id = -1; a.manual = false; a.mag = 0;
   }
   for (const b of input.buttons.values()) {
@@ -206,7 +220,17 @@ export function releaseAll() {
 export function updateInput() {
   let x = 0, y = 0;
   const j = input.joy;
-  if (j.active) {
+  input.dir8 = -1;
+  if (j.active && input.pad === 'dpad') {
+    // Cruceta: 8 direcciones a velocidad plena; el centro (25 % del radio) es zona muerta
+    const dx = j.kx - j.bx, dy = j.ky - j.by;
+    if (Math.hypot(dx, dy) > dpadHome.r * 0.25) {
+      const k = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+      input.dir8 = k;
+      x = Math.cos(k * Math.PI / 4); y = Math.sin(k * Math.PI / 4);
+      if (Math.abs(x) < 1e-6) x = 0; if (Math.abs(y) < 1e-6) y = 0;
+    }
+  } else if (j.active) {
     const R = TUNING.joyRadius * view.ui;
     const dx = (j.kx - j.bx) / R, dy = (j.ky - j.by) / R;
     const len = Math.hypot(dx, dy);

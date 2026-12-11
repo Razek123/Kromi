@@ -18,6 +18,7 @@ const defaults = () => ({
   boss: false,     // El Tintero Mayor vencido
   dash: true,      // Dash Cromático (libre desde v3)
   autoFire: false, // [AUTO] auto-disparo
+  pad: 'joy',      // control de movimiento: 'joy' (joystick flotante) | 'dpad' (cruceta fija)
   tutorial: false, // mini-guía inicial completada
   // ---- v2 (Pro Mobile Edition) ----
   prologue: false,  // prólogo narrativo visto
@@ -53,6 +54,7 @@ export function loadSave() {
   save.boss = !!raw.boss;
   save.dash = true;   // v3: el Dash Cromático está libre desde el minuto 1
   save.autoFire = raw.autoFire === true;   // [AUTO] apagado por defecto
+  save.pad = raw.pad === 'dpad' ? 'dpad' : 'joy';
   save.tutorial = !!raw.tutorial;
   // ---- v2 ----
   const legacy = raw.v !== 2;   // guardado del Sprint 4 o anterior

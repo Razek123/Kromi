@@ -112,7 +112,7 @@ function setupArena() {
   if (!bossFight) spawnArenaBarrels(barrelCount());   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
-  snapCamera(player.x, bossFight ? player.y - 170 : player.y);
+  snapCamera(player.x, player.y);
   dungeon.active = true;
   dungeon.wave = 0;
   dungeon.cleared = 0;
@@ -498,8 +498,9 @@ export function updateDungeon(dt) {
     case 'intro':
       if (dungeon.timer <= 0) {
         if (roomType(dungeon.wave) === 'rest') {
-          // A la altura de Kromi (los carteles quedan a media pantalla, lejos del HUD superior)
-          const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 110, player.y - 110));
+          // Un poco por debajo de Kromi: con la cámara centrada en él, pedestal y cartel quedan a media
+          // pantalla, lejos de la ruta y los botones superiores
+          const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 40, player.y + 70));
           placeAltars(area.w / 2, ay);
           dungeon.state = 'rest';
         } else { queueWave(); dungeon.state = 'fight'; }

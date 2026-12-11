@@ -4,6 +4,7 @@
 //  - Tótem (puzzle-totem): se carga con Oro Solar.
 // Color equivocado → vibra y muestra una burbuja con el color correcto. Resuelto → cofre (40 de Esencia).
 import { COLORS, OUTLINE_W, RAINBOW, PIGMENTS } from './config.js';
+import { BIOME, mapPt } from './data/biomes.js';
 import { TAU, rand, pick, easeOutBack } from './utils/math.js';
 import { sprites, silhouette } from './assets.js';
 import { zones, onPath, plaza, area } from './world.js';
@@ -18,9 +19,9 @@ import { OUT, floorShadow, sparklePath } from './render/toon.js';
 import { sfxPuzzleHit, sfxWrong, sfxFanfare, sfxChest } from './audio.js';
 
 const DEF = {
-  bramble: { need: 'red', w: 196, hw: 108, inc: 0.34, sprite: 'bramble', anchor: [1440, 2080] },
-  core: { need: 'cyan', w: 118, hw: 76, inc: 0.065, sprite: 'core', anchor: [1480, 600], decay: 0.07 },
-  totem: { need: 'gold', w: 96, hw: 76, inc: 0.2, sprite: 'ptotem', anchor: [150, 1900] },
+  bramble: { need: 'red', w: 196, hw: 108, inc: 0.34, sprite: 'bramble', anchor: BIOME.map.anchors.bramble },
+  core: { need: 'cyan', w: 118, hw: 76, inc: 0.065, sprite: 'core', anchor: BIOME.map.anchors.core, decay: 0.07 },
+  totem: { need: 'gold', w: 96, hw: 76, inc: 0.2, sprite: 'ptotem', anchor: BIOME.map.anchors.totem },
 };
 export const PUZZLE_IDS = Object.keys(DEF);
 const CHEST_ESSENCE = 40;
@@ -48,10 +49,11 @@ export function initPuzzles() {
   puzzles.length = 0; chests.length = 0;
   for (const id of PUZZLE_IDS) {
     const D = DEF[id];
-    let [x, y] = D.anchor;
+    const A = mapPt(D.anchor);
+    let [x, y] = A;
     for (let k = 0; k < 900; k++) {
       const a = k * 2.4, d = 7 * Math.sqrt(k) * 5;
-      const cx = Math.round(D.anchor[0] + Math.cos(a) * d), cy = Math.round(D.anchor[1] + Math.sin(a) * d);
+      const cx = Math.round(A[0] + Math.cos(a) * d), cy = Math.round(A[1] + Math.sin(a) * d);
       if (fits(cx, cy, D.hw)) { x = cx; y = cy; break; }
     }
     // Recinto: muro al fondo y pilares a los lados; la entrada (abajo) la tapa el obstáculo

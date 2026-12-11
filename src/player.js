@@ -291,8 +291,14 @@ export function updatePlayer(dt, active, time) {
   // a la diana más cercana y, sin dianas, hacia donde camina.
   const A = input.aim, M = input.mouse;
   let manual = false, fireHeld = false;
-  if (active && A.active && A.manual) {
-    p.aimX = A.x; p.aimY = A.y; manual = true; fireHeld = true;
+  // Retardo de puntería: al mantener el stick, la guía aparece al instante y el primer disparo sale
+  // tras aimDelay (apuntado preciso en 360° mientras se arrastra; sin arrastrar, auto-apuntado).
+  const held = active && A.active, ready = held && performance.now() - A.t0 >= TUNING.aimDelay * 1000;
+  p.aimHold = held;
+  if (held && A.manual) {
+    p.aimX = A.x; p.aimY = A.y; manual = true; fireHeld = ready;
+  } else if (held) {
+    fireHeld = ready;
   } else if (active && M.on && !input.usingTouch && !(p.autoFire && !M.down)) {   // con [AUTO], el mouse apunta solo al hacer clic
     const wx = camera.x + M.x / view.scale - view.w / 2, wy = camera.y + M.y / view.scale - view.h / 2;
     const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);

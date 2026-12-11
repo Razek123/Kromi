@@ -4,7 +4,7 @@ import { BIOME } from './data/biomes.js';
 import { TINTERO } from './data/bosses.js';
 export { WAVES } from './data/rooms.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
-export const VERSION_LABEL = 'v3.1 Beta';
+export const VERSION_LABEL = 'v3.2 Beta';
 
 export const COLORS = {
   outline: '#232136',
@@ -72,7 +72,8 @@ export const TUNING = {
   goldBounceRange: 260,
   joyRadius: 56,        // radio del joystick de movimiento (en unidades de UI)
   aimRadius: 62,        // radio del stick de disparo (unidades de UI)
-  aimDead: 0.28,        // bajo esto el stick de disparo es un toque (auto-apuntado)
+  aimDead: 0.28,
+  aimDelay: 0.11,       // s: toque más corto = disparo auto-apuntado; al mantener, la guía se ve antes del 1.er tiro        // bajo esto el stick de disparo es un toque (auto-apuntado)
   joyDead: 0.12,
   // Sprint 2: vida, combate y calabozo
   maxHp: 100,

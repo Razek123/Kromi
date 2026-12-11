@@ -55,7 +55,7 @@ export function initProps() {
     }
   }
   // Arbustos: la mayoría a lo largo de los muros, algunos dispersos
-  for (let i = 0; i < 110 && props.length < 46; i++) {
+  for (let i = 0; i < 250 && props.length < 104; i++) {
     let x, y;
     if (R() < 0.65) {
       const side = (R() * 4) | 0, t = R();
@@ -66,7 +66,7 @@ export function initProps() {
     if (Math.hypot(x - plaza.x, y - plaza.y) > 320 && free(x, y, KIND.bush.w * sc * 0.45)) props.push(make('bush', x, y, sc));
   }
   // Grupos de barriles junto a los caminos
-  for (let g = 0; g < 60 && props.length < 70; g++) {
+  for (let g = 0; g < 135 && props.length < 158; g++) {
     const x = WALL + 80 + R() * (W - 2 * WALL - 160), y = WALL + 120 + R() * (H - 2 * WALL - 180);
     if (!onPath(x, y, -90) || Math.hypot(x - plaza.x, y - plaza.y) < 320) continue; // cerca, pero fuera del camino
     const n = 1 + ((R() * 3) | 0);

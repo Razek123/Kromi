@@ -36,6 +36,14 @@ const MANIFEST = {
   // Paquete Roguelite (npm run slice-overhaul)
   barrelBroken: 'prop_barrel_broken.webp',
   heart: 'item_heart.webp',
+  // Paquete final + Mundo 2 (npm run slice-world2)
+  crystalViolet: 'crystal_violet.webp',
+  crystalEmerald: 'crystal_emerald.webp',
+  fountain: 'prop_fountain.webp',
+  portalLuz: 'portal_luz.webp',
+  portalAlquimia: 'portal_alquimia.webp',
+  portalTinta: 'portal_tinta.webp',
+  crystalProp: 'prop-crystal.webp',
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
@@ -46,8 +54,14 @@ export const CARD_IMG = {
   ring360: 'card_rainbow_360.webp', vampire: 'card_vampire.webp', giant: 'card_giant_proj.webp',
   rapid: 'card_haste.webp', stomach2: 'card_shield.webp',
 };
-export const REAC_IMG = { steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp' };
+export const REAC_IMG = {
+  steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
+  crystal: 'reac_crystal.webp', nova: 'reac_nova.webp', acid: 'reac_acid.webp', eclipse: 'reac_eclipse.webp',
+};
 export const DASH_IMG = 'btn_dash.webp';
+export const SHOOT_IMG = 'btn_shoot.webp';
+export const RAINBOW_IMG = 'btn_rainbow.webp';
+export const PORTAL_IMG = { luz: 'portal_luz.webp', alquimia: 'portal_alquimia.webp', tinta: 'portal_tinta.webp' };
 // Miniatura de un sprite ya reducido (data URL, una sola vez): Bestiario y entrada de jefe
 const thumbs = {};
 export function spriteThumb(key) {
@@ -70,6 +84,7 @@ const DISPLAY = {
   tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 100,
   pedestal: 280, hatBeret: 120, hatShades: 120, hatWizard: 130, hatCrown: 110, hatHalo: 120,
   barrelBroken: 80, heart: 40,
+  crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
 };
 export const spriteUrl = (file) => BASE + file;
 
@@ -77,7 +92,8 @@ export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (im
 // Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):
 // nombre -> { estado: [frame], refW } | null; frame = { cv, w, h, aspect, ax, ay, top, bw }.
 // refW = ancho real (alfa) del primer frame: referencia para igualar el tamaño en pantalla de siempre.
-const ATLAS_FILES = { kromi: 'kromi-atlas', gotero: 'gotero-atlas', manchador: 'manchador-atlas', bruto: 'bruto-atlas', tintero: 'boss-tintero-atlas' };
+const ATLAS_FILES = { kromi: 'kromi-atlas', gotero: 'gotero-atlas', manchador: 'manchador-atlas', bruto: 'bruto-atlas', tintero: 'boss-tintero-atlas',
+  prismato: 'prismato-atlas', reina: 'boss-reina-atlas' };
 export const atlases = {};
 export let kromiAtlas = null;
 export let grassTile = null;    // canvas repetible sin costuras | null

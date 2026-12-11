@@ -355,6 +355,7 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #settings .tog .sw i { position: absolute; top: calc(var(--u) * 2); left: calc(var(--u) * 2); width: calc(var(--u) * 20); height: calc(var(--u) * 20); border-radius: 50%; background: #fff; border: calc(var(--u) * 2.5) solid var(--out); transition: transform .35s var(--elastic); }
 #settings .tog.on .sw { background: #57D9A3; }
 #settings .tog.on .sw i { transform: translateX(calc(var(--u) * 24)); }
+#settings .tog .val { font-weight: 900; font-size: calc(var(--u) * 15); color: var(--out); background: #FFE9A8; border: calc(var(--u) * 3) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 12); }
 #settings .story { background: #9B5DE5; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #6B3FB0; }
 #settings .reset { background: none; border: 0; padding: calc(var(--u) * 6); font: 700 calc(var(--u) * 13) / 1 system-ui, sans-serif; color: #A39DB8; text-decoration: underline; cursor: pointer; }
 #settings .reset.hidden, #settings .confirm.hidden { display: none; }
@@ -446,10 +447,15 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 
 #settings .panel { width: min(94vw, calc(var(--u) * 600)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 16); align-items: center; }
 #settings .head { grid-column: 1 / -1; }
-/* Columna derecha: Prólogo, reinicio y versión (la columna izquierda son los 3 interruptores). */
-#settings .story { grid-column: 2; grid-row: 2; align-self: center; }
-#settings .reset, #settings .confirm { grid-column: 2; grid-row: 3; justify-self: center; }
-#settings .ver { grid-column: 2; grid-row: 4; align-self: end; }
+/* Columna derecha: control de movimiento, Prólogo, reinicio y versión (izquierda: 3 interruptores). */
+#settings .tog.pad { grid-column: 2; grid-row: 2; }
+#settings .story { grid-column: 2; grid-row: 3; align-self: center; }
+#settings .reset, #settings .confirm { grid-column: 2; grid-row: 4; justify-self: center; }
+#settings .ver { grid-column: 2; grid-row: 5; align-self: end; }
+#settings .tog:not(.pad) { grid-column: 1; }
+#settings [data-k="music"] { grid-row: 2; }
+#settings [data-k="sfx"] { grid-row: 3; }
+#settings [data-k="vib"] { grid-row: 4; }
 
 /* Mejoras: tarjetas en 2 columnas */
 #shop { padding: calc(var(--sat) + var(--u) * 44) var(--sar) calc(var(--sab) + var(--u) * 8) var(--sal); box-sizing: border-box; }

@@ -1,10 +1,10 @@
 // HUD estilo caramelo/arcade en DOM + CSS (bordes gruesos, relieve 3D, brillo, presión elástica).
 // Solo escribe en el DOM cuando un valor cambia.
 import { view } from './canvas.js';
-import { input, addButton, addVirtualButton, bindAimStick, setAimHome } from './input.js';
+import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
 import { beam, SHOT } from './projectiles.js';
-import { ESSENCE_URL, DASH_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
+import { ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
 import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
 import { ROUTE, ROOM_INFO } from './rooms.js';
@@ -56,9 +56,10 @@ export function initHud() {
     <div id="bossintro" class="hidden"><div class="band"></div><div class="who"><img class="boss" alt=""><span class="crown">${imgOr('hat-crown.webp', '👑')}</span></div><div class="txt toon-text"><div class="t"></div><div class="s"></div></div></div>
     <div id="bossbar" class="candy hidden"><div class="name toon-text">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
-    <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="icon">${ICONS.mint}</span></div></div>
+    <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
+    <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
     <button id="btn-dash" class="btn candy" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${imgOr(DASH_IMG, ICONS.bolt)}</span></button>
-    <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${ICONS.rainbow}</span></button>
+    <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span></button>
     <div id="fps"></div>`;
   el.root = root;
   el.orbs = {};
@@ -78,6 +79,7 @@ export function initHud() {
   el.boss = root.querySelector('#bossbar');
   el.joy = root.querySelector('#joy');
   el.knob = root.querySelector('#joy-knob');
+  el.dpad = root.querySelector('#dpad');
   el.fps = root.querySelector('#fps');
   addButton('rainbow', el.rainbow);
   if (!DEBUG) el.fps.remove();
@@ -149,6 +151,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
         <div class="two snd"><button class="btn-big candy sound bgm" type="button"><span>MÚSICA</span></button><button class="btn-big candy sound sfx" type="button"><span>EFECTOS</span></button></div>
+        <button class="btn-big candy sound padsel" type="button"><span>JOYSTICK ◉</span></button>
         <button class="btn-big candy home" type="button"><span>VOLVER AL SANTUARIO</span></button>
       </div>
     </div>`;
@@ -194,7 +197,7 @@ function buildOverlays() {
   const bl = document.createElement('div');
   bl.id = 'bless';
   bl.className = 'hidden';
-  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta<span class="kb"> · o pulsa 1 2 3</span></div><button class="reroll candy" type="button">🎲 CAMBIAR <b>1</b></button></div>`;
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">🎲 CAMBIAR <b>1</b></button></div>`;
   document.body.appendChild(bl);
   el.bless = bl;
   for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -299,6 +302,9 @@ export function showPause(o) {
   const P = el.pause, bgm = P.querySelector('.bgm'), fx = P.querySelector('.sfx');
   const paint = (b, label, on) => { b.querySelector('span').textContent = `${label}: ${on ? 'SÍ' : 'NO'}`; b.classList.toggle('off', !on); };
   paint(bgm, 'MÚSICA', o.music); paint(fx, 'EFECTOS', o.sfx);
+  const pad = P.querySelector('.padsel'), padTxt = (m) => { pad.querySelector('span').textContent = `MOVER: ${m === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉'}`; };
+  padTxt(o.pad);
+  pad.onclick = () => { padTxt(o.onPad()); sfxTap(); };
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -513,6 +519,20 @@ export function updateHud(player, playTime, fps, dt, info) {
   const kf = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`;
   if (last.knob !== kf) { last.knob = kf; el.knob.style.transform = kf; }
   toggle(el.joy, 'active', j.active, 'joyA');
+  // Cruceta fija (si está elegida en Ajustes): mismo sitio que el joystick en reposo
+  if (input.pad === 'dpad') {
+    const dx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, dy = view.cssH - view.safe.b * sc - 96 * u;
+    const df = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+    if (last.dpad !== df) { last.dpad = df; el.dpad.style.transform = df; setDpadHome(dx, dy, 66 * u); }
+    if (last.dir8 !== input.dir8) {
+      last.dir8 = input.dir8;
+      const k = input.dir8;
+      // 0 = derecha, sentido horario: cada dirección enciende 1 brazo (cardinal) o 2 (diagonal)
+      const on = { r: k === 7 || k === 0 || k === 1, d: k >= 1 && k <= 3, l: k >= 3 && k <= 5, u: k >= 5 && k <= 7 };
+      for (const a of ['u', 'r', 'd', 'l']) el.dpad.querySelector('.' + a).classList.toggle('on', on[a]);
+      el.dpad.classList.toggle('active', k >= 0);
+    }
+  }
 
   // Stick de disparo: si nace lejos de su sitio (toque libre en la mitad derecha) se desplaza ahí
   syncAimHome();
@@ -543,7 +563,6 @@ export function showBlessings(cards, lv, onPick, o = {}) {
     box.innerHTML = list.map((c, i) => {
       const n = lv(c.id) + 1, rar = rarityOf(c.id);
       return `<button class="card candy r-${rar}${n > 1 ? ' lvup lv' + n : ''}" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
-        <span class="key">${i + 1}</span>
         <span class="rar">${RARITY[rar].name.toUpperCase()}</span>
         ${n > 1 ? `<span class="up">NV ${n - 1} → ${n}</span>` : '<span class="up new">¡NUEVA!</span>'}
         <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${c.icon}</span>`, 'pic')}</span>
