@@ -48,7 +48,68 @@ for (let x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
 for (let y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
 const nb = (i, fn) => { const x = i % W; if (x > 0) fn(i - 1); if (x < W - 1) fn(i + 1); if (i >= W) fn(i - W); if (i < N - W) fn(i + W); };
 while (qh < qt) nb(q[qh++], seed);
-for (let pass = 0; pass < 2; pass++) {          // borde gris de la sombra pegado al fondo
+// Huecos de fondo encerrados por el dibujo (el flood-fill desde los bordes no llega): blancos puros
+// rodeados por lo que los delimita. Cada zona blanca encerrada se mide por su borde: gelatina (mint),
+// metal/gris (grey), contorno oscuro (dark) u otro color (col).
+//   A. entre la diadema de los audífonos y la cabeza: toca gelatina y metal/contorno a la vez
+//      (los brillos de la cabeza solo tocan gelatina; el visor y el aro del audífono, poco gelatina)
+//   B. interior de un aro (halo): grande, sin contorno oscuro y rodeado por el color del aro
+// Ojos, dientes, brillos, piel de la capa, visor y cristales no cumplen ninguna de las dos.
+const isWhite = (r, g, b) => lum(r, g, b) > 225 && chroma(r, g, b) < 22;
+const edgeCls = (r, g, b) => {
+  const l = lum(r, g, b), c = chroma(r, g, b), h = hue(r, g, b);
+  return l < 100 ? 'dark' : c > 14 && h > 100 && h < 200 ? 'mint' : c < 22 ? 'grey' : 'col';
+};
+// A solo se aplica a la fila de Cyber (la única con diadema): en las demás el blanco de los ojos tiene
+// el mismo borde (iris turquesa + contorno) y se perdería. En Cyber los ojos quedan bajo el visor.
+const holeKind = (k, rowName) => {
+  if (rowName === 'cyber' && k.area >= 60 && k.h >= 8 && k.mint >= 0.45 && k.grey >= 0.04 && (k.dark >= 0.03 || k.grey >= 0.12)) return 'band';
+  if (k.area >= 300 && k.dark < 0.02 && k.col >= 0.4 && k.chr < 11) return 'ring';
+  return null;
+};
+const holes = [];
+// Fila aproximada de cada píxel (las filas definitivas se calculan en el paso 2; aquí basta el tramo)
+const rowAt = (() => {
+  const on = new Uint8Array(H);
+  for (let y = 0; y < H; y++) { let n = 0; for (let x = 0; x < W; x++) if (!bg[y * W + x]) n++; on[y] = n > 2 ? 1 : 0; }
+  let rr = [];
+  for (let y = 0, s0 = -1; y <= H; y++) {
+    const o = y < H && on[y];
+    if (o && s0 < 0) s0 = y;
+    if (!o && s0 >= 0) { if (y - s0 > 40) rr.push([s0, y - 1]); s0 = -1; }
+  }
+  while (rr.length > COSTUMES.length) {
+    let bi = 0, bgp = Infinity;
+    for (let k = 0; k < rr.length - 1; k++) { const g = rr[k + 1][0] - rr[k][1]; if (g < bgp) { bgp = g; bi = k; } }
+    rr.splice(bi, 2, [rr[bi][0], rr[bi + 1][1]]);
+  }
+  return (y) => { const k = rr.findIndex(([a, b]) => y >= a && y <= b); return k >= 0 && rr.length === COSTUMES.length ? COSTUMES[k] : null; };
+})();
+{
+  const hl = new Int32Array(N);
+  let L = 0;
+  for (let s = 0; s < N; s++) {
+    if (bg[s] || hl[s] || !isWhite(...at(s))) continue;
+    L++; const pix = [s]; hl[s] = L;
+    let sc = 0, y0 = H, y1 = 0, tot = 0;
+    const B = { dark: 0, mint: 0, grey: 0, col: 0 };
+    for (let k = 0; k < pix.length; k++) {
+      const p = pix[k], y = (p / W) | 0;
+      sc += chroma(...at(p)); if (y < y0) y0 = y; if (y > y1) y1 = y;
+      nb(p, (j) => {
+        if (hl[j] === L) return;
+        if (!bg[j] && isWhite(...at(j))) { hl[j] = L; pix.push(j); } else if (!bg[j]) { tot++; B[edgeCls(...at(j))]++; }
+      });
+    }
+    const k = { area: pix.length, h: y1 - y0 + 1, chr: sc / pix.length };
+    for (const c in B) k[c] = tot ? B[c] / tot : 0;
+    const kind = holeKind(k, rowAt(y0));
+    if (kind) { holes.push({ kind, y: y0, x: pix[0] % W, area: k.area, k }); for (const p of pix) bg[p] = 1; }
+  }
+}
+if (process.env.HOLES_LOG) for (const h of holes) console.error(h.kind, h.x, h.y, h.area, JSON.stringify(h.k));   // depuración
+console.log(`huecos encerrados quitados: ${holes.length} (${holes.filter((h) => h.kind === 'band').length} junto a la diadema, ${holes.filter((h) => h.kind === 'ring').length} dentro de aros)`);
+for (let pass = 0; pass < 2; pass++) {          // borde gris de la sombra (y de los huecos) pegado al fondo
   const add = [];
   for (let i = 0; i < N; i++) {
     if (bg[i] || !edgeLike(...at(i))) continue;
