@@ -5,7 +5,7 @@ import { input, isHeld, keyHeld, consumePress } from './input.js';
 import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
 import { area } from './world.js';
 import { collideWalls } from './walls.js';
-import { fireShot, SHOT, beam, startBeam, updateBeam, blast } from './projectiles.js';
+import { fireShot, SHOT, beam, startBeam, updateBeam, blast, launchComet } from './projectiles.js';
 import { freshPaintAt } from './world.js';
 import { inkAt, INK_SLOW } from './inkpools.js';
 import { run, perk } from './blessings.js';
@@ -33,7 +33,18 @@ export const player = makeKromiState({
   capMul: 1, stomachMax: 100, magnetMul: 1, beamDur: TUNING.rainbowDur, beamDpsMul: 1, speedMul: 1,
   // v2.2: masa dinámica (0..1 → hasta +20% de tamaño), Deslizamiento sobre pintura fresca, tinta pegajosa
   mass: 0, slide: false, onInk: false, slideT: 0, dashId: 0,
+  cshield: 0,   // Escudo de Cristal (Evolución Corazón Inmortal)
 });
+export const CSHIELD_MAX = 40;
+const CSHIELD_GAIN = 8;
+// Corazón Inmortal: cada Reacción o Parry suma escudo (main.js / swallowInk lo llaman)
+export function addCrystalShield() {
+  const p = player;
+  if (!run.evo_immortal_heart || p.dead) return;
+  const before = p.cshield;
+  p.cshield = Math.min(CSHIELD_MAX, p.cshield + CSHIELD_GAIN);
+  if (p.cshield > before) burst(p.x, p.y - p.r, '#BDEFFF', 4, 130, { size: 4, up: 50 });
+}
 const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
 const RAM = { fill: 0.6, stun: 1.2, dmg: 10, knock: 520 };
 const MASS_GROW = 0.2;
@@ -47,13 +58,29 @@ export function resetPlayer(x, y) {
 
 // Coloca a Kromi con la vida llena (reintento, regreso al mapa, reaparición).
 export function revivePlayer(x, y) {
-  Object.assign(player, { x, y, vx: 0, vy: 0, hp: player.maxHp, dead: false, deadT: 0, invuln: 1.2, hurtT: 0, sinceHurt: 99, dashT: 0, dashCd: 0, anim: makeAnim() });
+  Object.assign(player, { x, y, vx: 0, vy: 0, hp: player.maxHp, dead: false, deadT: 0, invuln: 1.2, hurtT: 0, sinceHurt: 99, dashT: 0, dashCd: 0, cshield: 0, anim: makeAnim() });
 }
 
 // Daño a Kromi. Devuelve true si el golpe se aplicó (no estaba invulnerable).
 export function hurtPlayer(dmg, dx, dy, force = 1) {
   const p = player;
   if (p.dead || p.invuln > 0) return false;
+  // Escudo de Cristal: absorbe primero; si se traga el golpe entero el Combo no se rompe
+  if (p.cshield > 0) {
+    const a = Math.min(p.cshield, dmg);
+    p.cshield -= a; dmg -= a;
+    burst(p.x, p.y, '#BDEFFF', 8, 220, { size: 4.5, life: 0.4 });
+    burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 54, life: 0.25 });
+    if (dmg <= 0) {
+      p.invuln = TUNING.invuln * 0.6;
+      p.vx += dx * 140 * force; p.vy += dy * 140 * force;
+      p.squashV += 5;
+      damageNumber(p.x, p.y - p.r * 1.6, a, '#BDEFFF', false);
+      addShake(0.15);
+      haptic(12);
+      return true;
+    }
+  }
   p.hp = Math.max(0, p.hp - dmg);
   p.invuln = TUNING.invuln;
   p.hurtT = 1;
@@ -95,7 +122,7 @@ export function refillPigment(type) {
 export function absorb(type, x, y) {
   const p = player, s = p.stomach;
   const cap = p.stomachMax;  // Estómago Prisma: cada cristal llena lo mismo del medidor, pero rinde más disparos
-  s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul * pas.rainbowCharge());
+  s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul * pas.rainbowCharge() * perk.rainbowRate());
   sfxCrystal();
   p.absorbs++;
   p.current = type;           // el disparo cambia al último color absorbido
@@ -124,7 +151,7 @@ function checkRainbow() {
 export function addRainbowCharge(frac) {
   const p = player, cap = p.stomachMax;
   if (p.rainbowReady || beam.active) return;
-  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac * pas.rainbowCharge());
+  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac * pas.rainbowCharge() * perk.rainbowRate());
   checkRainbow();
 }
 export const rainbowOnClean = (n) => addRainbowCharge(RAINBOW_ON_CLEAN * n);   // main.js lo conecta a inkpools
@@ -144,6 +171,7 @@ export function swallowInk(x, y) {
   addShake(0.2);
   haptic([10, 20, 30]);
   sfxSwallow();
+  addCrystalShield();
   swallowHook?.();
 }
 let hurtHook = null;           // main.js: corta el Combo
@@ -173,8 +201,14 @@ function shoot() {
     const a = Math.atan2(ay, ax) + rand(-d.spread, d.spread);
     ax = Math.cos(a); ay = Math.sin(a);
   }
-  fireShot(shot, p.x + ax * p.r * 0.9, p.y + ay * p.r * 0.9, ax, ay);
-  if (run.triple) {   // Escupitajo Triple: abanico
+  if (run.evo_electric_rain) {   // Lluvia Eléctrica: 5 gotas arcoíris en abanico que encadenan rayos
+    const a = Math.atan2(ay, ax);
+    for (let k = 0; k < 5; k++) {
+      const o = (k - 2) * 0.19, c = Math.cos(a + o), sn = Math.sin(a + o);
+      fireShot(shot, p.x + c * p.r * 0.9, p.y + sn * p.r * 0.9, c, sn, RAINBOW[(k * 3 + ((p.t * 8) | 0)) % RAINBOW.length]);
+    }
+  } else fireShot(shot, p.x + ax * p.r * 0.9, p.y + ay * p.r * 0.9, ax, ay);
+  if (run.triple && !run.evo_electric_rain) {   // Escupitajo Triple: abanico
     const a = Math.atan2(ay, ax);
     for (const o of [-0.24, 0.24]) fireShot(shot, p.x + Math.cos(a + o) * p.r * 0.9, p.y + Math.sin(a + o) * p.r * 0.9, Math.cos(a + o), Math.sin(a + o));
   }
@@ -202,6 +236,7 @@ function startDash(mx, my, mag) {
   p.squashV -= 9;
   sfxDash();
   haptic(12);
+  if (run.evo_solar_comet) launchComet(p.x + dx * p.r, p.y + dy * p.r, dx, dy);   // Cometa Solar
   for (const c of RAINBOW) burst(p.x, p.y, c, 2, 180, { size: 4 });
   burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 50, life: 0.25 });
 }
@@ -224,6 +259,7 @@ const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1 };
 export function updatePlayer(dt, active, time) {
   const p = player;
   p.t += dt;
+  if (p.cshield && !run.evo_immortal_heart) p.cshield = 0;   // la run terminó: el escudo se va con ella
   // Vida: invulnerabilidad, regeneración fuera de combate (solo si está permitida) y muerte
   p.invuln = Math.max(0, p.invuln - dt);
   p.hurtT = Math.max(0, p.hurtT - dt * 3);

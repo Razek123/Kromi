@@ -18,7 +18,9 @@ const rapidMul = (l) => [1, 0.72, 0.6, 0.52][l];
 const costMul = (l) => [1, 0.5, 0.38, 0.3][l];
 
 // Niveles de cada bendición en la run actual (0 = no la tienes)
-export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0, giant: 0, rapid: 0, stomach2: 0, picks: 0 };
+export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0, giant: 0, rapid: 0, stomach2: 0, picks: 0,
+  // Evoluciones (Cartas Dúo Doradas): 0/1, se consiguen al cumplir sus 2 requisitos (evolutions.js)
+  evo_electric_rain: 0, evo_solar_comet: 0, evo_prism_vortex: 0, evo_immortal_heart: 0 };
 
 // Modificadores de la run (Rutas de portal y pasivas): los fija dungeon.js / routes.js
 //   prismPts: puntos extra de probabilidad de Prismática · minEpic: cartas Épica o mejor
@@ -32,7 +34,7 @@ export function resetRun() { for (const k in run) run[k] = 0; resetMods(); }
 // Multiplicadores que leen los sistemas de combate
 export const perk = {
   shotCd: () => rapidMul(run.rapid),
-  dashCd: () => (run.rapid ? 0.7 - 0.1 * (run.rapid - 1) : 1),
+  dashCd: () => (run.rapid ? 0.7 - 0.1 * (run.rapid - 1) : 1) * (run.evo_solar_comet ? 0.8 : 1),   // Cometa Solar: −20 %
   shotCost: () => costMul(run.stomach2),
   shotSize: () => 1 + 0.4 * run.giant,
   shotDmg: () => (1 + 0.2 * run.giant) * (run.triple > 1 ? 1 + 0.15 * (run.triple - 1) : 1),
@@ -40,6 +42,9 @@ export const perk = {
   volatileDmg: () => 25 + 12 * (run.volatile - 1),
   ringN: () => 10 + 2 * (run.ring360 - 1),
   vampHeal: () => 5 * run.vampire,
+  // Vórtice Prisma: +35 % daño del Rayo y +25 % velocidad de recarga del Arcoíris
+  beamDmg: () => (run.evo_prism_vortex ? 1.35 : 1),
+  rainbowRate: () => (run.evo_prism_vortex ? 1.25 : 1),
 };
 
 // Rareza fija por carta: Común (borde azul/verde), Épica (morado con brillo), Prismática (dorado animado).
@@ -85,7 +90,7 @@ export function rollCards(n = 3, o = {}) {
 }
 
 export function grantCard(id) {
-  if (!(id in run) || run[id] >= MAX_LV) return false;
+  if (!(id in run) || run[id] >= (id.startsWith('evo_') ? 1 : MAX_LV)) return false;
   run[id]++;
   run.picks++;
   return true;

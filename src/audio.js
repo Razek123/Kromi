@@ -261,6 +261,37 @@ export function sfxFragment() {
   });
 }
 
+// Sello ARKADEN GAMES (splash): acorde de quinta y novena que se abre en campanitas, muy corto.
+// Solo suena si el audio ya estaba desbloqueado (no se fuerza ningún desbloqueo).
+export function sfxStudio() {
+  if (!ready() || !gate('studio', 1)) return;
+  [0, 7, 14].forEach((s, i) => tone({ type: 'triangle', f0: hz(s, 196), at: i * 0.05, dur: 0.9, vol: 0.09, attack: 0.02 }));
+  [19, 24, 28, 31].forEach((s, i) => {
+    tone({ type: 'sine', f0: hz(s, 196), at: 0.22 + i * 0.075, dur: 0.6, vol: 0.07, attack: 0.004 });
+    tone({ type: 'sine', f0: hz(s, 196) * 3.01, at: 0.22 + i * 0.075, dur: 0.14, vol: 0.018 });
+  });
+}
+
+// Evolución de carta: barrido ascendente + acorde mayor brillante con campanas (épico, ~1 s).
+export function sfxEvolution() {
+  if (!ready() || !gate('evo', 0.5)) return;
+  tone({ type: 'sawtooth', f0: 180, f1: 1400, dur: 0.45, vol: 0.05, filter: { f: 2200 } });
+  [0, 4, 7, 12].forEach((s, i) => {
+    tone({ type: 'triangle', f0: hz(s), at: 0.3 + i * 0.06, dur: 0.9, vol: 0.12 });
+    tone({ type: 'square', f0: hz(s), at: 0.3 + i * 0.06, dur: 0.5, vol: 0.035, filter: { f: 2600 } });
+  });
+  [24, 28, 31, 36].forEach((s, i) => tone({ type: 'sine', f0: hz(s), at: 0.55 + i * 0.07, dur: 0.5, vol: 0.06 }));
+  noise({ at: 0.3, dur: 0.5, vol: 0.06, type: 'highpass', f0: 5000, f1: 9000 });
+}
+
+// Compañero del Santuario: "pip" alegre con tono propio por personaje (0..3).
+export function sfxBuddy(k = 0) {
+  if (!ready() || !gate('buddy', 0.08)) return;
+  const b = [0, 5, 9, 14][k % 4];
+  tone({ type: 'sine', f0: hz(b + 12) * 0.8, f1: hz(b + 12), dur: 0.12, vol: 0.13 });
+  tone({ type: 'triangle', f0: hz(b + 19), at: 0.08, dur: 0.16, vol: 0.08 });
+}
+
 // Kromi feliz en el Santuario: "boing" ascendente + arpegio corto.
 export function sfxJoy() {
   if (!ready() || !gate('joy', 0.12)) return;

@@ -50,7 +50,16 @@ export const CARD_IMG = {
   triple: 'card_triple_spit.webp', dashBoom: 'card_dash_explosive.webp', volatile: 'card_crystals_volatile.webp',
   ring360: 'card_rainbow_360.webp', vampire: 'card_vampire.webp', giant: 'card_giant_proj.webp',
   rapid: 'card_haste.webp', stomach2: 'card_shield.webp',
+  // Evoluciones de carta (npm run slice-evo-brand → extras/)
+  evo_electric_rain: 'extras/evo_electric_rain.webp', evo_solar_comet: 'extras/evo_solar_comet.webp',
+  evo_prism_vortex: 'extras/evo_prism_vortex.webp', evo_immortal_heart: 'extras/evo_immortal_heart.webp',
 };
+// Compañeros del Santuario Vivo (sanctuary.js los carga a demanda, con respaldo procedural)
+export const NPC_FILES = {
+  npc_brush_elder: 'extras/npc_brush_elder.webp', npc_mini_slimes: 'extras/npc_mini_slimes.webp',
+  npc_prism_flower: 'extras/npc_prism_flower.webp', npc_crystal_owl: 'extras/npc_crystal_owl.webp',
+};
+export const ARKADEN_LOGO_FILE = 'logo-arkaden-games.webp';
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
   crystal: 'reac_crystal.webp', nova: 'reac_nova.webp', acid: 'reac_acid.webp', eclipse: 'reac_eclipse.webp',
@@ -102,7 +111,7 @@ export let logoImg = null;      // logo de la pantalla de título (precargado y 
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-function loadImage(url) {
+export function loadImage(url) {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = 'async';
@@ -113,7 +122,7 @@ function loadImage(url) {
 }
 
 // Reducción progresiva a la mitad: mucho más nítida que un solo drawImage grande.
-function downscale(img, maxSide) {
+export function downscale(img, maxSide) {
   let src = img, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   const k = Math.min(1, maxSide / Math.max(w, h));
   const tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));

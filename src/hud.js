@@ -4,16 +4,19 @@ import { view } from './canvas.js';
 import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
 import { beam, SHOT } from './projectiles.js';
+import { CSHIELD_MAX } from './player.js';
 import { ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
 import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
 import { ROUTE, ROOM_INFO } from './rooms.js';
 import { RARITY, rarityOf } from './blessings.js';
+import { isEvo } from './evolutions.js';
+import { openShareCard } from './sharecard.js';
 
 // Arco de colores sobre el stick de disparo: desplazamiento (en --u) desde su centro, de derecha a izquierda.
 // Radio 108 a 60°/86°/112°: al alcance del pulgar sin tocar el stick (radio 62) ni el Rayo.
 const ARC = [60, 86, 112].map((a) => [Math.cos(a * Math.PI / 180) * 108, Math.sin(a * Math.PI / 180) * 108].map((v) => +v.toFixed(1)));
-import { sfxTap, sfxDeny, sfxCards, sfxPick } from './audio.js';
+import { sfxTap, sfxDeny, sfxCards, sfxPick, sfxEvolution } from './audio.js';
 
 const O = COLORS.outline;
 const ICONS = {
@@ -53,7 +56,7 @@ export function rebuildOrbs() {
 export function initHud() {
   const root = document.getElementById('hud');
   root.innerHTML = `
-    <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="fill"></span><span class="ghost"></span></span></div>
+    <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="fill"></span><span class="ghost"></span></span><span class="cshield"><i></i></span></div>
     <div id="pigs">
       ${orbsHtml()}
     </div>
@@ -150,6 +153,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy retry" type="button"><span class="lbl">REINTENTAR CALABOZO</span></button>
         <button class="btn-big candy map" type="button"><span class="lbl">VOLVER AL MAPA</span></button>
+        <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(d);
@@ -186,6 +190,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
         <button class="btn-big candy map" type="button"><span>VOLVER AL MAPA</span></button>
+        <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(v);
@@ -206,6 +211,7 @@ function buildOverlays() {
       <div class="unlock crown"><span class="ico hat"></span><span><b>¡REY DE CROMALIA!</b><br>Nuevo disfraz en el Vestidor</span></div>
       <button class="btn-big candy map" type="button"><span>SEGUIR EXPLORANDO</span></button>
       <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
+      <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(w);
@@ -239,6 +245,7 @@ export function showDefeat(essence, onRetry, onMap, retryLabel = 'REINTENTAR CAL
   defeatCb = true;
   retry.onclick = done(onRetry);
   map.onclick = done(onMap);
+  shareBtn(el.defeat, o.share);
 }
 
 // Panel de victoria del calabozo: acceso directo a la tienda o regreso al mapa.
@@ -257,6 +264,15 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
   el.victory.querySelector('.shop').onclick = go(onShop);
   el.victory.querySelector('.map').onclick = go(onMap);
+  shareBtn(el.victory, o.share);
+}
+
+// Botón "📸 Compartir Run": abre la vista previa de la Run Card (sharecard.js) sin cerrar el panel
+function shareBtn(panel, snap) {
+  const b = panel.querySelector('.share-run');
+  if (!b) return;
+  b.classList.toggle('hidden', !snap);
+  b.onclick = snap ? () => { sfxTap(); openShareCard(snap); } : null;
 }
 
 // Celebración final del Mundo 1 (tras vencer al jefe).
@@ -273,6 +289,7 @@ export function showWorldClear(got, total, onMap, onShop, o = {}) {
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); W.classList.add('hidden'); fn(); };
   W.querySelector('.map').onclick = go(onMap);
   W.querySelector('.shop').onclick = go(onShop);
+  shareBtn(W, o.share);
 }
 
 // Barra grande del jefe (arriba, estilo arcade).
@@ -457,6 +474,10 @@ export function updateHud(player, playTime, fps, dt, info) {
   if (last.hpv !== undefined && hp < last.hpv) { el.hp.classList.remove('hurt'); void el.hp.offsetWidth; el.hp.classList.add('hurt'); }
   setVar(el.hp, '--hp', hp, 'hpv');
   toggle(el.hp, 'low', player.hp / player.maxHp < 0.3, 'hplow');
+  // Escudo de Cristal (Corazón Inmortal)
+  const cs = player.cshield > 0 ? (player.cshield / CSHIELD_MAX).toFixed(3) : '0';
+  setVar(el.hp, '--cs', cs, 'csv');
+  toggle(el.hp, 'cs', player.cshield > 0, 'cson');
   // Esencia
   if (last.ess !== player.essence) {
     if (last.ess !== undefined) pop(el.ess);
@@ -609,6 +630,14 @@ export function showBlessings(cards, lv, onPick, o = {}) {
   let done = false, btns = [];
   const render = (list) => {
     box.innerHTML = list.map((c, i) => {
+      if (isEvo(c.id)) return `<button class="card candy evo" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
+        <span class="rar">★ EVOLUCIÓN ★</span>
+        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${c.icon}</span>`, 'pic')}</span>
+        <span class="nm">${c.name}</span>
+        <span class="ds">${c.desc()}</span>
+        <span class="req">${c.req}</span>
+        <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
+      </button>`;
       const n = lv(c.id) + 1, rar = rarityOf(c.id);
       return `<button class="card candy r-${rar}${n > 1 ? ' lvup lv' + n : ''}" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
         <span class="rar">${RARITY[rar].name.toUpperCase()}</span>
@@ -626,6 +655,7 @@ export function showBlessings(cards, lv, onPick, o = {}) {
     B.classList.add('arming');
     setTimeout(() => B.classList.remove('arming'), 450);
     sfxCards();
+    if (list.some((c) => isEvo(c.id))) setTimeout(sfxEvolution, 120);   // ¡Evolución disponible!
   };
   const paintReroll = (left) => {
     rr.querySelector('b').textContent = left;
@@ -667,5 +697,5 @@ export function setPerks(list) {
   const sig = list.map((p) => p.id + p.lv).join();
   if (sig === perksSig) return;
   perksSig = sig;
-  el.root.querySelector('#perks').innerHTML = list.map((p) => `<span class="pk candy" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}${p.lv > 1 ? `<b>${p.lv}</b>` : ''}</span>`).join('');
+  el.root.querySelector('#perks').innerHTML = list.map((p) => `<span class="pk candy${p.evo ? ' evo' : ''}" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}${p.lv > 1 && !p.evo ? `<b>${p.lv}</b>` : ''}</span>`).join('');
 }

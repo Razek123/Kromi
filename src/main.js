@@ -21,6 +21,7 @@ import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, d
 import { loadAssets, spriteUrl } from './assets.js';
 import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
+import { runSplash } from './splash.js';
 import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
 import { applyUpgrades } from './upgrades.js';
 import { initShop, openShop, shopOpen } from './shop.js';
@@ -46,7 +47,7 @@ import { addCombo, breakCombo, updateCombo, comboMul, setComboHook, drawComboAur
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts, shoutText } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
-import { rainbowOnClean, addRainbowCharge } from './player.js';
+import { rainbowOnClean, addRainbowCharge, addCrystalShield } from './player.js';
 import { run, grantCard, perk, mods } from './blessings.js';
 import { pas } from './passives.js';
 import { applyPalette, setPaletteHook } from './palette.js';
@@ -130,6 +131,7 @@ setReactionHooks({
     track('react');
     countReaction();
     addCombo(1);
+    addCrystalShield();                  // Corazón Inmortal (solo si la Evolución está activa)
     if (run.vampire && !player.dead) {   // Vampiro de Reacciones
       const h = perk.vampHeal();
       player.hp = Math.min(player.maxHp, player.hp + h);
@@ -158,6 +160,7 @@ setDungeonHooks({
   event: (name, d) => {
     if (name === 'win') {
       track('arena');
+      if (d !== 'abyss') { save.raids++; writeSave(); }   // Santuario Vivo: Maestro Pincel
       if (d === 'assault') addXp(XP.assault);
       if (d === 'garden') addXp(XP.garden);
       if (d === 'boss') syncBossPortal();
@@ -310,6 +313,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Arranque: los sprites quedan listos (o en null → fallback procedural) ANTES del game loop.
+const splashDone = runSplash();   // splash de estudio ARKADEN mientras cargan los sprites
 async function boot() {
   titleLoading(true);
   await loadAssets(view.scale * view.dpr);
@@ -345,6 +349,7 @@ async function boot() {
   ensureToday();
   last = performance.now();
   requestAnimationFrame(frame);
+  await splashDone;
   await showTitle();
   // Primera vez: prólogo narrativo. Después, siempre directo al Santuario.
   if (!save.prologue) { state = 'story'; await playStory(); }

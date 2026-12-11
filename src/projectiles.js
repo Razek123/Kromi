@@ -11,6 +11,7 @@ import { run, perk } from './blessings.js';
 import { pas } from './passives.js';
 import { cleanInkAt, inkLanded } from './inkpools.js';
 import { dropAcid } from './acid.js';
+import { zapBolt, solarFire } from './reactions.js';
 import { Pool } from './utils/pool.js';
 import { TAU, rand, pick, angleDamp, distToSegment, shade } from './utils/math.js';
 import { emit, burst, stamp, splash, haptic, sparkles } from './fx.js';
@@ -31,11 +32,12 @@ export const SHOT = {
 };
 
 const pool = new Pool(LIMITS.projectiles, () => ({
-  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1, hits: [],
+  type: 'mint', x: 0, y: 0, vx: 0, vy: 0, r: 6, life: 0, bounces: 0, lastHit: null, trailT: 0, color: '#ffffff', spin: 0, mul: 1, hits: [], zap: false,
 }));
 
 
-export function fireShot(type, x, y, dx, dy) {
+// tint: color de la gota (Lluvia Eléctrica: gotas arcoíris que encadenan un rayo al impactar)
+export function fireShot(type, x, y, dx, dy, tint = null) {
   const d = SHOT[type];
   const p = pool.get();
   if (!p) return;
@@ -43,8 +45,8 @@ export function fireShot(type, x, y, dx, dy) {
   const sp = d.speed * cosPerk.shotMul();   // + Cyber Arcade
   p.vx = dx * sp; p.vy = dy * sp;
   p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
-  p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU); p.hits.length = 0;
-  burst(x, y, d.color, 4, 150, { size: 3.5, life: 0.25 });
+  p.lastHit = null; p.trailT = 0; p.color = tint || d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!tint;
+  burst(x, y, p.color, tint ? 2 : 4, 150, { size: 3.5, life: 0.25 });
 }
 
 function explode(x, y, mul = 1) {
@@ -70,6 +72,85 @@ function explode(x, y, mul = 1) {
   sparkles(x, y, 3, 220);
   addShake(0.2);
 }
+
+// ---------- Evoluciones ----------
+// Lluvia Eléctrica: el impacto salta como rayo al enemigo vivo más cercano (sin marcar ni reaccionar)
+const ZAP = { range: 170, dmg: 7 };
+function chainZap(from, mul) {
+  let best = null, bd = ZAP.range * ZAP.range;
+  for (const e of targets) {
+    if (!e.alive || e === from || e.grow < 0.5) continue;
+    const d = (e.x - from.x) ** 2 + (e.y - from.y) ** 2;
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (!best) return;
+  zapBolt(from.x, from.y - from.r * 0.5, best.x, best.y - best.r * 0.5);
+  const dx = best.x - from.x, dy = best.y - from.y, d = Math.hypot(dx, dy) || 1;
+  damageTarget(best, ZAP.dmg * mul, dx / d, dy / d, { knock: 60, color: '#7FE3FF', numColor: '#BDEFFF', quiet: true });
+  burst(best.x, best.y - best.r * 0.4, '#7FE3FF', 3, 160, { size: 3, life: 0.25 });
+}
+
+// Cometa Solar: bola de fuego que sale con el Dash, golpea una vez a cada enemigo y deja fuego solar
+const COMET = { speed: 880, life: 0.6, r: 22, dmg: 26, fireEvery: 0.1 };
+const comets = Array.from({ length: 2 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, fireT: 0, hits: [] }));
+export function launchComet(x, y, dx, dy) {
+  const c = comets[0].on && !comets[1].on ? comets[1] : comets[0];
+  Object.assign(c, { on: true, x, y, vx: dx * COMET.speed, vy: dy * COMET.speed, t: 0, fireT: 0 });
+  c.hits.length = 0;
+  burst(x, y, COLORS.orange, 10, 260, { size: 5, life: 0.4 });
+}
+function cometEnd(c) {
+  c.on = false;
+  blast(c.x, c.y, 90, 18, COLORS.orange);
+  solarFire(c.x, c.y + 10, 62, 30, 1.2);
+  burst(c.x, c.y, COLORS.gold, 12, 300, { size: 5, life: 0.5, up: 60 });
+  burst(c.x, c.y, '#ffffff', 1, 0, { kind: 2, size: 80, life: 0.3 });
+  addShake(0.25);
+}
+function updateComets(dt) {
+  for (const c of comets) {
+    if (!c.on) continue;
+    c.t += dt;
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    const W = area.wall;
+    if (c.t >= COMET.life || c.x < W || c.y < W || c.x > area.w - W || c.y > area.h - W || hitsWall(c.x, c.y + 10, COMET.r * 0.5)) { cometEnd(c); continue; }
+    if ((c.fireT -= dt) <= 0) { c.fireT = COMET.fireEvery * 2; solarFire(c.x, c.y + 12, 46, 26, 1.8); }
+    emit(c.x, c.y, Math.random() < 0.5 ? COLORS.gold : COLORS.orange, { vx: -c.vx * 0.2 + rand(-60, 60), vy: -c.vy * 0.2 + rand(-60, 60), life: 0.35, size: rand(4, 7), drag: 3 });
+    for (const t of targets) {
+      if (!t.alive || c.hits.includes(t)) continue;
+      const dx = t.x - c.x, dy = t.y - c.y, rr = t.r + COMET.r;
+      if (dx * dx + dy * dy < rr * rr) {
+        c.hits.push(t);
+        const d = Math.hypot(dx, dy) || 1;
+        damageTarget(t, COMET.dmg, dx / d, dy / d, { knock: 240, color: COLORS.orange, numColor: COLORS.gold, crit: true });
+        burst(t.x, t.y, COLORS.orange, 6, 200, { size: 4, life: 0.3 });
+      }
+    }
+  }
+}
+function drawComets(ctx, time) {
+  for (const c of comets) {
+    if (!c.on) continue;
+    const a = Math.atan2(c.vy, c.vx), r = COMET.r;
+    floorShadow(ctx, c.x, c.y + 26, r * 0.9, r * 0.3);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(a);
+    // Cola de fuego (3 capas planas) + núcleo con contorno
+    for (const [col, k] of [[COLORS.red, 3.4], [COLORS.orange, 2.6], [COLORS.gold, 1.8]]) {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(r * 0.6, -r * 0.9); ctx.quadraticCurveTo(-r * k, -r * 0.5 + Math.sin(time * 30) * 4, -r * k * 1.15, 0);
+      ctx.quadraticCurveTo(-r * k, r * 0.5 - Math.sin(time * 30) * 4, r * 0.6, r * 0.9); ctx.closePath(); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
+    ctx.fillStyle = '#FFE58A'; ctx.fill();
+    ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.ellipse(r * 0.2, -r * 0.4, r * 0.42, r * 0.2, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+export function clearComets() { for (const c of comets) c.on = false; }
 
 // Onda de daño sin color (Dash Explosivo, Cristales Volátiles): no marca ni reacciona.
 export function blast(x, y, R, dmg, color = '#ffffff') {
@@ -128,6 +209,7 @@ function onHit(p, t) {
 }
 
 export function updateProjectiles(dt) {
+  updateComets(dt);
   const it = pool.items;
   for (let i = pool.count - 1; i >= 0; i--) {
     const p = it[i];
@@ -165,14 +247,15 @@ export function updateProjectiles(dt) {
       for (const t of targets) {
         if (!t.alive || t === p.lastHit || (p.hits.length && p.hits.includes(t))) continue;
         const dx = t.x - p.x, dy = t.y - p.y, rr = t.r + p.r;
-        if (dx * dx + dy * dy < rr * rr) { dead = onHit(p, t); break; }
+        if (dx * dx + dy * dy < rr * rr) { dead = onHit(p, t); if (p.zap) chainZap(t, p.mul); break; }
       }
     }
     if (dead) pool.kill(i);
   }
 }
 
-export function drawProjectiles(ctx) {
+export function drawProjectiles(ctx, time = performance.now() / 1000) {
+  drawComets(ctx, time);
   const it = pool.items;
   for (let i = 0; i < pool.count; i++) floorShadow(ctx, it[i].x, it[i].y + 16, it[i].r * 0.9, it[i].r * 0.35);
   ctx.lineJoin = 'round';
@@ -213,7 +296,7 @@ export function drawProjectiles(ctx) {
   }
 }
 
-export function clearProjectiles() { pool.clear(); ink.clear(); beam.active = false; }
+export function clearProjectiles() { pool.clear(); ink.clear(); beam.active = false; clearComets(); }
 
 // ---------- Proyectiles enemigos: bolas de tinta (kind 0) y esquirlas de cristal (kind 1, Mundo 2) ----------
 const ink = new Pool(LIMITS.ink, () => ({ x: 0, y: 0, vx: 0, vy: 0, r: 10, life: 0, dmg: 0, t: 0, kind: 0 }));
@@ -299,11 +382,15 @@ function drawShard(ctx, b) {
 }
 
 // ---------- Rayo Arcoíris ----------
-export const beam = { active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
+// Vórtice Prisma: el Rayo crece y lo rodea una espiral de 3 brazos que daña alrededor de Kromi
+const VORTEX = { len: 1.4, R: 165, dps: 34, arms: 3 };
+export const beam = { vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
 
 export function startBeam(angle) {
   beam.active = true;
   beam.t = beam.dur = player.beamDur;   // Chorro Arcoíris alarga el rayo
+  beam.len = TUNING.beamLen * (run.evo_prism_vortex ? VORTEX.len : 1);   // Vórtice Prisma: gran alcance
+  beam.vortex = !!run.evo_prism_vortex;
   beam.angle = angle;
   beam.paintAcc = 0;
   beam.ringT = 0; beam.ringK = 0;
@@ -329,8 +416,15 @@ export function updateBeam(dt, ox, oy, desired, time) {
 
   for (const t of targets) {
     if (t.alive && distToSegment(t.x, t.y, ox, oy, ex, ey) < t.r + TUNING.beamWidth * 0.5) {
-      damageTarget(t, TUNING.rainbowDps * player.beamDpsMul * dt, ca, sa, { knock: 300 * dt, color: col, quiet: true, numColor: COLORS.gold, beam: true });
+      damageTarget(t, TUNING.rainbowDps * player.beamDpsMul * perk.beamDmg() * dt, ca, sa, { knock: 300 * dt, color: col, quiet: true, numColor: COLORS.gold, beam: true });
       if (Math.random() < 0.25) sparkles(t.x, t.y, 1, 220);
+    }
+  }
+  if (beam.vortex) {
+    for (const t of targets) {
+      if (!t.alive) continue;
+      const dx = t.x - ox, dy = t.y - oy, d2 = dx * dx + dy * dy, R = VORTEX.R + t.r;
+      if (d2 < R * R) { const d = Math.sqrt(d2) || 1; damageTarget(t, VORTEX.dps * perk.beamDmg() * dt, -dy / d, dx / d, { knock: 140 * dt, color: col, quiet: true, numColor: COLORS.gold, beam: true }); }
     }
   }
   // El Rayo no abre puzles (cada obstáculo pide su color)
@@ -354,6 +448,32 @@ export function updateBeam(dt, ox, oy, desired, time) {
   camera.trauma = Math.max(camera.trauma, 0.28);
 }
 
+// Espiral prismática: 3 brazos de cinta arcoíris que giran alrededor del origen del Rayo
+function drawVortex(ctx, a, time) {
+  const R = VORTEX.R * a, N = 9, SW = 2.6;
+  const pt = (arm, f) => { const r = 26 + R * f, t = (arm / VORTEX.arms) * TAU + f * SW; return [Math.cos(t) * r, Math.sin(t) * r]; };
+  ctx.save();
+  ctx.translate(beam.x, beam.y);
+  ctx.rotate(time * 5);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // Contorno: un solo trazo por brazo
+  ctx.strokeStyle = OUT; ctx.lineWidth = 20; ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  for (let arm = 0; arm < VORTEX.arms; arm++) for (let k = 0; k <= N; k++) { const [x, y] = pt(arm, k / N); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+  // Bandas de color: un tramo por color, que se afinan y desvanecen hacia fuera
+  for (let k = 0; k < N; k++) {
+    ctx.strokeStyle = RAINBOW[k % RAINBOW.length];
+    ctx.globalAlpha = 1 - (k / N) * 0.6;
+    ctx.lineWidth = 14 * (1 - (k / N) * 0.5);
+    ctx.beginPath();
+    for (let arm = 0; arm < VORTEX.arms; arm++) { const [x0, y0] = pt(arm, k / N), [x1, y1] = pt(arm, (k + 1) / N); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 export function drawBeam(ctx, time) {
   if (!beam.active) return;
   const D = beam.dur;
@@ -363,6 +483,7 @@ export function drawBeam(ctx, time) {
   const wave = (x) => Math.sin(x * 0.028 - time * 14) * 5 * Math.min(1, x / 90);
   const widen = (x) => 0.55 + 0.45 * Math.min(1, x / 70);
 
+  if (beam.vortex) drawVortex(ctx, a, time);
   ctx.save();
   ctx.translate(beam.x, beam.y);
   ctx.rotate(beam.angle);

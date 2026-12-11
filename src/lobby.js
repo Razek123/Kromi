@@ -22,6 +22,8 @@ import { openShop, closeShop } from './shop.js';
 import { openCodex } from './codex.js';
 import { PASSIVE_TXT } from './passives.js';
 import { showToast } from './hud.js';
+import { exportCode, checkCode, importCode, copyText } from './backup.js';
+import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -190,6 +192,7 @@ export function openLobby(tab = 'home') {
   L.z = 0; L.vz = 0;
   setTab(tab);
   refreshLobby();
+  checkRescues((k, m) => showToast(k, m, 3));   // Santuario Vivo: aviso del primer rescate
 }
 export function closeLobby() {
   L.open = false;
@@ -468,12 +471,19 @@ function buildSettings() {
       <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
       <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
       <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
+      <div class="backup">
+        <div class="bk-h">RESPALDO DE PARTIDA</div>
+        <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
+        <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
+        <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
+        <div class="bk-msg"></div>
+      </div>
       <button class="reset" type="button">Reiniciar progreso</button>
       <div class="confirm hidden">
         <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
         <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
       </div>
-      <div class="ver">KROMI · ${VERSION_LABEL}</div>
+      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games</div>
     </div>`;
   document.body.appendChild(set);
   set.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -493,6 +503,32 @@ function buildSettings() {
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
   set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
   set.querySelector('.yes').onclick = () => resetSave();
+  // Respaldo de Partida
+  const txt = set.querySelector('.bk-txt'), go = set.querySelector('.bk-go'), msg = set.querySelector('.bk-msg');
+  const say = (m, bad) => { msg.textContent = m; msg.classList.toggle('bad', !!bad); };
+  set.querySelector('.bk-copy').onclick = async () => {
+    sfxTap();
+    const code = exportCode();
+    txt.classList.remove('hidden'); go.classList.add('hidden'); txt.readOnly = true;
+    const ok = await copyText(code, txt);
+    txt.value = code;
+    say(ok ? '¡Código copiado! Guárdalo en un lugar seguro.' : 'Selecciona el código y cópialo a mano.');
+  };
+  set.querySelector('.bk-imp').onclick = () => {
+    sfxTap();
+    txt.readOnly = false; txt.value = ''; txt.classList.remove('hidden'); go.classList.remove('hidden');
+    say('Pega tu código: se valida antes de reemplazar tu partida actual.');
+    txt.focus();
+  };
+  go.onclick = () => {
+    const chk = checkCode(txt.value);
+    if (!chk.ok) { sfxDeny(); say(chk.why, true); return; }
+    if (go.dataset.sure !== '1') { go.dataset.sure = '1'; go.querySelector('span').textContent = '¿REEMPLAZAR? TOCA DE NUEVO'; say('Código válido ✓ Tu partida actual se reemplazará.'); return; }
+    const r = importCode(txt.value);
+    if (!r.ok) { sfxDeny(); say(r.why, true); return; }
+    sfxFanfare(); say('¡Partida importada! Recargando…');
+  };
+  txt.addEventListener('input', () => { go.dataset.sure = ''; go.querySelector('span').textContent = 'VALIDAR E IMPORTAR'; });
 }
 function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
@@ -503,6 +539,8 @@ function paintSettings() {
 }
 function openSettings() {
   paintSettings();
+  for (const n of set.querySelectorAll('.bk-txt, .bk-go')) n.classList.add('hidden');
+  set.querySelector('.bk-msg').textContent = '';
   set.querySelector('.confirm').classList.add('hidden');
   set.querySelector('.reset').classList.remove('hidden');
   set.classList.remove('hidden');
@@ -517,6 +555,14 @@ function stageBounds() {
   const l = sf.l + SIDE_W * U;
   const r = L.tab === 'wardrobe' ? view.w * 0.42 : view.w - sf.r - HOME_W * U;
   return { l, r: Math.max(r, l + 160), top: sf.t + TOP_H * U, bot: view.h - sf.b - 8 * U };
+}
+
+// Datos de escena para el Santuario Vivo (compañeros a la izquierda del pedestal)
+const stInfo = { x: 0, base: 0, k: 1, l: 0, r: 0, t: 0 };
+function stageInfo(l, r) {
+  if (l !== undefined) { stInfo.l = l; stInfo.r = r; }
+  stInfo.x = L.sx; stInfo.base = L.stageY; stInfo.k = L.k; stInfo.t = L.t;
+  return stInfo;
 }
 
 function hop(big) {
@@ -536,6 +582,7 @@ function sparkAround(color, n) {
 function onCanvasTap(e) {
   if (!L.open) return;
   const x = e.clientX / view.scale, y = e.clientY / view.scale;
+  if (L.tab === 'home' && tapSanctuary(x, y)) return;   // compañeros del Santuario Vivo
   const p = L.kromi, W = p.r * 2.55, base = kromiBaseY(p) - L.z;
   if (Math.abs(x - p.x) < W * 0.55 && y > base - W * 1.05 && y < base + 14) {
     // ¡Toque a Kromi! salto con squash & stretch, cara de ataque, chispas de color y sonido feliz
@@ -589,6 +636,7 @@ export function updateLobby(dt) {
   // De vez en cuando se da la vuelta (los accesorios siguen el volteo)
   L.turnT -= dt;
   if (L.turnT <= 0) { L.turnT = rand(5, 9); p.facing *= -1; p.squashV -= 4; }
+  if (L.tab === 'home') updateSanctuary(dt, stageInfo(l, r));
   updateParticles(dt);
   // Contador de misiones
   if (L.tab === 'missions' && (L.timerT -= dt) <= 0) { L.timerT = 1; paintTimer(); }
@@ -695,6 +743,7 @@ export function drawLobby(ctx) {
   ctx.beginPath(); ctx.ellipse(p.x, base + 2, 66 * L.k, 18 * L.k, 0, 0, TAU); ctx.fill();
   ctx.globalAlpha = 1;
   // Sombra que se encoge con el salto
+  if (L.tab === 'home') drawSanctuary(ctx, stageInfo());
   const zk = 1 - Math.min(0.5, L.z / 220);
   floorShadow(ctx, p.x, base + 2, p.r * (1.0 + p.squash * 0.8) * zk, p.r * 0.24 * zk);
   const y0 = p.y;

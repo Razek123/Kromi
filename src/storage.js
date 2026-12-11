@@ -10,6 +10,9 @@ export const PALETTE_ALL = ['red', 'cyan', 'gold', 'violet', 'emerald'];
 // Todas las Reacciones de Alquimia (las 4 últimas llegan con el Mundo 2)
 export const ALCH_ALL = ['steam', 'storm', 'solar', 'crystal', 'nova', 'acid', 'eclipse'];
 const SET_IDS = COSTUMES.map((c) => c.id);
+// Ids de Evoluciones y compañeros (fijos aquí para no importar lógica de juego en el guardado)
+export const EVO_IDS = ['evo_electric_rain', 'evo_solar_comet', 'evo_prism_vortex', 'evo_immortal_heart'];
+export const NPC_IDS = ['npc_brush_elder', 'npc_mini_slimes', 'npc_prism_flower', 'npc_crystal_owl'];
 export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
 
 const defaults = () => ({
@@ -53,6 +56,10 @@ const defaults = () => ({
   reina: false,       // La Reina de Cristal vencida (desbloquea Eclipse)
   // ---- v3.3 (Disfraces) ----
   reacts: 0,          // Reacciones de Alquimia detonadas en total (Logro del Mago Prisma)
+  // ---- v3.5 (ARKADEN: Evoluciones y Santuario Vivo) ----
+  evos: [],           // Evoluciones de carta descubiertas (Códice 0/4)
+  raids: 0,           // incursiones completadas (Grieta, Asalto, Jefe o Jardín ganados)
+  rescued: [],        // compañeros del Santuario ya presentados con su aviso
 });
 
 export const save = defaults();
@@ -138,6 +145,10 @@ export function loadSave() {
   // Disfraces: Logros que ya estaban cumplidos antes de v3.3 no lanzan el aviso, pero sí encienden
   // el punto rojo del Vestidor si el set es nuevo para el jugador.
   save.reacts = int(raw.reacts, 0, 1e9);
+  // v3.5: Evoluciones, incursiones completadas y compañeros rescatados (listas filtradas a ids conocidos)
+  save.evos = strs(raw.evos).filter((id) => EVO_IDS.includes(id));
+  save.raids = int(raw.raids, 0, 1e7);
+  save.rescued = strs(raw.rescued).filter((id) => NPC_IDS.includes(id));
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };
     for (const [id, ok] of Object.entries(done)) if (ok) {
@@ -181,6 +192,14 @@ export function addTo(list, id) {
 export function addPurified(id) {
   if (!save.purified.includes(id)) save.purified.push(id);
   writeSave();
+}
+
+// Respaldo: escribe un guardado importado (ya validado por backup.js) y bloquea escrituras posteriores
+// para que el cierre de página no lo pise antes de recargar.
+export function replaceSave(obj) {
+  try { localStorage.setItem(KEY, JSON.stringify(obj)); } catch { return false; }
+  resetting = true;
+  return true;
 }
 
 // Borra la partida y recarga: el arranque vuelve a generar todo desde cero.

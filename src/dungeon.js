@@ -26,6 +26,7 @@ import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, showBossIntro } from './hud.js';
 import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
+import { EVOS, withEvolution, isEvo, discoverEvo } from './evolutions.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/routes.js';
@@ -67,7 +68,7 @@ function shieldChance() {
   return dungeon.mode === 'abyss' ? Math.min(S.abyssMax, S.abyssBase + S.abyssStep * dungeon.wave) : dungeon.wave === 1 ? S.room2 : S.later;
 }
 // Bandeja de bendiciones del HUD
-function syncPerks() { setPerks(CARDS.filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id] }))); }
+function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
 function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
 const isGarden = () => dungeon.mode === 'garden';
 const roomBoss = () => (isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
@@ -317,7 +318,7 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
   releaseAll();
   const reroll = () => {
     if (dungeon.rerolls <= 0) return null;
-    const fresh = rollCards(3, { ...roll, exclude: cur.map((c) => c.id) });
+    const fresh = withEvolution(rollCards(3, { ...roll, exclude: cur.map((c) => c.id) }));
     if (!fresh.length) return null;
     dungeon.rerolls--;
     emitEv('reroll');
@@ -327,6 +328,7 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
   let cur = cards;
   showBlessings(cards, (id) => run[id], (id) => {
     grantCard(id);
+    if (isEvo(id)) evolved(id);
     syncPerks();
     for (const col of RAINBOW) burst(player.x, player.y, col, 3, 280, { size: 5 });
     burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 90, life: 0.4 });
@@ -337,6 +339,26 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
     input.enabled = true;
     after();
   }, { rerolls: dungeon.rerolls, onReroll: reroll });
+}
+
+// Foto de la run para la Run Card compartible (antes de que resetRun la borre)
+function runSnap(title, stat, statLbl) {
+  return {
+    mode: dungeon.mode, title, stat, statLbl,
+    cards: CARDS.filter((c) => run[c.id]).map((c) => ({ id: c.id, lv: run[c.id] })),
+    evos: EVOS.filter((e) => run[e.id]).map((e) => e.id),
+    ending: dungeon.endRoute || null, endingNew: !!dungeon.newEnding,
+  };
+}
+
+// Evolución elegida: Códice + celebración dorada
+function evolved(id) {
+  const fresh = discoverEvo(id);
+  const E = EVOS.find((e) => e.id === id);
+  showBanner('★ ¡EVOLUCIÓN! ★', E.name + (fresh ? ' · nueva en el Códice' : ''), 2);
+  for (let i = 0; i < 3; i++) burst(player.x, player.y - 30, '#FFD23F', 8, 340, { size: 6, life: 0.8, up: 100 });
+  sparkles(player.x, player.y - 30, 12, 320);
+  addShake(0.35);
 }
 
 // Sala de Descanso: aplica el altar elegido. El Cofre Maldito ofrece la carta y luego despierta a los Brutos.
@@ -405,6 +427,8 @@ function cleared() {
   const got = player.essence - dungeon.startEss, xp = save.xp - dungeon.xp0;
   const L = dungeon.lobby;
   const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
+  const winTitle = dungeon.bossFight ? '¡TINTERO VENCIDO!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
+  labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   if (dungeon.bossFight) {
     player.canDash = true;
     if (dungeon.firstBoss) {
@@ -661,7 +685,7 @@ export function updateDungeon(dt) {
     }
     case 'between':
       if (dungeon.timer <= 0) {
-        const cards = dungeon.blessDue && !player.dead ? rollCards(3) : [];
+        const cards = dungeon.blessDue && !player.dead ? withEvolution(rollCards(3)) : [];
         dungeon.blessDue = false;
         if (cards.length) offerBlessing(cards, {}, afterRoom);
         else afterRoom();
@@ -691,6 +715,8 @@ export function updateDungeon(dt) {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
             sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : 'Kromi se derramó en la Arena…',
             extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : '',
+            // Abismo: la Run Card muestra la oleada alcanzada (y si fue récord)
+            share: m === 'abyss' && dungeon.cleared > 0 ? runSnap(dungeon.cleared >= save.abyssBest ? '¡NUEVO RÉCORD!' : `Récord: oleada ${save.abyssBest}`, dungeon.cleared, 'OLEADAS SUPERADAS') : null,
           });
       }
       break;

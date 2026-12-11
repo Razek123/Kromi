@@ -13,7 +13,8 @@
     "slice-overhaul": "node scripts/slice-overhaul.mjs",
     "slice-world2": "node scripts/slice-world2-and-final.mjs",
     "slice-costumes": "node scripts/slice-costumes.mjs",
-    "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs"
+    "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs",
+    "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

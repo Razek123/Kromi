@@ -60,6 +60,12 @@ function floatText(x, y, label, color, edge) {
   const s = slot(texts);
   Object.assign(s, { on: true, x, y, t: 0, label, color, edge });
 }
+// Para las Evoluciones: rayo eléctrico decorativo y charco de fuego solar (mismos pools fijos)
+export function zapBolt(ax, ay, bx, by) { bolt(ax, ay, bx, by); }
+export function solarFire(x, y, R = SOLAR.r * 0.8, dps = SOLAR.dps * 0.8, life = 0) {
+  const p = slot(pools);
+  Object.assign(p, { on: true, x, y, t: life, tick: 0, seed: rand(0, TAU), R, dps });
+}
 function bolt(ax, ay, bx, by) {
   const b = slot(bolts);
   Object.assign(b, { on: true, ax, ay, bx, by, t: 0, seed: Math.random() * 100 });

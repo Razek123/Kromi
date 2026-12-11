@@ -1,11 +1,13 @@
 // Códice: Fragmentos de Memoria (historia) + Bestiario (enemigos descubiertos con su sprite y derrotas)
-// + (v3.2) Epílogos: los 3 finales coleccionables de las Rutas de portal (1/3, 2/3, 3/3).
+// + (v3.2) Epílogos: los 3 finales coleccionables de las Rutas de portal (1/3, 2/3, 3/3)
+// + (v3.5) Evoluciones de carta descubiertas (0/4 → 4/4).
 // La Alquimia vive ahora en MEJORAS › ALQUIMIA.
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
 import { spriteThumb, imgOr } from './assets.js';
 import { sfxTap } from './audio.js';
 import { ROUTES, ROUTE_IDS, ENDINGS } from './data/routes.js';
+import { EVOS, evoFile } from './evolutions.js';
 
 const BEASTS = [
   { id: 'gotero', name: 'Gotero', sprite: 'gotero', txt: 'Gota veloz que persigue sin descanso. Rápido pero frágil.' },
@@ -32,6 +34,7 @@ function build() {
           <button type="button" data-t="frag">Fragmentos</button>
           <button type="button" data-t="beast">Bestiario</button>
           <button type="button" data-t="end">Epílogos</button>
+          <button type="button" data-t="evo">Evoluciones</button>
         </div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
       </div>
@@ -50,6 +53,7 @@ const thumb = spriteThumb;
 function render() {
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
   root.querySelector('.seg [data-t="end"]').textContent = `Epílogos ${save.endings.length}/${ROUTE_IDS.length}`;
+  root.querySelector('.seg [data-t="evo"]').textContent = `Evoluciones ${save.evos.length}/${EVOS.length}`;
   const body = root.querySelector('.body');
   if (tab === 'frag') {
     const ids = Object.keys(FRAGMENTS);
@@ -63,6 +67,12 @@ function render() {
       const got = save.endings.includes(id), R = ROUTES[id], E = ENDINGS[id];
       return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, R.icon)}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;
+    }).join('');
+  } else if (tab === 'evo') {
+    body.innerHTML = `<div class="count">Evoluciones <b>${save.evos.length}/${EVOS.length}</b> · reúne sus 2 requisitos en una Grieta, Asalto o el Abismo</div>` + EVOS.map((E) => {
+      const got = save.evos.includes(E.id);
+      return `<div class="frag end evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), E.icon)}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
+        <span>${got ? E.desc() : ''}</span><i>Requisitos: ${E.req}</i></div></div>`;
     }).join('');
   } else {
     body.innerHTML = BEASTS.map((B) => {

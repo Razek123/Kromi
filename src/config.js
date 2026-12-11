@@ -4,7 +4,7 @@ import { BIOME, JARDIN } from './data/biomes.js';
 import { TINTERO, REINA } from './data/bosses.js';
 export { WAVES } from './data/rooms.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
-export const VERSION_LABEL = 'v3.2 Beta';
+export const VERSION_LABEL = 'v2.0 Beta';
 
 export const COLORS = {
   outline: '#232136',
