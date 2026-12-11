@@ -493,3 +493,46 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #shop .segs i { width: calc(var(--u) * 13); height: calc(var(--u) * 10); }
 #shop .lv b { white-space: nowrap; font-size: calc(var(--u) * 10.5); }
 #shop .buy { min-width: calc(var(--u) * 66); font-size: calc(var(--u) * 16); }
+
+/* ---------- v3: Alquimia (Códice) ---------- */
+#codex .seg button { padding-left: calc(var(--u) * 6); padding-right: calc(var(--u) * 6); }
+#codex .head .seg { flex-basis: calc(var(--u) * 330); }
+#codex .alc-bal { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5); }
+#codex .alc-bal img { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+#codex .alc {
+  display: flex; gap: calc(var(--u) * 10); align-items: flex-start; text-align: left;
+  border-radius: calc(var(--u) * 16); background: #fff; padding: calc(var(--u) * 10) calc(var(--u) * 12);
+  border: calc(var(--u) * 3) solid var(--out); box-shadow: 0 calc(var(--u) * 4) 0 var(--out);
+}
+#codex .alc .pic { position: relative; flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); display: grid; place-items: center; border-radius: 50%; background: #F3EEFF; border: calc(var(--u) * 3) solid var(--out); font-size: calc(var(--u) * 30); }
+#codex .alc .pic img { width: 92%; height: 92%; object-fit: contain; }
+#codex .alc .pic .pad { position: absolute; right: calc(var(--u) * -6); bottom: calc(var(--u) * -6); font-style: normal; font-size: calc(var(--u) * 20); }
+#codex .alc.lock .pic img { filter: grayscale(1) brightness(.75); opacity: .7; }
+#codex .alc .t { flex: 1; min-width: 0; }
+#codex .alc .rec { display: inline-flex; align-items: center; gap: calc(var(--u) * 2); margin-left: calc(var(--u) * 4); font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; color: #6B6585; vertical-align: middle; }
+#codex .cdot { display: inline-block; width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: 50%; border: calc(var(--u) * 2) solid var(--out); }
+#codex .alc .sub { margin-top: calc(var(--u) * 4); padding: calc(var(--u) * 6) calc(var(--u) * 8); border-radius: calc(var(--u) * 10); background: #F1FFF7; border: calc(var(--u) * 2) solid #57D9A3; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+#codex .alc .sub.locked { background: #EEE9F7; border-color: #B9B3CC; }
+#codex .alc .sub b { font-size: calc(var(--u) * 12.5); }
+#codex .alc .sub span { font-size: calc(var(--u) * 11.5); }
+#codex .arow { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 3); }
+#codex .arow .lv { display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
+#codex .arow .lv em { font: 800 calc(var(--u) * 11.5) / 1 system-ui, sans-serif; font-style: normal; color: #4A4562; }
+#codex .arow .segs { display: flex; gap: calc(var(--u) * 3); }
+#codex .arow .segs i { width: calc(var(--u) * 13); height: calc(var(--u) * 9); border-radius: calc(var(--u) * 3); background: #E4DEF3; border: calc(var(--u) * 2) solid var(--out); }
+#codex .arow .segs i.on { background: #9B5DE5; }
+#codex .abuy {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3);
+  min-width: calc(var(--u) * 62); padding: calc(var(--u) * 5) calc(var(--u) * 8) calc(var(--u) * 8);
+  border-radius: 999px; background: #FFD23F;
+  box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #F0A92E;
+  color: #fff; font: 900 calc(var(--u) * 14) / 1 system-ui, sans-serif;
+  -webkit-text-stroke: calc(var(--u) * 3.5) var(--out); paint-order: stroke fill;
+}
+#codex .abuy img, #codex .abuy b { position: relative; z-index: 4; }
+#codex .abuy img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+#codex .abuy:active { transform: translateY(calc(var(--u) * 3)) scale(.93); box-shadow: 0 calc(var(--u) * 1) 0 var(--out); }
+#codex .abuy.poor { background: #C9C3DA; box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #A9A2BF; }
+#codex .abuy.poor img { filter: grayscale(.8); opacity: .8; }
+#codex .abuy:disabled { background: #57D9A3; box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #2FA86F; }
+#codex .abuy.no { animation: shake .35s ease; }

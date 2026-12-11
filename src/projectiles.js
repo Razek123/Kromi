@@ -1,9 +1,11 @@
 // Disparos por color (pool, estilo caricatura), bolas de tinta enemigas (pool) y Rayo Arcoíris.
 import { hitsProp } from './props.js';
+import { barrelAt, barrelsInRadius, damageBarrel } from './barrels.js';
 import { TUNING, COLORS, RAINBOW, LIMITS, OUTLINE_W } from './config.js';
 import { area } from './world.js';
 import { hitsWall } from './walls.js';
 import { hurtPlayer, player, swallowInk } from './player.js';
+import { parryUnlocked } from './alchemy.js';
 import { run, perk } from './blessings.js';
 import { cleanInkAt, inkLanded } from './inkpools.js';
 import { Pool } from './utils/pool.js';
@@ -42,6 +44,7 @@ function explode(x, y, mul = 1) {
   const d = SHOT.red, R = d.aoe * Math.sqrt(perk.shotSize());
   for (const pz of puzzlesInRadius(x, y, R, pzTmp)) hitPuzzle(pz, 'red');
   cleanInkAt(x, y + 10, R * 0.8);
+  barrelsInRadius(x, y + 10, R, (b) => damageBarrel(b, d.aoeDmg * mul));
   for (const t of targets) {
     if (!t.alive) continue;
     const dx = t.x - x, dy = t.y - y, dist = Math.hypot(dx, dy) || 1;
@@ -130,7 +133,13 @@ export function updateProjectiles(dt) {
       pool.kill(i);
       continue;
     }
-    if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6)) {
+    const bar = barrelAt(p.x, p.y + 10, p.r);
+    if (bar && p.type !== 'red') {   // barril: recibe el golpe del disparo (el rojo estalla y lo daña en área)
+      const sp = Math.hypot(p.vx, p.vy) || 1;
+      damageBarrel(bar, (d.dmg || 10) * p.mul, p.vx / sp, p.vy / sp);
+      stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 });
+      dead = true;
+    } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6)) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
       dead = true;
@@ -217,7 +226,7 @@ export function updateInk(dt) {
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
       const sr = player.r * 1.35 + b.r;   // el Dash "traga" con un margen generoso
-      if (player.dashT > 0 && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
+      if (player.dashT > 0 && parryUnlocked() && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
       if (dx * dx + dy * dy < rr * rr) {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         hurtPlayer(b.dmg, b.vx / sp, b.vy / sp, 1.2);

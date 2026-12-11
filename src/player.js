@@ -25,8 +25,8 @@ export const player = makeKromiState({
   rainbowReady: false,
   hp: TUNING.maxHp, maxHp: TUNING.maxHp, invuln: 0, hurtT: 0, sinceHurt: 99, dead: false, deadT: 0,
   essence: 0, regen: true, absorbs: 0,
-  // Dash Cromático (se desbloquea al vencer al jefe)
-  canDash: false, dashT: 0, dashCd: 0, dashCdMax: DASH.cd, dashX: 0, dashY: 1,
+  // Dash Cromático (libre desde v3)
+  canDash: true, autoFire: false, dashT: 0, dashCd: 0, dashCdMax: DASH.cd, dashX: 0, dashY: 1,
   // Estadísticas que modifican las mejoras de la tienda (upgrades.js → applyUpgrades)
   capMul: 1, stomachMax: 100, magnetMul: 1, beamDur: TUNING.rainbowDur, beamDpsMul: 1, speedMul: 1,
   // v2.2: masa dinámica (0..1 → hasta +20% de tamaño), Deslizamiento sobre pintura fresca, tinta pegajosa
@@ -78,6 +78,15 @@ export function hurtPlayer(dmg, dx, dy, force = 1) {
     haptic([60, 40, 120]);
   }
   return true;
+}
+
+// Astillas de pintura (barriles): un color se llena al instante
+export function refillPigment(type) {
+  const p = player;
+  p.stomach[type] = p.stomachMax;
+  p.current = type;
+  p.squashV += 6; p.coreFlash = 1;
+  checkRainbow();
 }
 
 export function absorb(type, x, y) {
@@ -281,7 +290,7 @@ export function updatePlayer(dt, active, time) {
   let manual = false, fireHeld = false;
   if (active && A.active && A.manual) {
     p.aimX = A.x; p.aimY = A.y; manual = true; fireHeld = true;
-  } else if (active && M.on && !input.usingTouch) {
+  } else if (active && M.on && !input.usingTouch && !(p.autoFire && !M.down)) {   // con [AUTO], el mouse apunta solo al hacer clic
     const wx = camera.x + M.x / view.scale - view.w / 2, wy = camera.y + M.y / view.scale - view.h / 2;
     const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
     if (d > 8) { p.aimX = dx / d; p.aimY = dy / d; manual = true; }
@@ -312,7 +321,9 @@ export function updatePlayer(dt, active, time) {
     // Mantener y arrastrar (o clic sostenido): disparo continuo hacia donde apuntas.
     if (consumePress('fire')) p.fireQ = 0.35;     // el toque espera al enfriamiento del disparo
     p.fireQ = Math.max(0, (p.fireQ || 0) - dt);
-    const wantFire = p.fireQ > 0 || fireHeld || keyHeld('Space');
+    // [AUTO]: con un enemigo a tiro y sin apuntado manual, Kromi dispara solo
+    const autoShot = p.autoFire && !manual && !!tgt;
+    const wantFire = p.fireQ > 0 || fireHeld || keyHeld('Space') || autoShot;
     if (!beam.active && p.cd <= 0 && wantFire) { shoot(); p.fireQ = 0; }
 
     if (consumePress('rainbow')) {

@@ -11,13 +11,13 @@ const MANIFEST = {
   crystalCyan: 'crystal-cyan.webp',
   crystalGold: 'crystal-gold.webp',
   bush: 'prop-bush.webp',
-  barrel: 'prop-barrel.webp',
+  barrel: 'prop_barrel.webp',
   grass: 'tile-grass.webp',
   // Paquete 2
   manchador: 'enemy-manchador.webp',
   wall: 'prop-wall.webp',
   portal: 'portal-grieta.webp',
-  essence: 'item-essence.webp',
+  essence: 'item_essence.webp',
   stone: 'tile-stone.webp',
   // Paquete 3
   tintero: 'boss-tintero.webp',
@@ -32,16 +32,34 @@ const MANIFEST = {
   hatWizard: 'hat-wizard.webp',
   hatCrown: 'hat-crown.webp',
   hatHalo: 'hat-halo.webp',
+  // Paquete Roguelite (npm run slice-overhaul)
+  barrelBroken: 'prop_barrel_broken.webp',
+  heart: 'item_heart.webp',
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
-export const ESSENCE_URL = BASE + 'item-essence.webp';
+export const ESSENCE_URL = BASE + 'item_essence.webp';
+// Ilustraciones que se usan en el DOM (cartas, Alquimia, botón de Dash). Si una falta,
+// la interfaz muestra su ícono de respaldo (ver imgOr).
+export const CARD_IMG = {
+  triple: 'card_triple_spit.webp', dashBoom: 'card_dash_explosive.webp', volatile: 'card_crystals_volatile.webp',
+  ring360: 'card_rainbow_360.webp', vampire: 'card_vampire.webp', giant: 'card_giant_proj.webp',
+  rapid: 'card_haste.webp', stomach2: 'card_shield.webp',
+};
+export const REAC_IMG = { steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp' };
+export const DASH_IMG = 'btn_dash.webp';
+// <img> con respaldo: si el archivo no carga se reemplaza por el HTML de respaldo (emoji/SVG)
+export function imgOr(file, fallback, cls = '') {
+  const fb = String(fallback).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<img class="${cls}" src="${BASE + file}" alt="" draggable="false" data-fb="${fb}" onerror="this.outerHTML=this.dataset.fb">`;
+}
 // Lado mayor máximo en pantalla, en unidades lógicas (se multiplica por la densidad de píxeles).
 const DISPLAY = {
   gotero: 80, bruto: 130,
   crystalRed: 44, crystalCyan: 44, crystalGold: 44, bush: 130, barrel: 72,
   manchador: 80, wall: 180, portal: 200, essence: 30,
-  tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 80,
+  tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 100,
   pedestal: 280, hatBeret: 120, hatShades: 120, hatWizard: 130, hatCrown: 110, hatHalo: 120,
+  barrelBroken: 80, heart: 40,
 };
 export const spriteUrl = (file) => BASE + file;
 

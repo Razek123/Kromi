@@ -1,6 +1,6 @@
 // Paleta oficial — dirección de arte caricatura 2D cel-shaded (ver GDD §2 y assets/style-ref.png).
 // Etiqueta de versión visible en Ajustes (Beta pública)
-export const VERSION_LABEL = 'v2.0 Beta';
+export const VERSION_LABEL = 'v3.0 Beta';
 
 export const COLORS = {
   outline: '#232136',
@@ -121,8 +121,8 @@ export const BOSS = {
   roar: 1.3,
 };
 
-// Dash Cromático (se desbloquea al vencer al jefe)
-export const DASH = { time: 0.18, speed: 780, invuln: 0.25, cd: 0.9 };
+// Dash Cromático (libre desde el inicio; recarga de 1,5 s)
+export const DASH = { time: 0.18, speed: 780, invuln: 0.25, cd: 1.5 };
 
 // Oleadas de la Grieta de Tinta
 export const WAVES = [

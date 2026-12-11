@@ -50,6 +50,8 @@ export function spawnEnemy(type, x, y, o = {}) {
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * 1.55); e.hp = e.max = T.hp * 6; e.kingCd = 2.5;
   }
+  e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
+  if (e.elite) { e.r = Math.round(T.r * 1.22); e.hp = e.max = Math.round(T.hp * 1.7); }
   if (type === 'tintero') initBoss(e);
   enemies.push(e);
   return e;
@@ -333,6 +335,13 @@ export function drawEnemyShadow(ctx, t) {
   const s = Math.max(0.01, easeOutBack(t.grow)) * (t.alive ? 1 : t.an.alpha);
   const k = t.type === 'bruto' ? 1.15 : 1;
   floorShadow(ctx, t.x, enemyBaseY(t), t.r * k * s, t.r * 0.28 * k * s);
+  if (t.elite && t.alive) {   // aura de élite
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t.t * 5);
+    ctx.strokeStyle = '#B57BFF'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(t.x, enemyBaseY(t), t.r * 1.25 * s, t.r * 0.4 * s, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
 }
 
 const tellAmt = (t) => (t.tell > 0 ? Math.sin((1 - t.tell / (t.tellDur || 1)) * Math.PI * 0.5) * 0.32

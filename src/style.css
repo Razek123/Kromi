@@ -77,21 +77,22 @@ button.candy, .btn {
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #hud.hidden { display: none; }
 
+/* Arco de colores sobre el stick de disparo (centro del stick: 88u desde la derecha, 84u desde abajo).
+   Cada orbe se coloca con --ox/--oy (desplazamiento en --u calculado en hud.js). */
 #pigs {
   position: absolute;
-  top: calc(var(--sat) + var(--u) * 48);
-  left: calc(var(--sal) + var(--u) * 10);
-  display: flex;
-  gap: calc(var(--u) * 8);
-  padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 8);
-  border-radius: calc(var(--u) * 40);
-  background: #F6F1FF;
+  right: calc(var(--sar) + var(--u) * 88);
+  bottom: calc(var(--sab) + var(--u) * 84);
+  width: 0; height: 0;
 }
-#pigs::before { left: 8%; top: 8%; width: 80%; height: 22%; }
-
+#pigs .orb {
+  position: absolute;
+  left: calc(var(--u) * (var(--ox) - 22));
+  top: calc(var(--u) * (-1 * var(--oy) - 22));
+}
 .orb {
-  width: calc(var(--u) * 42);
-  height: calc(var(--u) * 42);
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 44);
   border-radius: 50%;
   overflow: hidden;
   background: #4A4562;
@@ -159,8 +160,8 @@ button.candy, .btn {
 #btn-rainbow {
   width: calc(var(--u) * 84);
   height: calc(var(--u) * 84);
-  right: calc(var(--sar) + var(--u) * 150);
-  bottom: calc(var(--sab) + var(--u) * 132);
+  right: calc(var(--sar) + var(--u) * 167);
+  bottom: calc(var(--sab) + var(--u) * 112);
   overflow: hidden;
   background: #4A4562;
 }
@@ -698,6 +699,23 @@ body.bossfight #toast { top: calc(var(--sat) + var(--u) * 56); }
   display: grid; place-items: center;
 }
 #btn-dash .icon svg { width: 72%; display: block; }
+#btn-dash .icon img { width: 92%; height: 92%; object-fit: contain; display: block; pointer-events: none; }
+#btn-dash.cool .icon img { filter: grayscale(.7) opacity(.75); }
+/* Listo: pequeño latido al terminar la recarga */
+#btn-dash.ready { animation: dashReady .35s var(--elastic); }
+@keyframes dashReady { 50% { transform: scale(1.14); } }
+
+/* [AUTO]: auto-disparo opcional junto a Pausa */
+#btn-auto {
+  height: calc(var(--u) * 46); padding: 0 calc(var(--u) * 12);
+  border-radius: calc(var(--u) * 23);
+  background: #F6F1FF; color: #8C86A6;
+  font: 900 calc(var(--u) * 14) / 1 system-ui, sans-serif; letter-spacing: .04em;
+  pointer-events: auto;
+}
+#btn-auto::before { left: 14%; top: 10%; width: 60%; height: 24%; }
+#btn-auto.on { background: #4AE3B5; color: var(--out); box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #2FBF93; }
+#btn-auto:active { transform: translateY(calc(var(--u) * 4)) scale(.92); transition-duration: .06s; }
 #btn-dash.cool .icon { filter: saturate(.3) opacity(.8); }
 
 #worldclear {
@@ -740,6 +758,7 @@ body.bossfight #toast { top: calc(var(--sat) + var(--u) * 56); }
 #worldclear .unlock b { font-weight: 900; font-size: 1.15em; color: #9B5DE5; }
 #worldclear .unlock .ico { width: calc(var(--u) * 40); height: calc(var(--u) * 40); flex: none; animation: wiggle 1.2s ease-in-out infinite; }
 #worldclear .unlock .ico svg { width: 100%; height: 100%; display: block; }
+#worldclear .unlock .ico img { width: 100%; height: 100%; object-fit: contain; display: block; }
 #worldclear .map { background: #57D9A3; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #2FA86F; }
 #worldclear .shop { background: #29C5F6; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #1A93BE; }
 
@@ -963,3 +982,99 @@ body:not(.kbm) #bless .key { display: none; }
 #bless .dots i.on { background: var(--c); }
 @keyframes cardIn { from { transform: translateY(calc(var(--u) * 80)) rotate(8deg) scale(.6); opacity: 0; } }
 @keyframes bob { 50% { transform: translateY(calc(var(--u) * -4)) rotate(-4deg); } }
+
+/* ===================== v3 Roguelite: ruta de salas ===================== */
+#route {
+  position: absolute;
+  top: calc(var(--sat) + var(--u) * 8);
+  left: 0; right: 0; margin-inline: auto; width: max-content;
+  display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3);
+  pointer-events: none;
+}
+#route.hidden { display: none; }
+#route .nodes {
+  display: flex; align-items: center;
+  background: #F6F1FF; border: calc(var(--u) * 3) solid var(--out); border-radius: 999px;
+  padding: calc(var(--u) * 3) calc(var(--u) * 6);
+  box-shadow: 0 calc(var(--u) * 4) 0 var(--out);
+}
+#route .nd {
+  width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: 50%;
+  display: grid; place-items: center;
+  background: #DDD6EE; border: calc(var(--u) * 2.5) solid var(--out); box-sizing: border-box;
+  font-size: calc(var(--u) * 14); line-height: 1; filter: grayscale(.6); opacity: .8;
+  transition: transform .35s var(--elastic), background .2s;
+}
+#route .nd b { font-weight: 900; color: var(--out); }
+#route .nd.treasure { background: #FFE9A8; }
+#route .nd.elite { background: #E3D0FF; }
+#route .nd.boss { background: #FFD6DE; width: calc(var(--u) * 32); height: calc(var(--u) * 32); }
+#route .nd.done { filter: none; opacity: 1; background: #4AE3B5; }
+#route .nd.done b { font-size: 0; }
+#route .nd.done b::after { content: '✓'; font-size: calc(var(--u) * 15); color: var(--out); }
+#route .nd.cur { filter: none; opacity: 1; transform: scale(1.22); box-shadow: 0 0 0 calc(var(--u) * 3) #FFD23F; }
+#route .ln { width: calc(var(--u) * 12); height: calc(var(--u) * 4); background: #B9B2CC; border-radius: 2px; margin: 0 calc(var(--u) * 2); }
+#route .ln.done { background: #4AE3B5; }
+#route .sub {
+  display: flex; align-items: center; gap: calc(var(--u) * 8);
+  font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; color: #fff;
+  text-shadow: 0 calc(var(--u) * 1.5) 0 var(--out), 0 0 calc(var(--u) * 3) var(--out);
+  letter-spacing: .03em;
+}
+#route .sub .left { display: flex; align-items: center; gap: calc(var(--u) * 3); }
+#route .sub .left.hidden { display: none; }
+#route .sub .left svg { width: calc(var(--u) * 12); height: calc(var(--u) * 13); }
+
+/* ===================== v3 Cartas: ilustración, rareza, subida de nivel y "Cambiar" ===================== */
+#bless .card { border: calc(var(--u) * 4) solid var(--out); box-sizing: border-box; overflow: visible; }
+#bless .art { width: calc(var(--u) * 92); height: calc(var(--u) * 92); overflow: hidden; }
+#bless .art .pic { width: 96%; height: 96%; object-fit: contain; display: block; animation: bob 1.6s ease-in-out infinite; pointer-events: none; }
+#bless .rar {
+  position: absolute; left: 50%; top: calc(var(--u) * -11); transform: translateX(-50%);
+  font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; letter-spacing: .12em; color: #fff;
+  padding: calc(var(--u) * 4) calc(var(--u) * 9); border-radius: 999px; border: calc(var(--u) * 2.5) solid var(--out);
+  white-space: nowrap; z-index: 2;
+}
+/* Común: borde azul/verde */
+#bless .card.r-common { border-color: #29C5F6; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), 0 0 0 calc(var(--u) * 3) #4AE3B5; }
+#bless .card.r-common .rar { background: linear-gradient(90deg, #29C5F6, #4AE3B5); }
+/* Épica: borde morado con brillo */
+#bless .card.r-epic { border-color: #9B5DE5; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), 0 0 calc(var(--u) * 18) calc(var(--u) * 3) rgba(181, 123, 255, .75); }
+#bless .card.r-epic .rar { background: #9B5DE5; }
+#bless .card.r-epic .art { box-shadow: 0 calc(var(--u) * 4) 0 var(--out), 0 0 calc(var(--u) * 14) rgba(181, 123, 255, .9); }
+/* Prismática: borde dorado animado + partículas */
+#bless .card.r-prism { border-color: #FFD23F; animation: cardIn .55s var(--elastic) backwards, prismGlow 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * .09s), 0s; }
+#bless .card.r-prism .rar { background: linear-gradient(90deg, #FF4D6D, #FF9F43, #FFD23F, #4AE3B5, #29C5F6, #9B5DE5); background-size: 200% 100%; animation: prismBand 2s linear infinite; }
+@keyframes prismGlow {
+  0%, 100% { box-shadow: 0 calc(var(--u) * 6) 0 var(--out), 0 0 calc(var(--u) * 14) calc(var(--u) * 2) rgba(255, 210, 63, .7); border-color: #FFD23F; }
+  50% { box-shadow: 0 calc(var(--u) * 6) 0 var(--out), 0 0 calc(var(--u) * 26) calc(var(--u) * 6) rgba(255, 159, 67, .85); border-color: #FFF1A8; }
+}
+@keyframes prismBand { to { background-position: 200% 0; } }
+#bless .spark {
+  position: absolute; width: calc(var(--u) * 10); height: calc(var(--u) * 10); pointer-events: none;
+  background: #FFF6C8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sparkFloat 1.8s ease-in-out infinite;
+}
+#bless .spark.s1 { left: calc(var(--u) * -6); top: 30%; }
+#bless .spark.s2 { right: calc(var(--u) * -6); top: 12%; animation-delay: .6s; width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
+#bless .spark.s3 { right: 18%; bottom: calc(var(--u) * -8); animation-delay: 1.2s; }
+@keyframes sparkFloat { 0%, 100% { transform: translateY(0) scale(.6) rotate(0); opacity: .3; } 50% { transform: translateY(calc(var(--u) * -10)) scale(1.15) rotate(45deg); opacity: 1; } }
+/* Subida de nivel: badge que late y aura más grande cuanto mayor el nivel */
+#bless .card.lvup .up { background: #FFD23F; color: var(--out); animation: beat .8s ease-in-out infinite; }
+#bless .card.lv3 .art { outline: calc(var(--u) * 3) solid #FFD23F; outline-offset: calc(var(--u) * 3); }
+#bless .card.lv3 .art .pic { animation-duration: .9s; }
+/* Pie: pista + "Cambiar" */
+#bless .foot { display: flex; align-items: center; gap: calc(var(--u) * 14); }
+#bless .reroll {
+  position: relative; pointer-events: auto;
+  padding: calc(var(--u) * 7) calc(var(--u) * 14) calc(var(--u) * 9); border-radius: 999px;
+  background: #29C5F6; color: var(--out); font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif;
+  box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #1A93BE;
+}
+#bless .reroll b { background: var(--out); color: #fff; border-radius: 999px; padding: calc(var(--u) * 2) calc(var(--u) * 6); margin-left: calc(var(--u) * 3); }
+#bless .reroll:disabled { filter: grayscale(1) opacity(.55); }
+#bless .reroll.hidden { display: none; }
+#bless .reroll.no { animation: shake .35s; }
+#bless.arming .reroll { pointer-events: none; }
+#perks .pk .pki { width: 118%; height: 118%; object-fit: contain; pointer-events: none; }
+#perks .pk { overflow: visible; background: #F6F1FF; }

@@ -434,3 +434,28 @@ export function sfxPick() {
   [0, 4, 7, 11, 14].forEach((s, i) => tone({ type: 'triangle', f0: hz(s, 698), at: i * 0.05, dur: 0.22, vol: 0.1 }));
   noise({ dur: 0.25, vol: 0.08, type: 'highpass', f0: 4000, f1: 8000 });
 }
+// Barril: golpe de madera (resiste) y crujido + astillas + chapoteo de pintura (se rompe).
+export function sfxBarrelHit() {
+  if (!ready() || !gate('bhit', 0.06)) return;
+  tone({ type: 'triangle', f0: 260, f1: 170, dur: 0.09, vol: 0.18 });
+  noise({ dur: 0.05, vol: 0.08, type: 'bandpass', f0: 900, q: 2 });
+}
+export function sfxBarrelBreak() {
+  if (!ready() || !gate('bbreak', 0.05)) return;
+  tone({ type: 'sine', f0: 180, f1: 60, dur: 0.22, vol: 0.32 });
+  noise({ dur: 0.22, vol: 0.2, type: 'bandpass', f0: 1800, f1: 500, q: 1.4 });
+  for (let i = 0; i < 4; i++) noise({ at: 0.03 + i * 0.035, dur: 0.04, vol: 0.09, type: 'bandpass', f0: 2200 + i * 500, q: 3 });
+  noise({ at: 0.08, dur: 0.18, vol: 0.1, type: 'lowpass', f0: 900, f1: 250 });
+}
+// Corazón de Gelatina: campanitas ascendentes suaves.
+export function sfxHeal() {
+  if (!ready()) return;
+  [0, 4, 7, 12].forEach((s, i) => tone({ type: 'sine', f0: hz(s, 880), at: i * 0.055, dur: 0.24, vol: 0.1 }));
+  tone({ type: 'triangle', f0: 440, f1: 660, dur: 0.3, vol: 0.06 });
+}
+// Astillas de pintura: chorrito que llena un color.
+export function sfxRefill() {
+  if (!ready()) return;
+  tone({ type: 'sine', f0: 300, f1: 1100, dur: 0.22, vol: 0.14 });
+  noise({ dur: 0.16, vol: 0.06, type: 'bandpass', f0: 1500, f1: 3500, q: 1.2 });
+}

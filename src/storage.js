@@ -16,7 +16,8 @@ const defaults = () => ({
   puzzles: [],     // puzles de color resueltos ('bramble', 'core', 'totem')
   chests: [],      // cofres abiertos
   boss: false,     // El Tintero Mayor vencido
-  dash: false,     // Dash Cromático desbloqueado
+  dash: true,      // Dash Cromático (libre desde v3)
+  autoFire: false, // [AUTO] auto-disparo
   tutorial: false, // mini-guía inicial completada
   // ---- v2 (Pro Mobile Edition) ----
   prologue: false,  // prólogo narrativo visto
@@ -27,6 +28,8 @@ const defaults = () => ({
   cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none' },
   kills: {},        // bestiario: derrotas por tipo
   abyssBest: 0,     // mejor oleada del Abismo Infinito
+  // ---- v3 ----
+  alchemy: { steam: { dmg: 0, r: 0 }, storm: { dmg: 0, r: 0 }, solar: { dmg: 0, r: 0 } },   // niveles de Alquimia
 });
 
 export const save = defaults();
@@ -48,7 +51,8 @@ export function loadSave() {
   save.puzzles = strs(raw.puzzles);
   save.chests = strs(raw.chests);
   save.boss = !!raw.boss;
-  save.dash = !!raw.dash;
+  save.dash = true;   // v3: el Dash Cromático está libre desde el minuto 1
+  save.autoFire = raw.autoFire === true;   // [AUTO] apagado por defecto
   save.tutorial = !!raw.tutorial;
   // ---- v2 ----
   const legacy = raw.v !== 2;   // guardado del Sprint 4 o anterior
@@ -78,6 +82,8 @@ export function loadSave() {
   save.kills = {};
   if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
   save.abyssBest = int(raw.abyssBest, 0, 9999);
+  // v3: Alquimia (los desbloqueos se derivan de purified/boss: retroactivos para partidas viejas)
+  for (const k of ['steam', 'storm', 'solar']) save.alchemy[k] = { dmg: int(raw.alchemy?.[k]?.dmg, 0, 5), r: int(raw.alchemy?.[k]?.r, 0, 5) };
   if (legacy) writeSave();      // deja el guardado migrado a v2
   return save;
 }

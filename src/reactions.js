@@ -13,7 +13,8 @@ import { enemies, damageEnemy, setDamageHooks, enemyTop } from './enemies.js';
 import { burst, sparkles, splash, haptic, hitStop } from './fx.js';
 import { addShake } from './camera.js';
 import { OUT } from './render/toon.js';
-import { sfxReaction, sfxShieldBreak, sfxShieldTink } from './audio.js';
+import { sfxReaction, sfxShieldBreak, sfxShieldTink, sfxDeny } from './audio.js';
+import { reactionUnlocked, firstLockedWarn, dmgMul, radMul, ALCH_INFO } from './alchemy.js';
 
 export const MARK_T = 4;
 const ELEM_COLOR = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold };
@@ -31,10 +32,11 @@ const SHIELD = { resist: 0.5, crit: 2.5, r: 110, splash: 22 };
 
 let onReaction = null;     // main.js: misiones, Vampiro de Reacciones
 let onShieldBreak = null;
-export function setReactionHooks(h) { onReaction = h.reaction || null; onShieldBreak = h.shield || null; }
+let onLocked = null;       // main.js: aviso "🔒 Se desbloquea al…"
+export function setReactionHooks(h) { onReaction = h.reaction || null; onShieldBreak = h.shield || null; onLocked = h.locked || null; }
 
 // ---------- Pools fijos ----------
-const pools = Array.from({ length: 6 }, () => ({ on: false, x: 0, y: 0, t: 0, tick: 0, seed: 0 }));
+const pools = Array.from({ length: 6 }, () => ({ on: false, x: 0, y: 0, t: 0, tick: 0, seed: 0, R: SOLAR.r, dps: SOLAR.dps }));
 const bolts = Array.from({ length: 10 }, () => ({ on: false, ax: 0, ay: 0, bx: 0, by: 0, t: 0, seed: 0 }));
 const texts = Array.from({ length: 6 }, () => ({ on: false, x: 0, y: 0, t: 0, kind: 'storm', label: '', color: '', edge: '' }));
 const T_LIFE = 1.1, B_LIFE = 0.28;
@@ -94,6 +96,15 @@ function postDamage(t, o) {
   if (!el || o.reaction || o.beam) return;
   if (t.mark && t.mark !== el && t.markT > 0) {
     const kind = KIND(t.mark, el);
+    if (!reactionUnlocked(kind)) {           // Alquimia: aún bloqueada → la marca nueva reemplaza a la vieja
+      if (t.alive) { t.mark = el; t.markT = MARK_T; }
+      if (firstLockedWarn(kind)) {
+        floatText(t.x, enemyTop(t) - 10, '¡BLOQUEADA!', '#B9B4C9', REACTIONS[kind].edge);
+        sfxDeny();
+        onLocked?.(kind, ALCH_INFO[kind]);
+      }
+      return;
+    }
     t.mark = null; t.markT = 0;
     trigger(kind, t);
   } else if (t.alive) {
@@ -106,12 +117,13 @@ function trigger(kind, t) {
   floatText(x, enemyTop(t) - 10, R.text, R.color, R.edge);
   sfxReaction(kind);
   haptic([15, 20, 25]);
+  const dm = dmgMul(kind), rm = radMul(kind);   // mejoras de Alquimia
   if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
     let from = t; const hit = [t];
-    damageEnemy(t, STORM.dmg * 0.6, 0, 0, { reaction: true, slow: STORM.slow, color: R.color, numColor: '#BDEFFF' });
+    damageEnemy(t, STORM.dmg * 0.6 * dm, 0, 0, { reaction: true, slow: STORM.slow, color: R.color, numColor: '#BDEFFF' });
     for (let k = 0; k < STORM.jumps; k++) {
-      let best = null, bd = STORM.range * STORM.range;
+      let best = null, bd = (STORM.range * rm) ** 2;
       for (const e of enemies) {
         if (!e.alive || hit.includes(e)) continue;
         const d = (e.x - from.x) ** 2 + (e.y - from.y) ** 2;
@@ -120,7 +132,7 @@ function trigger(kind, t) {
       if (!best) break;
       bolt(from.x, from.y - from.r * 0.5, best.x, best.y - best.r * 0.5);
       const dx = best.x - from.x, dy = best.y - from.y, d = Math.hypot(dx, dy) || 1;
-      damageEnemy(best, STORM.dmg, dx / d, dy / d, { reaction: true, knock: 120, slow: STORM.slow, color: R.color, numColor: '#BDEFFF' });
+      damageEnemy(best, STORM.dmg * dm, dx / d, dy / d, { reaction: true, knock: 120, slow: STORM.slow, color: R.color, numColor: '#BDEFFF' });
       burst(best.x, best.y - best.r * 0.4, '#7FE3FF', 6, 200, { size: 3.5, life: 0.3 });
       sparkles(best.x, best.y - best.r * 0.4, 2, 160);
       hit.push(best); from = best;
@@ -132,19 +144,19 @@ function trigger(kind, t) {
     for (const e of enemies) {
       if (!e.alive) continue;
       const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
-      if (d > STEAM.r + e.r) continue;
-      const f = 1 - Math.max(0, d - e.r) / STEAM.r;
-      damageEnemy(e, STEAM.dmg * (0.55 + 0.45 * f), dx / d, dy / d, { reaction: true, knock: STEAM.knock * (0.4 + 0.6 * f), crit: true, color: '#FFFFFF', numColor: '#FFB3C7' });
+      if (d > STEAM.r * rm + e.r) continue;
+      const f = 1 - Math.max(0, d - e.r) / (STEAM.r * rm);
+      damageEnemy(e, STEAM.dmg * dm * (0.55 + 0.45 * f), dx / d, dy / d, { reaction: true, knock: STEAM.knock * (0.4 + 0.6 * f), crit: true, color: '#FFFFFF', numColor: '#FFB3C7' });
     }
     burst(x, y, '#ffffff', 14, 260, { kind: 3, size: 16, life: 0.7, up: 60 });
     burst(x, y, COLORS.red, 12, 380, { size: 5, life: 0.5 });
     burst(x, y, COLORS.cyan, 12, 380, { size: 5, life: 0.5 });
-    burst(x, y, '#ffffff', 1, 0, { kind: 2, size: STEAM.r * 1.1, life: 0.4 });
+    burst(x, y, '#ffffff', 1, 0, { kind: 2, size: STEAM.r * rm * 1.1, life: 0.4 });
     splash(x, y + 10, 30, '#FFB3C7');
     addShake(0.5); hitStop(0.045, 0.2);
   } else {
     const p = slot(pools);
-    Object.assign(p, { on: true, x, y: y + t.r * 0.5, t: 0, tick: 0, seed: rand(0, TAU) });
+    Object.assign(p, { on: true, x, y: y + t.r * 0.5, t: 0, tick: 0, seed: rand(0, TAU), R: SOLAR.r * rm, dps: SOLAR.dps * dm });
     burst(x, y, COLORS.gold, 16, 300, { size: 5, life: 0.55, up: 80 });
     burst(x, y, COLORS.red, 8, 240, { size: 4, life: 0.45 });
     sparkles(x, y, 5, 240);
@@ -175,10 +187,10 @@ export function updateReactions(dt) {
       p.tick = SOLAR.tick;
       for (const e of enemies) {
         if (!e.alive) continue;
-        const dx = (e.x - p.x) / SOLAR.r, dy = (e.y + e.r * 0.5 - p.y) / (SOLAR.r * 0.6);
-        if (dx * dx + dy * dy < 1.3) damageEnemy(e, SOLAR.dps * SOLAR.tick, 0, 0, { reaction: true, quiet: true, color: COLORS.gold, numColor: COLORS.gold });
+        const dx = (e.x - p.x) / p.R, dy = (e.y + e.r * 0.5 - p.y) / (p.R * 0.6);
+        if (dx * dx + dy * dy < 1.3) damageEnemy(e, p.dps * SOLAR.tick, 0, 0, { reaction: true, quiet: true, color: COLORS.gold, numColor: COLORS.gold });
       }
-      if (Math.random() < 0.7) burst(p.x + rand(-SOLAR.r, SOLAR.r) * 0.6, p.y + rand(-12, 8), Math.random() < 0.5 ? COLORS.gold : COLORS.orange, 2, 90, { size: 4, life: 0.5, up: 90, grav: 120 });
+      if (Math.random() < 0.7) burst(p.x + rand(-p.R, p.R) * 0.6, p.y + rand(-12, 8), Math.random() < 0.5 ? COLORS.gold : COLORS.orange, 2, 90, { size: 4, life: 0.5, up: 90, grav: 120 });
     }
   }
   for (const b of bolts) if (b.on && (b.t += dt) >= B_LIFE) b.on = false;
@@ -189,7 +201,7 @@ export function updateReactions(dt) {
 export function drawReactionGround(ctx, time) {
   for (const p of pools) {
     if (!p.on) continue;
-    const a = Math.min(1, p.t * 6, (SOLAR.life - p.t) * 2), r = SOLAR.r * (0.6 + 0.4 * Math.min(1, p.t * 5));
+    const a = Math.min(1, p.t * 6, (SOLAR.life - p.t) * 2), r = p.R * (0.6 + 0.4 * Math.min(1, p.t * 5));
     const wob = 1 + 0.05 * Math.sin(time * 9 + p.seed);
     ctx.globalAlpha = a;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, r * wob, r * 0.55 / wob, 0, 0, TAU);

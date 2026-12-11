@@ -146,7 +146,7 @@ function build() {
     b.onclick = () => {
       sfxTap();
       const id = b.dataset.tab;
-      if (id === 'codex') { openCodex(); return; }
+      if (id === 'codex') { openCodex(() => { if (L.open) refreshLobby(); }); return; }
       setTab(L.tab === id ? 'home' : id);
     };
   }

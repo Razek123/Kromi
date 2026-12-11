@@ -35,11 +35,35 @@ export const perk = {
   vampHeal: () => 5 * run.vampire,
 };
 
-// 3 cartas distintas al azar entre las que aún pueden subir de nivel
-export function rollCards(n = 3) {
-  const pool = CARDS.filter((c) => run[c.id] < MAX_LV);
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  return pool.slice(0, n);
+// Rareza fija por carta: Común (borde azul/verde), Épica (morado con brillo), Prismática (dorado animado).
+export const RARITY = {
+  common: { name: 'Común', w: 60, rank: 0 },
+  epic: { name: 'Épica', w: 30, rank: 1 },
+  prism: { name: 'Prismática', w: 10, rank: 2 },
+};
+export const CARD_RARITY = {
+  giant: 'common', rapid: 'common', stomach2: 'common',
+  triple: 'epic', vampire: 'epic', volatile: 'epic',
+  dashBoom: 'prism', ring360: 'prism',
+};
+export const rarityOf = (id) => CARD_RARITY[id] || 'common';
+
+// n cartas distintas entre las que aún pueden subir de nivel, sorteadas por peso de rareza.
+// minRarity: 'epic' en la Sala del Tesoro (si no quedan suficientes, se completa con las demás).
+export function rollCards(n = 3, o = {}) {
+  const min = RARITY[o.minRarity || 'common'].rank;
+  const avail = CARDS.filter((c) => run[c.id] < MAX_LV && !(o.exclude || []).includes(c.id));
+  let pool = avail.filter((c) => RARITY[rarityOf(c.id)].rank >= min);
+  if (pool.length < n) pool = pool.concat(avail.filter((c) => !pool.includes(c)));
+  const out = [];
+  while (out.length < n && pool.length) {
+    let tot = 0;
+    for (const c of pool) tot += RARITY[rarityOf(c.id)].w;
+    let r = Math.random() * tot, k = 0;
+    while (k < pool.length - 1 && (r -= RARITY[rarityOf(pool[k].id)].w) > 0) k++;
+    out.push(pool.splice(k, 1)[0]);
+  }
+  return out;
 }
 
 export function grantCard(id) {

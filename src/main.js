@@ -5,7 +5,7 @@ import { initCanvas, onResize, resetTransform, view } from './canvas.js';
 import { input, initInput, updateInput, consumePress, releaseAll } from './input.js';
 import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
-import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock } from './fx.js';
+import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
 import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer } from './player.js';
 import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
 import { tintBudgetReset } from './render/tint.js';
@@ -19,7 +19,7 @@ import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePorta
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
-import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, denyShop, showToast, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
+import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, iris, showVictory, showDefeat, showWorldClear } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
 import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
 import { applyUpgrades } from './upgrades.js';
@@ -37,6 +37,9 @@ import { grantBossCrown } from './customization.js';
 import { initOrientation } from './orient.js';
 import { initFastTap } from './tap.js';
 import { drawAimGuide } from './render/aim.js';
+import { drawStatusBar } from './render/statusbar.js';
+import { hearts, updateBarrels, drawBarrel, drawHeart, drawHeartShadow } from './barrels.js';
+import { treasure, drawTreasure, drawTreasureShadow, roomType } from './rooms.js';
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
@@ -96,6 +99,7 @@ setReactionHooks({
     }
   },
   shield: () => track('shield'),
+  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira la Alquimia del Códice', 3.2),
 });
 setDungeonHooks({
   toLobby: (openShop) => goLobby(openShop ? 'upgrades' : 'home'),
@@ -117,7 +121,8 @@ setDungeonHooks({
 // ---------- Música de fondo: pista según la pantalla (crossfade en music.js) ----------
 function syncMusic() {
   const fight = state === 'play' && dungeon.active;
-  setMusic(fight ? (dungeon.bossFight ? 'boss' : 'combat') : 'calm');
+  const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
+  setMusic(fight ? (dungeon.bossFight || bossRoom ? 'boss' : 'combat') : 'calm');
   if (fight && dungeon.bossFight) setBossPhase2(!!dungeon.boss?.p2);
 }
 
@@ -233,6 +238,7 @@ setHudHooks({
     else { denyShop(); showToast('', '¡Aléjate de la Tinta para abrir la tienda!', 1.6); }
   },
   pause: openPause,
+  auto: () => { save.autoFire = player.autoFire = !player.autoFire; writeSave(); haptic(15); showToast('', player.autoFire ? 'AUTO: Kromi apunta y dispara solo. Arrastra el stick para apuntar tú.' : 'AUTO apagado: tú disparas.', 1.8); return player.autoFire; },
 });
 setDungeonShop(openShopNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) openPause(); });
@@ -265,7 +271,9 @@ async function boot() {
   applyUpgrades(player);  // mejoras guardadas → estadísticas reales
   resetPlayer(plaza.x, plaza.y + SPAWN_DY);
   player.essence = save.essence;
-  player.canDash = save.dash;
+  player.canDash = true;
+  player.autoFire = save.autoFire;
+  setAutoBtn(save.autoFire);
   snapCamera(player.x, player.y);
   initWorldEnemies();
   // Grietas ya purificadas en partidas anteriores: cerradas, zona con color y sin enemigos
@@ -324,6 +332,7 @@ function update(dt) {
     updateInkPools(dt);
     tickPaint(dt);
     updateCoins(dt, player, collect, dungeon.allMagnet && dungeon.active);
+    updateBarrels(dt, player);
   }
   if (!frozen && !dungeon.active) { updateTotems(dt, player); updatePuzzles(dt, player); }
   checkBossPortal(dt);
@@ -380,6 +389,8 @@ function render() {
     const e = drawList[i];
     switch (e.kind) {
       case 'prop': drawPropShadow(ctx, e); break;
+      case 'heart': drawHeartShadow(ctx, e); break;
+      case 'tchest': drawTreasureShadow(ctx, e); break;
       case 'wall': drawWallShadow(ctx, e); break;
       case 'totem': drawTotemShadow(ctx, e); break;
       case 'puzzle': drawPuzzleShadow(ctx, e); break;
@@ -394,7 +405,9 @@ function render() {
   for (let i = 0; i < drawN; i++) {
     const e = drawList[i];
     switch (e.kind) {
-      case 'prop': drawProp(ctx, e); break;
+      case 'prop': if (e.type === 'barrel') drawBarrel(ctx, e); else drawProp(ctx, e); break;
+      case 'heart': drawHeart(ctx, e); break;
+      case 'tchest': drawTreasure(ctx, e); break;
       case 'wall': drawWall(ctx, e); break;
       case 'totem': drawTotem(ctx, e, time); break;
       case 'puzzle': drawPuzzle(ctx, e, time); break;
@@ -409,6 +422,7 @@ function render() {
   drawProjectiles(ctx);
   drawInk(ctx);
   drawEnemyBars(ctx);
+  if (state === 'play') drawStatusBar(ctx, player, time, dungeon.active && !dungeon.busy);
   drawReactionOverlay(ctx, time);
   drawParticles(ctx);
   drawNumbers(ctx);
@@ -447,6 +461,8 @@ function buildDrawList() {
   for (const n of nodes) if (inView(n.x, n.y, 60)) push(n);
   const ci = coins.items;
   for (let i = 0; i < coins.count; i++) if (inView(ci[i].x, ci[i].y, 60)) push(ci[i]);
+  for (const h of hearts) if (inView(h.x, h.y, 60)) push(h);
+  if (dungeon.active && treasure.on) push(treasure);
   if (!player.dead) {
     player.sortY = kromiBaseY(player);
     push(player);

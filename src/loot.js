@@ -1,4 +1,4 @@
-// Monedas de Esencia Cromática (item-essence.webp): saltan, rebotan, se imantan a Kromi y se cuentan.
+// Monedas de Esencia Cromática (item_essence.webp): saltan, rebotan, se imantan a Kromi y se cuentan.
 import { LIMITS, TUNING, COLORS } from './config.js';
 import { Pool } from './utils/pool.js';
 import { TAU, rand, clamp } from './utils/math.js';
