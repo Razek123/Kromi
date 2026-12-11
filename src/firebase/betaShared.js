@@ -81,9 +81,12 @@ export function recallAccess(uid) {
 export function forgetAccess() { try { localStorage.removeItem(ACCESS_KEY); } catch { /* nada */ } }
 
 // Elige el servicio real (Firebase) o el simulado (solo `vite` en desarrollo, sin claves en .env.local).
-// En el build de producción MOCK es la constante false y el simulador no entra al bundle.
+// PREVIEW: build de vista previa privada (`npm run build:preview`) que SIEMPRE usa el simulador.
+// En el build de producción normal MOCK es la constante false y el simulador no entra al bundle.
 const MOCK_KEY = 'kromi_beta_mock_on';
-export const MOCK = import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || localStorage.getItem(MOCK_KEY) === '1');
+export const PREVIEW = import.meta.env.VITE_BETA_PREVIEW === '1';
+const flag = () => { try { return localStorage.getItem(MOCK_KEY) === '1'; } catch { return false; } };
+export const MOCK = PREVIEW || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
 export function setMockMode(on) { try { on ? localStorage.setItem(MOCK_KEY, '1') : localStorage.removeItem(MOCK_KEY); } catch { /* nada */ } }
 export const authApi = () => (MOCK ? import('./betaMock.js') : import('./betaAuthService.js'));
 export const feedbackApi = () => (MOCK ? import('./betaMock.js') : import('./betaFeedbackService.js'));

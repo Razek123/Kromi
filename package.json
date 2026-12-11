@@ -16,7 +16,8 @@
     "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs",
     "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs",
     "slice-season": "node scripts/slice-season-and-shop.mjs",
-    "seed-beta": "node scripts/seed-beta-testers.mjs"
+    "seed-beta": "node scripts/seed-beta-testers.mjs",
+    "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview"
   },
   "devDependencies": {
     "firebase-admin": "^13.10.0",

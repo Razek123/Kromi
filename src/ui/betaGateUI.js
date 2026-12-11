@@ -9,7 +9,7 @@
 // para que el Canvas nunca robe el toque. Sin backdrop-filter (caro en GPU móvil).
 import './beta.css';
 import {
-  beta, MOCK, authApi, setMockMode, firebaseConfigured, validateUsername, DENIED_MSG,
+  beta, MOCK, PREVIEW, authApi, setMockMode, firebaseConfigured, validateUsername, DENIED_MSG,
   FOUNDER_REWARDS, FOUNDER_REWARD_INFO, IS_OFFICIAL_LAUNCH, canClaimOfficialLaunchRewards,
 } from '../firebase/betaShared.js';
 import { spriteUrl } from '../assets.js';
@@ -83,7 +83,7 @@ function screenLogin(err = '', email = '') {
       <p class="bg-p">Acceso exclusivo para los <b>20 testers fundadores</b> invitados por ARKADEN Studio.</p>
       <p class="bg-note">¿Sin cuenta? No hay registro público: tu acceso llega por invitación.</p>
       ${MOCK ? `<p class="bg-mockhint">MODO SIMULADO (localhost) · <b>tester@kromi.dev</b> (nuevo) · <b>fundador@kromi.dev</b> (ya registrado) · <b>baja@kromi.dev</b> (no autorizado) · contraseña <b>KROMI-TEST-2026</b>
-        <button class="bg-link bg-unmock" type="button">Salir del modo simulado</button></p>` : ''}
+        ${PREVIEW ? '' : '<button class="bg-link bg-unmock" type="button">Salir del modo simulado</button>'}</p>` : ''}
     </div>
     <form class="bg-col bg-form" novalidate autocomplete="on">
       <h2>Acceso Beta Cerrada</h2>
