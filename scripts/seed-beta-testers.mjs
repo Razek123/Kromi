@@ -2,7 +2,8 @@
 //
 //   1. Firebase Console › Configuración › Cuentas de servicio › "Generar nueva clave privada"
 //      → guárdala como scripts/serviceAccountKey.json (ignorado por Git; NUNCA la subas).
-//   2. Pega los 20 correos en scripts/testers-20.json.
+//   2. Pega los correos reales en scripts/testers-private.json (ignorado por Git: el repo es público).
+//      Si no existe, se usa scripts/testers-20.json (plantilla con correos de ejemplo).
 //   3. npm run seed-beta            (o: node scripts/seed-beta-testers.mjs [lista.json] [--dry-run])
 //
 // Por cada correo:
@@ -11,6 +12,7 @@
 //   · Firestore beta_testers/{correo}: activo: true, username: null, betaRewardsUnlocked: false, recompensas
 //     de Fundador y rewardsClaimedInLaunch: false. Si el tester ya eligió su @usuario, no se sobrescribe nada.
 //   · Exporta scripts/beta-credentials-private.csv (email,temp_password,uid,status) → PRIVADO, no va a Git.
+//     Se puede correr varias veces (p. ej. al sumar testers): el CSV conserva las contraseñas ya generadas.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -25,7 +27,8 @@ const CSV = join(HERE, 'beta-credentials-private.csv');
 const FOUNDER_REWARDS = ['skin_beta_founder', 'power_prisma_founder', 'badge_beta_20'];
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
-const LIST = resolve(args.find((a) => !a.startsWith('--')) || join(HERE, 'testers-20.json'));
+const PRIVATE_LIST = join(HERE, 'testers-private.json');
+const LIST = resolve(args.find((a) => !a.startsWith('--')) || (existsSync(PRIVATE_LIST) ? PRIVATE_LIST : join(HERE, 'testers-20.json')));
 
 // Contraseña temporal legible: KROMI-XXXX-XXXX (sin 0/O/1/I/L para dictarla sin confusiones)
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -33,6 +36,17 @@ const block = () => Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).
 const tempPassword = () => `KROMI-${block()}-${block()}`;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+// Lee el CSV de una corrida anterior → Map(email → fila) para no perder contraseñas ya entregadas
+function readPrevCsv() {
+  const rows = new Map();
+  if (!existsSync(CSV)) return rows;
+  for (const line of readFileSync(CSV, 'utf8').split(/\r?\n/).slice(1)) {
+    const cells = [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'));
+    if (cells.length >= 4 && cells[0]) rows.set(cells[0], cells);
+  }
+  return rows;
+}
 
 function readList() {
   if (!existsSync(LIST)) { console.error(`✕ No existe ${LIST}`); process.exit(1); }
@@ -53,14 +67,15 @@ function readList() {
 
 async function main() {
   const emails = readList();
-  console.log(`\nKROMI · Alta de Beta Cerrada · ${emails.length} correo(s)${DRY ? ' · SIMULACIÓN (--dry-run)' : ''}\n`);
-  if (!emails.length) { console.log('Nada que hacer. Edita scripts/testers-20.json con los correos reales.'); return; }
+  console.log(`\nKROMI · Alta de Beta Cerrada · ${emails.length} correo(s) · ${LIST.split(/[\\/]/).pop()}${DRY ? ' · SIMULACIÓN (--dry-run)' : ''}\n`);
+  if (!emails.length) { console.log('Nada que hacer. Escribe los correos reales en scripts/testers-private.json.'); return; }
   if (emails.length > 20) console.warn(`  ! Hay ${emails.length} correos: la beta cerrada está pensada para 20.\n`);
   if (DRY) { for (const e of emails) console.log('  · ' + e); return; }
   if (!existsSync(KEY)) { console.error(`✕ Falta ${KEY}\n  Descárgala en Firebase Console › Configuración › Cuentas de servicio.`); process.exit(1); }
 
   initializeApp({ credential: cert(JSON.parse(readFileSync(KEY, 'utf8'))) });
   const auth = getAuth(), db = getFirestore();
+  const prev = readPrevCsv();
   const rows = [];
 
   for (const email of emails) {
@@ -96,10 +111,13 @@ async function main() {
       status = 'error:' + (e.code || e.message);
       console.error(`  ✕ ${email.padEnd(34)} ${status}`);
     }
+    if (!pass && prev.get(email)?.[1]) pass = prev.get(email)[1];     // contraseña entregada en una corrida anterior
     rows.push([email, pass, uid, status]);
+    prev.delete(email);
   }
 
-  writeFileSync(CSV, ['email,temp_password,uid,status', ...rows.map((r) => r.map(csvCell).join(','))].join('\n') + '\n', { mode: 0o600 });
+  const all = [...rows, ...prev.values()];                            // testers de corridas anteriores que no están en esta lista
+  writeFileSync(CSV, ['email,temp_password,uid,status', ...all.map((r) => r.map(csvCell).join(','))].join('\n') + '\n', { mode: 0o600 });
   const made = rows.filter((r) => r[3].startsWith('created')).length;
   console.log(`\nListo: ${made} cuenta(s) nueva(s), ${rows.length - made} existente(s) o con error.`);
   console.log(`Credenciales → ${CSV}`);

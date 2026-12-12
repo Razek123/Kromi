@@ -16,3 +16,4 @@ raw-assets/
 scripts/serviceAccountKey.json
 scripts/beta-credentials-private.csv
 dist-preview
+scripts/testers-private.json
