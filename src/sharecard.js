@@ -19,7 +19,7 @@ const OUT = COLORS.outline;
 const MODE_TXT = {
   rift: ['GRIETA DE TINTA', 'Mundo 1 · Pradera Prisma'], assault: ['ASALTO RÁPIDO', 'Mundo 1 · Arena'],
   boss: ['JEFE: EL TINTERO MAYOR', 'Mundo 1 · La Gran Mancha'], abyss: ['ABISMO INFINITO', 'Modo sin fin'],
-  garden: ['JARDÍN DE CRISTAL', 'Mundo 2 · 5 salas'],
+  garden: ['JARDÍN DE CRISTAL', 'Mundo 2 · 7 salas'],
 };
 
 const imgCache = new Map();

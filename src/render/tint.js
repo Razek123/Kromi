@@ -4,14 +4,20 @@
 const BASE_HUE = 155;      // tono medio de la gelatina menta del sprite
 const LO = 92, HI = 218;   // rango de tonos que se consideran "cuerpo"
 export const PRISM_STEPS = 6;   // tonos cacheados del Prisma (el render funde entre dos seguidos)
-// Disfraces integrales (frames con sel): solo la gelatina menta/turquesa, para no teñir sombreros,
-// capas, visores, cristales ni el chorro arcoíris. Tono 108°–192° (incluye la sombra turquesa de la base) y saturación > 12 % (los brillos pálidos de la gelatina también), bordes suaves.
-const SEL_LO = 108, SEL_HI = 192, SEL_EDGE = 8, SEL_SAT = 0.12;
+// Disfraces integrales (frames con sel): SOLO la gelatina verde-menta original. Máscara HSL estricta:
+// tono 130°–172°, saturación ≥ 22 %, luminosidad 28 %–86 % (bordes suaves de 6° / 3 %). Así quedan
+// fuera contornos azul marino, brillos blancos, ojos y los colores propios de los disfraces: rojos,
+// dorados, morados, azul oscuro, obsidiana, cristales/visores cian claros y el chorro arcoíris.
+const SEL_LO = 130, SEL_HI = 172, SEL_EDGE = 6, SEL_SAT = 0.22, SEL_L_LO = 0.28, SEL_L_HI = 0.86;
+// Además solo se tiñen las zonas de gelatina CONECTADAS al cuerpo principal (componente mayor y las que
+// caen dentro de su caja): una franja verde del arcoíris o un adorno verde suelto nunca cambia de color.
+const BODY_PAD = 4;
 // Junto a la gelatina (a ≤ SEL_NEAR px de un píxel claramente de cuerpo) se aceptan también los tonos
 // pálidos verde-oliva (60°–198°, casi sin saturación): son el difuminado de mejillas y brillos sobre
 // la menta y, si no se tiñen, quedan como manchitas verdes. Del rosa de las mejillas solo se tiñe el
 // aro apagado (saturación < 50 %); el rosa vivo queda intacto.
-const NEAR_LO = 60, NEAR_HI = 198, SEL_NEAR = 3, NEAR_HUE = 148, CHEEK_NEAR = 5, OLIVE_GROW = 12;
+const GROW_HI = 182;
+const NEAR_LO = 60, NEAR_HI = 176, SEL_NEAR = 3, NEAR_HUE = 148, CHEEK_NEAR = 5, OLIVE_GROW = 12;
 
 function rgb2hsl(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
@@ -38,7 +44,10 @@ function hsl2rgb(h, s, l) {
 
 // Peso 0..1 de "cuánto es cuerpo" un tono (borde suave de 16°)
 const weight = (h, s) => (s < 0.1 ? 0 : Math.max(0, Math.min(1, (h - LO) / 16, (HI - h) / 16)));
-const weightSel = (h, s) => Math.max(0, Math.min(1, (h - SEL_LO + SEL_EDGE / 2) / SEL_EDGE, (SEL_HI + SEL_EDGE / 2 - h) / SEL_EDGE, (s - SEL_SAT + 0.04) / 0.08));
+const weightSel = (h, s, l) => Math.max(0, Math.min(1,
+  (h - SEL_LO + SEL_EDGE) / SEL_EDGE, (SEL_HI + SEL_EDGE - h) / SEL_EDGE,   // 124°→130° … 172°→178°
+  (s - SEL_SAT + 0.03) / 0.03,                                             // 19 %→22 %
+  (l - SEL_L_LO + 0.03) / 0.03, (SEL_L_HI + 0.03 - l) / 0.03));            // 25 %→28 % … 86 %→89 %
 
 // nearCheek: el aro rosa-gris apagado solo se tiñe junto a una mejilla (no piel de capa, pinceles, oro…)
 // Blancos y brillos (l > 0,86: dientes, reflejos) nunca entran.
@@ -48,7 +57,7 @@ const weightNear = (h, s, l, nearCheek) => (l > 0.86 ? 0 : h < NEAR_LO || h > 33
 
 function shiftPixel(r, g, b, J, hue, sel = false) {
   const [h, s, l] = rgb2hsl(r / 255, g / 255, b / 255);
-  return shiftHsl(r, g, b, h, s, l, sel ? weightSel(h, s) : weight(h, s), J, hue);
+  return shiftHsl(r, g, b, h, s, l, sel ? weightSel(h, s, l) : weight(h, s), J, hue);
 }
 function shiftHsl(r, g, b, h, s, l, w, J, hue) {
   if (w <= 0) return null;
@@ -123,20 +132,24 @@ function tintSel(d, W, H, J, hue) {
       h = 60 * (mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4);
     }
     hs[p * 3] = h; hs[p * 3 + 1] = s; hs[p * 3 + 2] = l;
-    w[p] = weightSel(h, s);
+    w[p] = weightSel(h, s, l);
     if (w[p] > 0.5) core[p] = 1;
     if ((h < 30 || h > 340) && s > 0.45 && l > 0.5) cheek[p] = 1;   // rosa vivo de las mejillas (y boca)
   }
   // Sombras oliva conectadas a la gelatina (p. ej. bajo la mejilla inflada del ataque): crecen desde el
   // cuerpo solo a través de píxeles oliva, hasta OLIVE_GROW px (no salta al arcoíris ni a las alas).
+  // Desde el núcleo estricto, la misma gelatina se extiende a sus brillos lima (95°–130°) y a su sombra
+  // turquesa (172°–182°) solo si están pegados al cuerpo (≤ OLIVE_GROW px sin salir de esos tonos):
+  // nunca alcanza cristales, visores ni alas, que están separados por el contorno oscuro.
   const olive = tmp;
   for (let p = 0; p < n; p++) {
-    const h = hs[p * 3], s = hs[p * 3 + 1];
-    olive[p] = d[p * 4 + 3] >= 8 && h >= NEAR_LO && h < SEL_LO && s > 0.2 && hs[p * 3 + 2] <= 0.86 ? 1 : 0;
+    const h = hs[p * 3], s = hs[p * 3 + 1], l = hs[p * 3 + 2];
+    olive[p] = d[p * 4 + 3] >= 8 && ((h >= NEAR_LO && h < SEL_LO && s > 0.2) || (h >= SEL_HI && h <= GROW_HI && s > 0.22)) && l >= 0.25 && l <= 0.86 ? 1 : 0;
   }
+  keepBody(core, w, W, H);
   const grown = growInto(core, olive, W, H, OLIVE_GROW);
   dilate(core, tmp, W, H, SEL_NEAR);
-  for (let p = 0; p < n; p++) if (grown[p]) core[p] = 1;
+  for (let p = 0; p < n; p++) if (grown[p]) { core[p] = 1; w[p] = Math.max(w[p], 1); }
   dilate(cheek, tmp, W, H, CHEEK_NEAR);
   for (let p = 0; p < n; p++) {
     const i = p * 4;
@@ -153,6 +166,53 @@ function tintSel(d, W, H, J, hue) {
     if (o) { d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; }
   }
 }
+// Deja en `core` (y su peso en `w`) solo el cuerpo: el componente conectado mayor (8-vecinos) y los
+// componentes cuyo centro cae dentro de su caja (+BODY_PAD) o justo encima. El resto vuelve a peso 0.
+function keepBody(core, w, W, H) {
+  const N = W * H, lab = new Int32Array(N), stack = new Int32Array(N);
+  const comps = [];   // [área, x0, y0, x1, y1, sx, sy]
+  let n = 0;
+  for (let p0 = 0; p0 < N; p0++) {
+    if (!core[p0] || lab[p0]) continue;
+    const id = ++n; let top = 0, area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0, sx = 0, sy = 0;
+    stack[top++] = p0; lab[p0] = id;
+    while (top) {
+      const p = stack[--top], x = p % W, y = (p - x) / W;
+      area++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const q = ny * W + nx;
+        if (core[q] && !lab[q]) { lab[q] = id; stack[top++] = q; }
+      }
+    }
+    comps.push([area, x0, y0, x1, y1, sx / area, sy / area]);
+  }
+  if (!n) return;
+  let big = 0;
+  for (let i = 1; i < n; i++) if (comps[i][0] > comps[big][0]) big = i;
+  const B = comps[big], keep = new Uint8Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const c = comps[i];
+    // Dentro de la caja del cuerpo, o encima de ella (coronilla cortada por gafas, visor o sombrero)
+    const up = (B[4] - B[2]) * 0.6;
+    keep[i + 1] = i === big || (c[5] >= B[1] - BODY_PAD && c[5] <= B[3] + BODY_PAD && c[6] >= B[2] - BODY_PAD - up && c[6] <= B[4] + BODY_PAD) ? 1 : 0;
+  }
+  for (let p = 0; p < N; p++) if (lab[p] && !keep[lab[p]]) { core[p] = 0; w[p] = 0; }
+  // Píxeles de borde suave (0 < w ≤ 0,5) lejos de cualquier componente válido también fuera
+  for (let p = 0; p < N; p++) {
+    if (w[p] <= 0 || core[p]) continue;
+    const x = p % W, y = (p - x) / W;
+    let ok = false;
+    for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2 && !ok; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H && core[ny * W + nx]) ok = true;
+    }
+    if (!ok) w[p] = 0;
+  }
+}
+
 // Crecimiento geodésico: píxeles de `allow` alcanzables desde `seed` en ≤ steps pasos (4-vecinos).
 function growInto(seed, allow, W, H, steps) {
   const out = new Uint8Array(W * H);

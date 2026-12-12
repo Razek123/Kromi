@@ -67,6 +67,10 @@ const defaults = () => ({
   season: { id: '', xp: 0, premium: false, free: [], prem: [], boost: false },
   vanity: { vip: false, crown: false, trail: false },   // Insignia VIP + Marco Dorado · Corona · Estela Dorada
   rank: { rooms: 0, bosses: 0, waves: 0 },   // contadores de por vida para los Puntos de Rango
+  // ---- v3.8 (Maestría e Hitos del Abismo, mastery.js) ----
+  mastery: { pradera: 0, jardin: 0 },        // estrellas ganadas por mundo (0–3)
+  masterySel: { pradera: 1, jardin: 1 },     // nivel de Maestría elegido para la próxima incursión
+  abyssMs: [],                               // hitos del Abismo ya cobrados (5, 10, 15, 20, 25)
 });
 
 export const save = defaults();
@@ -169,6 +173,13 @@ export function loadSave() {
   save.vanity = { vip: va.vip === true, crown: va.crown === true, trail: va.trail === true };
   if (raw.rank && typeof raw.rank === 'object') save.rank = { rooms: int(raw.rank.rooms, 0, 1e8), bosses: int(raw.rank.bosses, 0, 1e7), waves: int(raw.rank.waves, 0, 1e8) };
   else save.rank = { rooms: save.raids * 4, bosses: (save.boss ? 1 : 0) + (save.reina ? 1 : 0), waves: save.abyssBest };
+  // v3.8: Maestría (quien ya venció a un jefe arranca con su ★) e hitos del Abismo (no se cobran
+  // retroactivamente: el primer hito por encima del récord se gana al alcanzarlo de nuevo)
+  const ma = raw.mastery && typeof raw.mastery === 'object' ? raw.mastery : {};
+  save.mastery = { pradera: Math.max(int(ma.pradera, 0, 3), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 3), save.reina ? 1 : 0) };
+  const ms = raw.masterySel && typeof raw.masterySel === 'object' ? raw.masterySel : {};
+  save.masterySel = { pradera: int(ms.pradera, 1, 3), jardin: int(ms.jardin, 1, 3) };
+  save.abyssMs = Array.isArray(raw.abyssMs) ? [...new Set(raw.abyssMs.filter((n) => [5, 10, 15, 20, 25].includes(n)))] : [];
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };
     for (const [id, ok] of Object.entries(done)) if (ok) {

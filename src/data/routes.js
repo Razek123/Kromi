@@ -1,4 +1,4 @@
-// Rutas de portal (v3.2): tras la Sala 1 y la Sala 2 de una Grieta o un Asalto aparecen 2 portales
+// Rutas de portal (v3.2; v3.8: tras la Sala 2 y la Sala 4 de la incursión de 7 salas) aparecen 2 portales
 // (de estos 3, al azar). La ruta elegida marca el estilo de recompensas hasta la siguiente elección;
 // la que elijas tras la Sala 2 decide el Epílogo que se gana al completar la run (Códice → Epílogos).
 export const ROUTES = {
@@ -19,8 +19,8 @@ export const ROUTES = {
   },
 };
 export const ROUTE_IDS = Object.keys(ROUTES);
-export const ROUTE_AFTER = [0, 1];       // salas (índice) tras las que aparecen los portales
-export const ENDING_ROOM = 1;            // el portal elegido tras esta sala decide el epílogo
+export const ROUTE_AFTER = [1, 3];       // salas (índice) tras las que aparecen los portales
+export const ENDING_ROOM = 3;            // el portal elegido tras esta sala decide el epílogo
 export const PORTAL = { pickR: 70, gap: 420 };
 
 export const ENDINGS = {

@@ -114,6 +114,9 @@ export let crystalTile = null;  // suelo de cristal (repetible) | null
 export let stoneTile = null;    // tile-stone.webp ya es repetible: solo se reduce
 export const STONE_TILE_SIZE = 200;
 export let logoImg = null;      // logo de la pantalla de título (precargado y decodificado)
+// v3.8 — VFX del Rayo Arcoíris (npm run slice-rainbow-vfx): { muzzle: [f, f], body: [f, f], impact: [f, f] }
+// f = { cv, w, h, ax, ay, band? } en px del sprite. null → el Rayo se dibuja procedural (projectiles.js).
+export let beamVfx = null;
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
@@ -184,6 +187,31 @@ export function silhouette(s, color) {
 }
 
 // Corta cada frame del atlas en su propio canvas (teñido y silueta por frame, sin desbordes).
+const VFX_DRAW = { muzzle: 0.3, impact: 0.36, body: 0.48 };   // escalas de dibujo (projectiles.js → VFX)
+async function loadBeamVfx(pr) {
+  try {
+    const res = await fetch(BASE + 'vfx/beam.json');
+    if (!res.ok) throw new Error(res.status);
+    const meta = await res.json();
+    const out = { muzzle: [], body: [], impact: [] };
+    await Promise.all(Object.entries(meta).map(async ([name, m]) => {
+      const img = await loadImage(BASE + 'vfx/' + name + '.webp');
+      if (!img) throw new Error('falta ' + name);
+      // Se reduce una vez a su tamaño real en pantalla (escala de dibujo × zoom máx. × DPR): memoria y 60 FPS
+      const k = Math.min(1, VFX_DRAW[name.split('_')[0]] * 1.15 * pr);
+      const cv = downscale(img, Math.round(Math.max(m.w, m.h) * k));
+      const f = cv.width / m.w;
+      const [kind, i] = name.split('_');
+      out[kind][+i - 1] = { cv, w: m.w, h: m.h, ax: m.ax, ay: m.ay, band: m.band, f };
+    }));
+    if (['muzzle', 'body', 'impact'].some((k) => out[k].length !== 2 || out[k].includes(undefined))) throw new Error('incompleto');
+    beamVfx = out;
+  } catch (e) {
+    beamVfx = null;
+    if (DEBUG) console.warn('[assets] VFX del Rayo no disponible, se usa el procedural', e);
+  }
+}
+
 async function loadAtlas(name) {
   const file = ATLAS_FILES[name];
   try {
@@ -255,10 +283,12 @@ export function costumeAtlas(id) {
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
   const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas)]);
+  const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
   await logoP;
   await atlasP;
+  await vfxP;
   kromiAtlas = atlases.kromi;
   if (DEBUG && !logoImg) console.warn('[assets] falta logo-cartoon.webp: se usa el logo de respaldo');
   for (const [k, img] of loaded) {

@@ -1,21 +1,29 @@
 // Plantillas de salas y eventos (datos puros). La lógica de la run vive en rooms.js, events.js y dungeon.js.
 
-// Ruta de una incursión: Combate → Combate → Descanso → Élite → Jefe
-export const ROUTE = ['combat', 'combat', 'rest', 'elite', 'boss'];
+// v3.8 — Incursión de 7 salas:
+// Combate → Combate + Portales → Fuente/Evento → Combate + Portales → Mini-Jefe/Élite → Combate Intenso → 👑 Jefe
+// (los portales aparecen al terminar las salas de data/routes.js → ROUTE_AFTER)
+export const ROUTE = ['combat', 'combat', 'rest', 'combat', 'elite', 'intense', 'boss'];
 export const ROOM_INFO = {
   combat: { icon: '⚔', name: 'Combate' },
+  intense: { icon: '🔥', name: 'Combate Intenso' },
   rest: { icon: '✨', name: 'Descanso' },
   elite: { icon: '☠', name: 'Élite' },
   boss: { icon: '👑', name: 'Jefe' },
 };
 
-// Oleadas base (Combate 1, Combate 2, Élite). La Sala del Jefe usa la escolta de su jefe (data/bosses.js).
+// Oleadas base. Siempre mixtas: presión cercana (Goteros/Brutos) + tiradores (Manchadores) a la vez.
+// La Sala del Jefe usa la escolta de su jefe (data/bosses.js).
 export const WAVES = [
-  { gotero: 5, manchador: 1 },
-  { gotero: 5, manchador: 2, bruto: 1 },
-  { gotero: 6, manchador: 3, bruto: 2 },
+  { gotero: 4, manchador: 2 },                 // 0 · Sala 1 Combate
+  { gotero: 4, manchador: 2, bruto: 1 },       // 1 · Sala 2 Combate
+  { gotero: 5, manchador: 3, bruto: 2 },       // 2 · Sala 5 Mini-Jefe/Élite
+  { gotero: 5, manchador: 3, bruto: 1 },       // 3 · Sala 4 Combate
+  { gotero: 7, manchador: 4, bruto: 2 },       // 4 · Sala 6 Combate Intenso
 ];
-export const ROOM_WAVE = { combat: [0, 1], elite: 2 };   // índice de WAVES por sala
+export const ROOM_WAVE = { 0: 0, 1: 1, 3: 3, 4: 2, 5: 4 };   // sala (índice en ROUTE) → índice de WAVES
+// Combate Intenso: algo más de vida y más élites sueltos
+export const INTENSE = { hp: 1.15, elite: 0.2 };
 
 // Sala Élite: modificadores de los enemigos
 export const ELITE = { r: 1.22, hp: 1.7, shield: 0.6 };

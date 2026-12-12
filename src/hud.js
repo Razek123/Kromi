@@ -5,7 +5,7 @@ import { view } from './canvas.js';
 import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
 import { beam, SHOT } from './projectiles.js';
-import { CSHIELD_MAX } from './player.js';
+import { CSHIELD_MAX, RAINBOW_CD } from './player.js';
 import { ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
 import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
@@ -83,7 +83,7 @@ export function initHud() {
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
     <button id="btn-dash" class="btn candy" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${imgOr(DASH_IMG, ICONS.bolt)}</span></button>
-    <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span></button>
+    <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span><span class="cd"></span></button>
     <div id="fps"></div>`;
   el.root = root;
   bindOrbs();
@@ -93,6 +93,7 @@ export function initHud() {
   bindAimStick(el.aim);
   addVirtualButton('fire', el.fire);
   el.rainbow = root.querySelector('#btn-rainbow');
+  el.rainbowCd = el.rainbow.querySelector('.cd');
   el.label = root.querySelector('#rb-label');
   el.dash = root.querySelector('#btn-dash');
   addButton('dash', el.dash);
@@ -572,14 +573,21 @@ export function updateHud(player, playTime, fps, dt, info) {
   }
 
   // Botón Arcoíris
-  toggle(el.rainbow, 'ready', player.rainbowReady && !beam.active, 'ready');
+  const cool = player.rbCd > 0 && !beam.active;
+  const rdy = player.rainbowReady && !beam.active && !cool;
+  toggle(el.rainbow, 'ready', rdy, 'ready');
   toggle(el.rainbow, 'active', beam.active, 'active');
-  toggle(el.label, 'show', player.rainbowReady && !beam.active, 'label');
-  const cap = player.stomachMax;
-  // Anillo del Rayo: un tercio por cada color equipado (PALETA)
+  toggle(el.rainbow, 'cool', cool, 'cool');
+  toggle(el.label, 'show', rdy, 'label');
+  if (cool) {
+    setVar(el.rainbow, '--cd', (player.rbCd / RAINBOW_CD).toFixed(3), 'cd');
+    const n = Math.ceil(player.rbCd);
+    if (last.cdN !== n) { last.cdN = n; el.rainbowCd.textContent = n; }
+  } else if (last.cdN) { last.cdN = 0; el.rainbowCd.textContent = ''; }
+  // Anillo del Rayo: el Medidor Prisma llena los 3 tercios en orden (colores equipados de la PALETA)
   for (let i = 0; i < 3; i++) {
     const k = PIGMENT_KEYS[i];
-    setVar(el.rainbow, '--p' + i, Math.min(1, (player.stomach[k] || 0) / cap).toFixed(2), 'p' + i);
+    setVar(el.rainbow, '--p' + i, Math.max(0, Math.min(1, (player.prism || 0) * 3 - i)).toFixed(2), 'p' + i);
     if (last['rc' + i] !== k) { last['rc' + i] = k; el.rainbow.style.setProperty('--c' + i, PIGMENTS[k]?.color || '#5C5677'); }
   }
   if (beam.active) setVar(el.rainbow, '--pt', (beam.t / beam.dur).toFixed(3), 'pt');

@@ -1,6 +1,6 @@
 // Mejoras permanentes (GDD §8): costos, textos y aplicación a las estadísticas reales de Kromi.
 import { cosPerk } from './customization.js';
-import { TUNING, PIGMENT_KEYS } from './config.js';
+import { TUNING } from './config.js';
 import { save, writeSave, UPGRADE_IDS } from './storage.js';
 
 export const MAX_LEVEL = 5;
@@ -35,8 +35,6 @@ export function applyUpgrades(p) {
   p.maxHp = TUNING.maxHp + 25 * u.heart + cosPerk.hpBonus();   // + Caballero Cristal
   if (p.maxHp > prevMax && !p.dead) p.hp += p.maxHp - prevMax;
   p.hp = Math.min(p.hp, p.maxHp);
-  // El arcoíris se carga con el estómago lleno; si la capacidad sube, se recalcula
-  if (p.rainbowReady && PIGMENT_KEYS.some((k) => p.stomach[k] < p.stomachMax)) p.rainbowReady = false;
 }
 
 // Compra: devuelve true si se aplicó. La Esencia vive en el jugador (fuente de verdad en juego).

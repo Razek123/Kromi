@@ -16,7 +16,7 @@ import { burst, stamp, emit, haptic, sparkles, damageNumber, hitStop } from './f
 import { addShake, camera } from './camera.js';
 import { view } from './canvas.js';
 import { clamp, damp, rand, pick } from './utils/math.js';
-import { makeKromiState } from './render/kromi.js';
+import { makeKromiState, kromiMouth, tiltFor } from './render/kromi.js';
 import { animate, makeAnim } from './animator.js';
 import { collideProps } from './props.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
@@ -26,6 +26,7 @@ export const player = makeKromiState({
   squashV: 0, blinkT: 2, cd: 0, trailAcc: 0, t: 0,
   stomach: { red: 0, cyan: 0, gold: 0, violet: 0, emerald: 0 },
   rainbowReady: false,
+  prism: 0, rbCd: 0,   // v3.8: medidor del Rayo (0..1, aparte de la munición) y enfriamiento tras disparar
   hp: TUNING.maxHp, maxHp: TUNING.maxHp, invuln: 0, hurtT: 0, sinceHurt: 99, dead: false, deadT: 0,
   essence: 0, regen: true, absorbs: 0,
   // Dash Cromático (libre desde v3)
@@ -50,10 +51,16 @@ const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
 const GOLD_TRAIL = ['#FFD23F', '#FF4D6D', '#FFE680', '#29C5F6', '#FFB13C', '#57D9A3', '#FFFFFF'];
 const RAM = { fill: 0.6, stun: 1.2, dmg: 10, knock: 520 };
 const MASS_GROW = 0.2;
-const RAINBOW_ON_CLEAN = 0.02, RAINBOW_ON_SWALLOW = 0.35;
+// v3.8 — Medidor Prisma: el Rayo ya no depende de tener los 3 colores llenos (eso es munición).
+// Carga ~38 % más lenta que antes: un cristal valía 1/9 del Rayo (3 por color) y ahora vale 1/14,5;
+// limpiar tinta y el Parry rinden ×0,62. Las bajas suman un poco. Tras el Rayo: 7 s de enfriamiento.
+export const RAINBOW_CD = 7;
+const PRISM_RATE = 0.62;
+const PRISM = { crystal: 1 / 14.5, kill: 0.012, elite: 0.04, refill: 0.06 };
+const RAINBOW_ON_CLEAN = 0.02 * PRISM_RATE, RAINBOW_ON_SWALLOW = 0.35 * PRISM_RATE;
 
 export function resetPlayer(x, y) {
-  Object.assign(player, { x, y, vx: 0, vy: 0, squash: 0, squashV: 0, stretch: 1, cd: 0, current: null, rainbowReady: false, mass: 0, r: TUNING.kromiR });
+  Object.assign(player, { x, y, vx: 0, vy: 0, squash: 0, squashV: 0, stretch: 1, cd: 0, current: null, rainbowReady: false, prism: 0, rbCd: 0, beamWas: false, mass: 0, r: TUNING.kromiR });
   emptyStomach();
   revivePlayer(x, y);
 }
@@ -118,7 +125,7 @@ export function refillPigment(type) {
   p.stomach[type] = p.stomachMax;
   p.current = type;
   p.squashV += 6; p.coreFlash = 1;
-  checkRainbow();
+  addRainbowCharge(PRISM.refill);
 }
 
 export function absorb(type, x, y) {
@@ -135,13 +142,14 @@ export function absorb(type, x, y) {
   burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 40, life: 0.35 });
   sparkles(x, y, 3, 160);
   haptic(8);
-  checkRainbow();
+  addRainbowCharge(PRISM.crystal);
   if (run.volatile) blast(p.x, p.y, 135, perk.volatileDmg(), c);   // Cristales Volátiles
 }
 
 function checkRainbow() {
-  const p = player, s = p.stomach, cap = p.stomachMax;
-  if (!p.rainbowReady && PIGMENT_KEYS.every((k) => s[k] >= cap - 0.001)) {
+  const p = player;
+  if (!p.rainbowReady && p.prism >= 1 - 1e-6) {
+    p.prism = 1;
     p.rainbowReady = true;    // se queda cargado hasta usarlo
     haptic([20, 40, 20]);
     for (const col of RAINBOW) burst(p.x, p.y, col, 3, 260, { size: 4.5 });
@@ -149,13 +157,17 @@ function checkRainbow() {
   }
 }
 
-// Carga Arcoíris instantánea (fracción del estómago en los 3 colores): limpiar tinta, tragar tinta
+// Carga del Medidor Prisma (fracción del Rayo): cristales, bajas, limpiar tinta, tragar tinta, eventos.
+// No carga mientras el Rayo está activo ni durante su enfriamiento. frac ≥ 1 (evento Recarga) lo llena.
 export function addRainbowCharge(frac) {
-  const p = player, cap = p.stomachMax;
-  if (p.rainbowReady || beam.active) return;
-  for (const k of PIGMENT_KEYS) p.stomach[k] = Math.min(cap, p.stomach[k] + cap * frac * pas.rainbowCharge() * perk.rainbowRate());
+  const p = player;
+  if (p.rainbowReady || beam.active || p.dead) return;
+  if (frac >= 1) { p.rbCd = 0; p.prism = 1; checkRainbow(); return; }
+  if (p.rbCd > 0) return;
+  p.prism = Math.min(1, p.prism + frac * pas.rainbowCharge() * perk.rainbowRate());
   checkRainbow();
 }
+export const rainbowOnKill = (e) => addRainbowCharge(e?.elite || e?.king ? PRISM.elite : PRISM.kill);
 export const rainbowOnClean = (n) => addRainbowCharge(RAINBOW_ON_CLEAN * n);   // main.js lo conecta a inkpools
 
 // Parry "Tragar Tinta": el Dash intercepta una bola de tinta enemiga
@@ -246,8 +258,7 @@ function startDash(mx, my, mag) {
 function fireRainbow() {
   const p = player;
   p.rainbowReady = false;
-  emptyStomach();
-  p.current = null;
+  p.prism = 0;          // la munición se conserva: el Rayo solo gasta el Medidor Prisma
   startBeam(Math.atan2(p.aimY, p.aimX));
   addShake(0.55);
   haptic([30, 20, 60]);
@@ -256,6 +267,7 @@ function fireRainbow() {
   sparkles(p.x, p.y, 6, 300);
 }
 
+const MOUTH_PT = { x: 0, y: 0 };
 const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1 };
 
 export function updatePlayer(dt, active, time) {
@@ -266,6 +278,10 @@ export function updatePlayer(dt, active, time) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.hurtT = Math.max(0, p.hurtT - dt * 3);
   p.sinceHurt += dt;
+  // Enfriamiento del Rayo: arranca cuando el Rayo termina
+  if (p.beamWas && !beam.active) p.rbCd = RAINBOW_CD;
+  p.beamWas = beam.active;
+  if (p.rbCd > 0 && !beam.active) p.rbCd = Math.max(0, p.rbCd - dt);
   if (p.dead) { p.deadT += dt; return; }
   if (p.regen && p.sinceHurt > TUNING.regenDelay && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + TUNING.regenRate * dt);
   const mx = active ? input.move.x : 0, my = active ? input.move.y : 0;
@@ -380,7 +396,7 @@ export function updatePlayer(dt, active, time) {
     if (!beam.active && p.cd <= 0 && wantFire) { shoot(); p.fireQ = 0; }
 
     if (consumePress('rainbow')) {
-      if (p.rainbowReady && !beam.active) fireRainbow();
+      if (p.rainbowReady && !beam.active && p.rbCd <= 0) fireRainbow();
       else if (!beam.active) p.squashV -= 2; // "aún no"
     }
 
@@ -390,7 +406,11 @@ export function updatePlayer(dt, active, time) {
       if (manual) desired = Math.atan2(p.aimY, p.aimX);          // el stick derecho guía el rayo
       else if (bt) desired = Math.atan2(bt.y - p.y, bt.x - p.x);
       else if (mag > 0.1) desired = Math.atan2(my, mx);
-      updateBeam(dt, p.x + Math.cos(beam.angle) * p.r * 0.45, p.y + p.r * 0.25 + Math.sin(beam.angle) * p.r * 0.45, desired, time);
+      // Kromi mira hacia el Rayo (volteo por el signo del coseno) y se inclina hasta ±30°; el Rayo nace en su boca
+      p.facing = Math.cos(beam.angle) < 0 ? -1 : 1;
+      p.tilt = damp(p.tilt || 0, tiltFor(beam.angle), 10, dt);
+      kromiMouth(p, MOUTH_PT);
+      updateBeam(dt, MOUTH_PT.x, MOUTH_PT.y, desired, time);
       p.aimX = Math.cos(beam.angle); p.aimY = Math.sin(beam.angle);
       p.shootFlash = 1;
     }
@@ -410,7 +430,10 @@ export function updatePlayer(dt, active, time) {
 
   // Ojos: siguen el apuntado con suavizado
   if (beam.active) p.attackT = Math.max(p.attackT, 0.05); // boca abierta mientras dura el rayo
-  if (p.aimX > 0.2) p.facing = 1; else if (p.aimX < -0.2) p.facing = -1;
+  if (beam.active) { /* el volteo lo fija el Rayo */ } else {
+    if (p.aimX > 0.2) p.facing = 1; else if (p.aimX < -0.2) p.facing = -1;
+    if (p.tilt) p.tilt = Math.abs(p.tilt) < 0.005 ? 0 : damp(p.tilt, 0, 9, dt);
+  }
   // En el Dash mira hacia donde embiste (la estela del frame queda siempre detrás)
   if (p.dashT > 0 && Math.abs(p.dashX) > 0.15) p.facing = p.dashX > 0 ? 1 : -1;
   // Máquina de estados de animación (atlas frame-by-frame)

@@ -26,7 +26,7 @@ import { hurtPlayer } from './player.js';
 import { portals } from './portals.js';
 import { sfxHit, sfxKill } from './audio.js';
 import { initBoss, updateBoss, drawBoss, drawBossShadow } from './boss.js';
-import { initQueen, updateQueen } from './queen.js';
+import { initQueen, updateQueen, queenShieldAbsorb } from './queen.js';
 import { hitStop } from './fx.js';
 
 export const enemies = [];
@@ -279,6 +279,7 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
+  if (t.qshield > 0) amt = queenShieldAbsorb(t, amt, o);   // Escudo de Cristal de la Reina (×2 con Reacciones)
   t.hp -= amt;
   t.flash = 1;
   t.an.hurtT = 0.15;   // frame de golpe (no interrumpe un aviso de ataque)
@@ -449,8 +450,24 @@ function drawExtras(ctx, t, time, top) {
 }
 
 // Barra de vida tipo píldora (después del Y-sort para que no la tapen los props).
+// v3.8 — Aviso claro antes de atacar: globo «!» amarillo que late sobre la cabeza durante el aviso
+function drawTellMark(ctx, t) {
+  const k = t.tell > 0 ? 1 - t.tell / (t.tellDur || 1) : 1 - t.kingTell / KING.tell;
+  const s = (t.king ? 1.25 : 1) * (0.85 + 0.25 * Math.sin(k * Math.PI * 3)), x = t.x, y = enemyTop(t) - (t.hp < t.max ? 30 : 18);
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU);
+  ctx.fillStyle = k > 0.6 ? '#FF4D6D' : '#FFD23F'; ctx.fill();
+  ctx.lineWidth = 3.5; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.fillStyle = OUT;
+  ctx.fillRect(-2.2, -7.5, 4.4, 9);
+  ctx.beginPath(); ctx.arc(0, 5.5, 2.4, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
 export function drawEnemyBars(ctx) {
   for (const t of enemies) {
+    if (t.alive && !t.T.boss && (t.tell > 0 || t.kingTell > 0)) drawTellMark(ctx, t);
     if (!t.alive || t.hp >= t.max || t.T.boss) continue; // el jefe usa la barra grande del HUD
     const w = t.r * 1.6, h = 7, x = t.x - w / 2, y = enemyTop(t) - 12;
     ctx.fillStyle = OUT; ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 5); ctx.fill();

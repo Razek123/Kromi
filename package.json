@@ -16,8 +16,10 @@
     "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs",
     "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs",
     "slice-season": "node scripts/slice-season-and-shop.mjs",
+    "slice-rainbow-vfx": "node scripts/slice-rainbow-vfx.mjs",
     "seed-beta": "node scripts/seed-beta-testers.mjs",
-    "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview"
+    "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview",
+    "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting"
   },
   "devDependencies": {
     "firebase-admin": "^13.10.0",

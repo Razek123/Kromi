@@ -240,6 +240,18 @@ body.kbm #dpad { display: none; }
     #FFD23F 0 calc(var(--pt, 0) * 180deg), #4AE3B5 0 calc(var(--pt, 0) * 240deg),
     #29C5F6 0 calc(var(--pt, 0) * 300deg), #9B5DE5 0 calc(var(--pt, 0) * 360deg), #5C5677 0);
 }
+/* v3.8: enfriamiento de 7 s tras el Rayo — velo oscuro que se vacía en sentido horario + segundos */
+#btn-rainbow .cd {
+  position: absolute; inset: 0; border-radius: 50%; display: none; place-items: center;
+  font: 900 calc(var(--u) * 26) / 1 system-ui, sans-serif; color: #fff;
+  -webkit-text-stroke: calc(var(--u) * 1.6) var(--out); paint-order: stroke fill;
+  pointer-events: none;
+}
+#btn-rainbow.cool .cd {
+  display: grid;
+  background: conic-gradient(rgba(20, 16, 34, .72) 0 calc(var(--cd, 0) * 360deg), transparent 0);
+}
+#btn-rainbow.cool .core { filter: saturate(0) opacity(.6); }
 
 #fps {
   position: absolute;
@@ -1055,7 +1067,7 @@ body:not(.kbm) #bless .key { display: none; }
   box-shadow: 0 calc(var(--u) * 4) 0 var(--out);
 }
 #route .nd {
-  width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: 50%;
+  width: calc(var(--u) * 25); height: calc(var(--u) * 25); border-radius: 50%;
   display: grid; place-items: center;
   background: #DDD6EE; border: calc(var(--u) * 2.5) solid var(--out); box-sizing: border-box;
   font-size: calc(var(--u) * 14); line-height: 1; filter: grayscale(.6); opacity: .8;
@@ -1064,6 +1076,7 @@ body:not(.kbm) #bless .key { display: none; }
 #route .nd b { font-weight: 900; color: var(--out); }
 #route .nd.treasure { background: #FFE9A8; }
 #route .nd.elite { background: #E3D0FF; }
+#route .nd.intense { background: #FFC9A8; }
 #route .nd.boss { background: #FFD6DE; width: calc(var(--u) * 32); height: calc(var(--u) * 32); }
 #route .nd.done { filter: none; opacity: 1; background: #4AE3B5; }
 #route .nd.done b { font-size: 0; }

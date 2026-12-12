@@ -138,7 +138,7 @@ function bossPose(e, a, loop) {
     case 'dashTell': return pose(a, 'slam', 0);
     case 'dash': return pose(a, 'move', loop);                               // carrera a 16 FPS
     case 'burstTell': return pose(a, 'barrage', tellFrame(e.bt, e.burstTellDur));
-    case 'burst': return pose(a, 'barrage', 2);                              // escupe (los 3 proyectiles)
+    case 'burst': case 'spiral': return pose(a, 'barrage', 2);              // escupe (ráfaga / espiral)
     case 'recover':
       if (e.slamHit > 0) return pose(a, 'slam', 2);                          // impacto: frame 3 al aterrizar
       if (e.dazed) return pose(a, 'hurt', 1);                                // chocó contra el muro

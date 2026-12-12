@@ -91,7 +91,18 @@ export const TUNING = {
 };
 
 // Enemigos del bioma activo + los del Jardín de Cristal + los jefes (estadísticas en data/biomes.js y data/bosses.js)
-export const ENEMY = { ...BIOME.enemies, ...JARDIN.enemies, tintero: TINTERO.stats, reina: REINA.stats };
+// v3.8 — Dificultad: enemigos comunes +18 % de vida, +10 % de velocidad y +10 % de cadencia de ataque
+// (embestidas y disparos). Los jefes llevan su propio ajuste en data/bosses.js.
+export const DIFF = { hp: 1.18, speed: 1.1, rate: 1.1 };
+function harden(T) {
+  const o = { ...T, hp: Math.round(T.hp * DIFF.hp), speed: Math.round(T.speed * DIFF.speed) };
+  if (T.lunge) o.lunge = { ...T.lunge, cd: T.lunge.cd.map((c) => +(c / DIFF.rate).toFixed(2)) };
+  if (T.cdMin) { o.cdMin = +(T.cdMin / DIFF.rate).toFixed(2); o.cdMax = +(T.cdMax / DIFF.rate).toFixed(2); }
+  return o;
+}
+const COMMON = { ...BIOME.enemies, ...JARDIN.enemies };
+for (const k in COMMON) COMMON[k] = harden(COMMON[k]);
+export const ENEMY = { ...COMMON, tintero: TINTERO.stats, reina: REINA.stats };
 
 // El Tintero Mayor (patrones de ataque)
 export const BOSS = TINTERO.ai;

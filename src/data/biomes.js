@@ -57,11 +57,11 @@ export const PRADERA = {
       near: 180, far: 260, cdMin: 2.0, cdMax: 3.1, tell: 0.4, shotSpeed: 235 },
   },
   boss: TINTERO,           // jefe final del mundo
-  roomBoss: BRUTO_REY,     // jefe de la Sala 5
+  roomBoss: BRUTO_REY,     // jefe de la Sala 7 (última)
   music: { calm: 'calm', combat: 'combat', boss: 'boss' },   // pistas de music.js
 };
 
-// Mundo 2 — Jardín de Cristal. Es una incursión de 5 salas lanzada desde el Santuario: reutiliza la
+// Mundo 2 — Jardín de Cristal. Es una incursión de 7 salas lanzada desde el Santuario: reutiliza la
 // arena de combate con su propia "piel" (suelo de cristal y cristales como cobertura, world.js →
 // setArenaSkin) y su propia fauna. Se desbloquea al vencer al Tintero (o con "Probar Mundo 2").
 export const JARDIN = {
@@ -75,11 +75,13 @@ export const JARDIN = {
     prismato: { r: 25, hp: 85, speed: 100, accel: 3.5, dmg: 11, mass: 1.4, sw: 2.75, base: 0.85, faceL: false, coins: 3,
       near: 190, far: 290, cdMin: 2.1, cdMax: 3.0, tell: 0.45, shotSpeed: 290, burst: 2, gap: 0.17 },
   },
-  // Oleadas de las salas (Combate 1, Combate 2, Élite); la Sala 5 es la Reina con su escolta
+  // Oleadas (mismo orden que WAVES en data/rooms.js); la Sala 7 es la Reina con su escolta
   waves: [
     { prismato: 3, gotero: 3 },
     { prismato: 4, gotero: 2, manchador: 1 },
     { prismato: 5, manchador: 2, bruto: 1 },
+    { prismato: 4, gotero: 3, manchador: 1 },
+    { prismato: 5, gotero: 4, manchador: 2, bruto: 1 },
   ],
   // Colores que se ganan al superar cada sala (índice de sala → color)
   colorRewards: { 1: 'violet', 3: 'emerald' },

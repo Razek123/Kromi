@@ -14,6 +14,7 @@ import { sfxTap, sfxFanfare, sfxDeny } from './audio.js';
 import { haptic } from './fx.js';
 import { showToast } from './hud.js';
 import { RAINBOW } from './config.js';
+import { PASSIVE_TXT } from './passives.js';
 
 let el = null, o = null, sure = false;
 const GEM = (cls = '') => imgOr('season/gem_pack_1.webp', '💎', cls);
@@ -26,6 +27,7 @@ export function buildSeasonSheet(parent, opts) {
     <div class="sh-head">
       <span class="s-shield">${imgOr(SEASON_IMG.shield, '🛡')}</span>
       <b class="toon-text">TEMPORADA ${S.number}</b><span class="s-sub">${S.title.split(': ')[1] || ''}</span>
+      <span class="s-lvl">Nivel <b>0</b> / ${S.maxLevel}</span>
       <button class="s-all candy hidden" type="button"><span>RECLAMAR TODO</span></button>
       <button class="gbal candy" type="button" aria-label="Gemas Prisma">${GEM()}<b>0</b></button>
       <button class="x candy" type="button" aria-label="Cerrar">✕</button>
@@ -42,7 +44,12 @@ export function buildSeasonSheet(parent, opts) {
       </div>
       <div class="s-trackwrap">
         <div class="s-lanes"><span class="ln free">GRATIS</span><span class="ln prem">PREMIUM ★</span></div>
-        <div class="s-track"></div>
+        <div class="s-trackbox">
+          <div class="s-track scroll"></div>
+          <button class="s-arr l candy" type="button" aria-label="Niveles anteriores">◀</button>
+          <button class="s-arr r candy" type="button" aria-label="Niveles siguientes">▶</button>
+          <div class="s-tip hidden" role="status"></div>
+        </div>
       </div>
     </div>`;
   parent.appendChild(el);
@@ -57,7 +64,20 @@ export function buildSeasonSheet(parent, opts) {
     after();
   };
   for (const pv of el.querySelectorAll('.pv')) pv.onclick = () => { sfxTap(); o.preview(pv.dataset.id); };
-  dragScroll(el.querySelector('.s-track'));
+  const T = el.querySelector('.s-track');
+  dragScroll(T);
+  // Flechas rápidas: ~4 niveles por toque, con desplazamiento suave
+  const step = () => Math.max(1, Math.round(T.clientWidth * 0.8));
+  el.querySelector('.s-arr.l').onclick = () => { sfxTap(); hideTip(); T.scrollBy({ left: -step(), behavior: 'smooth' }); };
+  el.querySelector('.s-arr.r').onclick = () => { sfxTap(); hideTip(); T.scrollBy({ left: step(), behavior: 'smooth' }); };
+  T.addEventListener('scroll', paintArrows, { passive: true });
+  // Vista previa al tocar una recompensa (no el botón RECLAMAR)
+  T.addEventListener('click', (e) => {
+    if (e.target.closest('.claim')) return;
+    const c = e.target.closest('.cell');
+    if (c) { sfxTap(); showTip(c); }
+  });
+  el.querySelector('.s-tip').onclick = hideTip;
   return el;
 }
 
@@ -78,13 +98,49 @@ function rewardHtml(r) {
     default: return '';
   }
 }
+// Nombre y descripción de cada recompensa (vista previa)
+function rewardInfo(r) {
+  switch (r.t) {
+    case 'ess': return [`${r.n} Esencia`, 'Esencia Cromática para Mejoras, Alquimia y el Vestidor.'];
+    case 'chest': return ['Cofre de Temporada', `Se abre al reclamarlo: unas ${r.n} de Esencia (con bonificaciones de tu disfraz).`];
+    case 'gems': return [`${r.n} Gemas Prisma`, 'Moneda premium: activa el Pase Premium o úsala en la Tienda Prisma.'];
+    case 'jelly': { const J = jellyById(r.id); return [`Gelatina ${J.name}`, `Nuevo color para Kromi. Pasiva: ${PASSIVE_TXT[r.id] || 'sin pasiva'}.`]; }
+    case 'set': { const C = costumeById(r.id); return [`Disfraz ${C.name}`, `Atuendo exclusivo de Temporada. Ventaja: ${C.perkTxt}.`]; }
+    case 'vip': return ['Insignia VIP + Marco Dorado', 'Marco dorado en tu perfil y en tu Tarjeta de Run.'];
+    case 'boost': return [`+${Math.round(SEASON_BOOST * 100)} % XP de Temporada`, 'Subes de nivel más rápido el resto de la Temporada.'];
+    case 'crown': return ['Corona de Temporada', 'Corona sobre tu nivel en el Santuario y en tu Tarjeta de Run.'];
+    case 'trail': return ['Estela Arcoíris Dorada', 'El Dash de Kromi deja una estela dorada.'];
+    default: return ['Recompensa', ''];
+  }
+}
+function showTip(c) {
+  const lane = c.dataset.l, lv = +c.dataset.v, list = rewardsAt(lane, lv);
+  if (!list.length) return;
+  const tip = el.querySelector('.s-tip');
+  const status = isClaimed(lane, lv) ? '✓ Reclamada' : canClaim(lane, lv) ? '¡Lista para reclamar!'
+    : lane === 'prem' && !save.season.premium ? '🔒 Requiere Pase Premium' : `Se desbloquea en el Nivel ${lv}`;
+  tip.innerHTML = `<div class="tg ${lane}">${lane === 'prem' ? 'PREMIUM ★' : 'GRATIS'} · NIVEL ${lv}</div>` +
+    list.map((r) => { const [n, d] = rewardInfo(r); return `<div class="ti">${rewardHtml(r)}<span><b>${n}</b><small>${d}</small></span></div>`; }).join('') +
+    `<div class="ts">${status}</div>`;
+  tip.classList.remove('hidden');
+  tip.animate([{ transform: 'translateX(-50%) scale(.85)', opacity: 0 }, { transform: 'translateX(-50%) scale(1)', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  clearTimeout(showTip.t);
+  showTip.t = setTimeout(hideTip, 4500);
+}
+function hideTip() { el?.querySelector('.s-tip')?.classList.add('hidden'); }
+function paintArrows() {
+  const T = el.querySelector('.s-track'), max = T.scrollWidth - T.clientWidth - 2;
+  el.querySelector('.s-arr.l').classList.toggle('off', T.scrollLeft <= 2);
+  el.querySelector('.s-arr.r').classList.toggle('off', T.scrollLeft >= max);
+}
+
 function cell(lane, lv, reached) {
   const list = rewardsAt(lane, lv), done = isClaimed(lane, lv), ok = canClaim(lane, lv);
   const lockP = lane === 'prem' && !save.season.premium;
   const cls = ['cell', lane, done ? 'done' : '', ok ? 'ready' : '', !reached ? 'far' : '', lockP ? 'plock' : '', list.some((r) => r.t === 'set' || r.t === 'jelly') ? 'star' : ''].join(' ');
   const st = done ? '<span class="st ok">✓</span>' : ok ? `<button class="claim candy" type="button" data-l="${lane}" data-v="${lv}"><span>RECLAMAR</span></button>`
     : lockP ? '<span class="st lk">🔒</span>' : '';
-  return `<div class="${cls}">${list.map(rewardHtml).join('')}${st}</div>`;
+  return `<div class="${cls}" data-l="${lane}" data-v="${lv}">${list.map(rewardHtml).join('')}${st}</div>`;
 }
 
 // ---------- Render ----------
@@ -93,6 +149,7 @@ export function renderSeason() {
   ensureSeason();
   const L = seasonLevel();
   el.querySelector('.s-badge b').textContent = L.lv;
+  el.querySelector('.s-lvl b').textContent = L.lv;
   el.querySelector('.s-bar i').style.width = (L.frac * 100).toFixed(1) + '%';
   el.querySelector('.s-xp em').textContent = L.max ? '¡NIVEL MÁXIMO!' : `${L.cur} / ${L.need} XP · Nivel ${L.lv + 1} de ${S.maxLevel}${save.season.boost ? ' · +10 %' : ''}`;
   el.querySelector('.gbal b').textContent = save.gems;
@@ -113,15 +170,21 @@ export function renderSeason() {
   T.scrollLeft = keep;
   for (const b of T.querySelectorAll('.claim')) b.onclick = () => claimOne(b.dataset.l, +b.dataset.v, b);
   el.querySelector('.s-all').classList.toggle('hidden', claimableCount() < 2);
+  paintArrows();
 }
-// Al abrir: la pista se desliza hasta el nivel actual
+// Al abrir: la pista se desliza (suave) hasta la primera recompensa reclamable o el nivel siguiente
 export function openSeason() {
   sure = false;
+  hideTip();
   renderSeason();
-  const T = el.querySelector('.s-track'), cur = T.querySelector('.col.cur') || T.querySelector('.col:last-child');
-  const first = T.querySelector('.claim')?.closest('.col');
-  const target = first || cur;
-  if (target) T.scrollLeft = Math.max(0, target.offsetLeft - T.clientWidth * 0.35);
+  const T = el.querySelector('.s-track');
+  T.scrollLeft = 0;
+  requestAnimationFrame(() => {
+    const cur = T.querySelector('.col.cur') || T.querySelector('.col:last-child');
+    const target = T.querySelector('.claim')?.closest('.col') || cur;
+    if (target) T.scrollTo({ left: Math.max(0, target.offsetLeft - T.clientWidth * 0.35), behavior: 'smooth' });
+    paintArrows();
+  });
 }
 
 function claimOne(lane, lv, btn) {

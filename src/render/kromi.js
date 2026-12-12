@@ -32,6 +32,26 @@ export function makeKromiState(o = {}) {
 
 export const kromiBaseY = (p) => p.y + p.r * 0.74;
 
+// v3.8 — Boca de Kromi en coordenadas de mundo (frame de boca abierta del Rayo, medido en el atlas:
+// +0,53R al frente y 1,17R sobre el pivote). Se le suma un poco hacia el frente para que el destello
+// nazca justo en los labios, y gira con la inclinación p.tilt alrededor del pivote de la base.
+const MOUTH = { fwd: 0.6, up: 1.17 };
+export const TILT_MAX = Math.PI / 6;   // ±30°
+export function kromiMouth(p, out = {}) {
+  const R = p.r, f = p.facing < 0 ? -1 : 1, th = p.tilt || 0;
+  const px = p.x, py = kromiBaseY(p) + R * 0.06;
+  const ox = f * MOUTH.fwd * R, oy = -MOUTH.up * R * (1 - (p.squash || 0));
+  const c = Math.cos(th), s = Math.sin(th);
+  out.x = px + ox * c - oy * s;
+  out.y = py + ox * s + oy * c;
+  return out;
+}
+// Inclinación objetivo hacia el ángulo de apuntado, limitada a ±30° respecto al frente
+export function tiltFor(angle) {
+  const ca = Math.cos(angle), f = ca < 0 ? -1 : 1;
+  return f * clamp(Math.atan2(Math.sin(angle), Math.abs(ca)), -TILT_MAX, TILT_MAX);
+}
+
 export function drawKromiShadow(ctx, p) {
   floorShadow(ctx, p.x, kromiBaseY(p), p.r * (1.05 + p.squash * 0.9), p.r * 0.28);
 }
@@ -87,7 +107,7 @@ export function drawKromi(ctx, p, t) {
   ctx.save();
   ctx.translate(p.x, kromiBaseY(p) + R * 0.06);
   if (C && p.anim?.state === 'rainbow') ctx.translate(Math.sin(t * 91) * R * 0.035, Math.cos(t * 73) * R * 0.025);
-  ctx.rotate(clamp(p.vx / 240, -1, 1) * 0.07);           // se inclina hacia donde avanza
+  ctx.rotate(clamp(p.vx / 240, -1, 1) * 0.07 + (p.tilt || 0));   // se inclina hacia donde avanza (+ hacia el Rayo)
   ctx.scale(p.facing < 0 ? -sx : sx, sy);
   // Parpadeo de invulnerabilidad tras recibir daño
   const blinkOff = p.invuln > 0 && p.hurtT <= 0 && ((p.invuln * 14) | 0) % 2 === 0;

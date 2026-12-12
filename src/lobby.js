@@ -32,6 +32,7 @@ import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 import { founderBadge, betaLogout } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { beta } from './firebase/betaShared.js';
+import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone } from './mastery.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -42,19 +43,33 @@ const TOP_H = 52, SIDE_W = 84, HOME_W = 312;
 // ---------- Modos de juego ----------
 const MODES = [
   { id: 'adventure', name: 'AVENTURA', desc: 'Explora la Pradera', img: 'crystal-cyan.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
-  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Arena · 3 oleadas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
+  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Incursión · 7 salas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
   { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5',
     lock: () => (save.purified.length < 2 ? 'Purifica las 2 Grietas' : '') },
   { id: 'abyss', name: 'ABISMO INFINITO', desc: '', img: 'portal-grieta.webp', c: '#3B2D54',
     lock: () => (!save.boss ? 'Vence al Tintero Mayor' : '') },
-  // Mundo 2: incursión de 5 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
-  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 5 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
-    lock: () => (!save.boss && !save.tryW2 ? 'Vence al Tintero Mayor' : '') },
+  // Mundo 2: incursión de 7 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
+  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
+    lock: () => (!save.boss && !save.tryW2 ? 'Vence a El Tintero Mayor' : '') },
   // Teaser del Lanzamiento Oficial v1.0: siempre bloqueada, no abre ningún modo
   { id: 'world3', name: 'MUNDO 3', desc: '', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', teaser: true,
     lock: () => 'Fortaleza de Obsidiana · Próximamente v1.0' },
 ];
 const modeLock = (m) => m.lock?.() || '';
+const W2_REQ = 'Completa Pradera Prisma derrotando a El Tintero Mayor';
+
+// v3.8 — Próxima Meta: el siguiente objetivo claro, con botón directo al modo que lo cumple
+function nextGoal() {
+  if (save.purified.length < 2) return { tag: 'PRÓXIMA META', txt: 'Purifica las 2 Grietas de la Pradera', sub: `Grietas ${save.purified.length}/2 · abre el combate contra el Jefe`, mode: 'adventure', go: 'EXPLORAR' };
+  if (!save.boss) return { tag: 'PRÓXIMA META · MUNDO 2', txt: W2_REQ, sub: 'Desbloquea el Jardín de Cristal', mode: 'boss', go: 'IR AL JEFE' };
+  if (!save.reina) return { tag: 'PRÓXIMA META', txt: 'Libera el Jardín de Cristal', sub: 'Mundo 2 · 7 salas · vence a la Reina', mode: 'garden', go: 'IR AL JARDÍN' };
+  const ms = nextMilestone();
+  const star = (w, l) => stars(w) < l && { tag: 'MAESTRÍA', txt: `Consigue ${MASTERY_LV[l].stars} en ${MASTERY_WORLDS[w].name}`, sub: `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l].stars} · ${MASTERY_LV[l].txt}`, mode: MASTERY_WORLDS[w].win, lvl: l, go: 'JUGAR' };
+  return star('pradera', 2) || star('jardin', 2)
+    || (ms && { tag: 'HITO DEL ABISMO', txt: `Alcanza la oleada ${ms.wave} del Abismo`, sub: `Récord ${save.abyssBest} · +${ms.ess} Esencia · +${ms.gems} Gemas Beta`, mode: 'abyss', go: 'IR AL ABISMO' })
+    || star('pradera', 3) || star('jardin', 3)
+    || { tag: 'PRÓXIMA META', txt: '¡Cromalia está a salvo!', sub: 'Sube de Rango en el Abismo y repite con ★★★', mode: 'abyss', go: 'JUGAR' };
+}
 
 // ---------- Íconos SVG (contorno grueso, colores planos) ----------
 const O = COLORS.outline;
@@ -129,8 +144,10 @@ function build() {
             <span class="lockv">${SVG.lock}<span class="why"></span></span>
           </button>`).join('')}
       </div>
+      <div class="mast hidden"><span class="ml">MAESTRÍA</span>${[1, 2, 3].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="mt"></span></div>
       <button class="play btn-big candy" type="button"><span>JUGAR</span><small>Aventura</small></button>
     </div>
+    <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
     <div class="sheet candy wardrobe hidden">
       <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div>
@@ -197,6 +214,29 @@ function build() {
   for (const x of root.querySelectorAll('.sheet .x')) x.onclick = () => { sfxTap(); setTab('home'); };
   el.modes = {};
   for (const b of root.querySelectorAll('.mode')) { el.modes[b.dataset.m] = b; b.onclick = () => pickMode(b.dataset.m); }
+  // Maestría ★/★★/★★★ del mundo del modo elegido
+  el.mast = root.querySelector('.lb-home .mast');
+  for (const b of el.mast.querySelectorAll('.mst')) b.onclick = () => {
+    const w = worldOfMode(L.mode), l = +b.dataset.l;
+    if (!w) return;
+    if (!setLevel(w, l)) {
+      sfxDeny();
+      showToast('🔒 MAESTRÍA ' + MASTERY_LV[l].stars, `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6);
+      return;
+    }
+    sfxTap(); refreshLobby();
+  };
+  // Próxima Meta
+  el.goal = root.querySelector('.lb-goal');
+  el.goal.querySelector('.go').onclick = () => {
+    const G = nextGoal(), m = MODES.find((x) => x.id === G.mode);
+    if (modeLock(m)) { pickMode(G.mode); return; }
+    sfxTap();
+    if (G.lvl) setLevel(worldOfMode(G.mode), G.lvl);
+    L.mode = G.mode;
+    refreshLobby();
+    play();
+  };
 
   el.play.onclick = play;
   root.querySelector('.gear').onclick = () => { sfxTap(); openSettings(); };
@@ -298,12 +338,31 @@ export function refreshLobby() {
     b.classList.toggle('locked', !!why);
     b.querySelector('.why').textContent = why;
     if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
-    if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 5 salas · Jefa: la Reina';
+    if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 7 salas · Jefa: la Reina';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
   el.modes.world3.classList.add('teaser');
+  // Abismo: próximo hito
+  const ms = nextMilestone();
+  if (save.boss) el.modes.abyss.querySelector('.d').textContent = (save.abyssBest ? `Récord ${save.abyssBest}` : 'Oleadas sin fin') + (ms ? ` · Hito ${ms.wave}` : '');
+  // Maestría del mundo del modo elegido
+  const w = worldOfMode(L.mode);
+  el.mast.classList.toggle('hidden', !w);
+  if (w) {
+    const sel = selLevel(w), mx = maxLevel(w), got = stars(w);
+    for (const b of el.mast.querySelectorAll('.mst')) {
+      const l = +b.dataset.l;
+      b.classList.toggle('on', l === sel); b.classList.toggle('lock', l > mx); b.classList.toggle('won', l <= got);
+    }
+    el.mast.querySelector('.mt').textContent = sel > 1 ? MASTERY_LV[sel].txt : got ? `${MASTERY_WORLDS[w].name} ${MASTERY_LV[got].stars}` : `Vence a ${MASTERY_WORLDS[w].boss}: ★`;
+  }
+  const G = nextGoal();
+  el.goal.querySelector('small').textContent = G.tag;
+  el.goal.querySelector('b').textContent = G.txt;
+  el.goal.querySelector('.gi span').textContent = G.sub;
+  el.goal.querySelector('.go').textContent = G.go + ' ▶';
   for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
-  el.playSub.textContent = MODES.find((m) => m.id === L.mode).name;
+  el.playSub.textContent = MODES.find((m) => m.id === L.mode).name + (w && selLevel(w) > 1 ? ' · ' + MASTERY_LV[selLevel(w)].stars : '');
   // Puntos rojos: algo para reclamar o comprar
   el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
   el.tabs.upgrades.classList.toggle('notify', UPGRADE_IDS.some((id) => { const c = nextCost(id); return c !== null && player.essence >= c; }));
@@ -325,6 +384,13 @@ function pickMode(id) {
     sfxDeny();
     const b = el.modes[id];
     b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    if (id === 'garden') {   // Mundo 2: requisito claro y atajo directo al combate que lo cumple
+      const to = modeLock(MODES.find((m) => m.id === 'boss')) ? 'adventure' : 'boss';
+      L.mode = to; refreshLobby();
+      showToast('🔒 MUNDO 2 · JARDÍN DE CRISTAL', `${W2_REQ}. Elegimos «${MODES.find((m) => m.id === to).name}» para ti: toca JUGAR.`, 3.4);
+      el.goal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+      return;
+    }
     showToast('BLOQUEADO', why + ' para desbloquear este modo.', 2.2);
     return;
   }

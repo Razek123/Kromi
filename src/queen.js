@@ -1,9 +1,10 @@
-// La Reina de Cristal (boss-reina-atlas): jefa de la Sala 5 del Jardín de Cristal (Mundo 2).
+// La Reina de Cristal (boss-reina-atlas): jefa de la Sala 7 del Jardín de Cristal (Mundo 2).
 // Es un enemigo más de enemies.js (recibe disparos, Rayo y Alquimias) con IA propia de 2 fases:
 //  Fase 1 (100–50 %): flota a media distancia; abanico de 3 esquirlas y Rayo Prisma con carril de aviso
 //                     (la dirección se fija al empezar el aviso: se esquiva saliendo del carril).
 //  Fase 2 (<50 %):    más rápida; suma la Nova (círculo de aviso → estallido cercano + anillo de esquirlas)
-//                     e invoca Prismatos (máx. 3).
+//                     e invoca Prismatos (máx. 3). v3.8: Rayo más largo y rápido, y Escudo de Cristal al 50 %
+//                     (absorbe ~14 % de su vida; las Reacciones Cromáticas le hacen el doble de daño).
 // Telegrafiados: carril/círculo lila en el piso (capa de suelo) y el rayo encima de todo (drawQueenFx).
 import { ENEMY, COLORS, RAINBOW, OUTLINE_W } from './config.js';
 import { REINA } from './data/bosses.js';
@@ -16,6 +17,7 @@ import { enemies, spawnEnemy } from './enemies.js';
 import { burst, sparkles, haptic, emit } from './fx.js';
 import { addShake } from './camera.js';
 import { showBanner } from './hud.js';
+import { shoutText } from './reactions.js';
 import { OUT } from './render/toon.js';
 import { sfxRoar, sfxCharge, sfxBossShot, sfxShieldBreak } from './audio.js';
 
@@ -24,7 +26,7 @@ const LILAC = '#B79CFF', ICE = '#8FE3FF';
 
 export function initQueen(e) {
   Object.assign(e, {
-    bs: 'intro', bt: 1.2, tellDur: 1, p2: false, invul: true, z: 0, rec: '',
+    bs: 'intro', bt: 1.2, tellDur: 1, p2: false, invul: true, z: 0, rec: '', beamLen: Q.beamLen, qshield: 0, qshieldMax: 0, qshieldHit: 0,
     cdFan: 1.6, cdBeam: 3, cdNova: 2.5, cdSummon: 5, ddx: 0, ddy: 1, beamHit: false, beamT: 0, drift: Math.random() < 0.5 ? 1 : -1,
   });
 }
@@ -84,7 +86,12 @@ export function updateQueen(e, dt, pl) {
     for (const c of RAINBOW) burst(e.x, e.y, c, 2, 300, { size: 5 });
     burst(e.x, e.y, LILAC, 24, 420, { size: 6, life: 0.7 });
     if (d < 300 && !pl.dead) { pl.vx += nx * 520; pl.vy += ny * 520; }
+    // Escudo de Cristal (enemies.js → damageEnemy lo descuenta primero)
+    e.qshield = e.qshieldMax = Math.round(e.max * Q.shield.frac);
+    e.beamLen = Q.beamLen * Q.beam2.len;
+    shoutText(e.x, e.y - e.r * 2.4, '¡ESCUDO DE CRISTAL!', '#FFFFFF', '#5BB8E8');
   }
+  e.qshieldHit = Math.max(0, e.qshieldHit - dt * 4);
 
   switch (e.bs) {
     case 'intro':
@@ -103,7 +110,7 @@ export function updateQueen(e, dt, pl) {
       else if (e.p2 && e.cdNova <= 0 && d < 420) { setState(e, 'novaTell', Q.novaTell); sfxCharge(false); }
       else if (e.cdBeam <= 0 && d < 780) {
         e.ddx = nx; e.ddy = ny;           // dirección fija desde el aviso: se esquiva saliendo del carril
-        setState(e, 'beamTell', Q.beamTell * (e.p2 ? 0.85 : 1));
+        setState(e, 'beamTell', Q.beamTell * (e.p2 ? Q.beam2.tell : 1));
         sfxCharge(false);
       } else if (e.cdFan <= 0 && d < 680) setState(e, 'fanTell', Q.fanTell);
       break;
@@ -118,11 +125,11 @@ export function updateQueen(e, dt, pl) {
     case 'beam': {
       e.beamT += dt;
       const ox = e.x, oy = e.y - e.r * 0.5;
-      if (!e.beamHit && !pl.dead && distToSegment(pl.x, pl.y, ox, oy, ox + e.ddx * Q.beamLen, oy + e.ddy * Q.beamLen) < Q.beamW * 0.5 + pl.r * 0.6) {
+      if (!e.beamHit && !pl.dead && distToSegment(pl.x, pl.y, ox, oy, ox + e.ddx * e.beamLen, oy + e.ddy * e.beamLen) < Q.beamW * 0.5 + pl.r * 0.6) {
         if (hurtPlayer(Q.beamDmg, -e.ddy, e.ddx, 2)) e.beamHit = true;
       }
-      if (Math.random() < 0.6) { const k = rand(0.1, 1); burst(ox + e.ddx * Q.beamLen * k, oy + e.ddy * Q.beamLen * k, Math.random() < 0.5 ? ICE : LILAC, 1, 160, { size: 4, life: 0.3 }); }
-      if (e.bt <= 0) { e.cdBeam = Q.beamCd * (e.p2 ? 0.8 : 1); e.rec = 'beam'; setState(e, 'recover', 0.55); }
+      if (Math.random() < 0.6) { const k = rand(0.1, 1); burst(ox + e.ddx * e.beamLen * k, oy + e.ddy * e.beamLen * k, Math.random() < 0.5 ? ICE : LILAC, 1, 160, { size: 4, life: 0.3 }); }
+      if (e.bt <= 0) { e.cdBeam = Q.beamCd * (e.p2 ? Q.beam2.cd : 1); e.rec = 'beam'; setState(e, 'recover', 0.55); }
       break;
     }
     case 'novaTell':
@@ -152,7 +159,7 @@ export function updateQueen(e, dt, pl) {
 export function drawQueenGround(ctx, e, time) {
   if (!e || !e.alive) return;
   if (e.bs === 'beamTell') {
-    const L = Q.beamLen, W = Q.beamW * 1.3, k = 1 - e.bt / e.tellDur;
+    const L = e.beamLen, W = Q.beamW * 1.3, k = 1 - e.bt / e.tellDur;
     ctx.save();
     ctx.translate(e.x, e.y + e.r * 0.4);
     ctx.rotate(Math.atan2(e.ddy, e.ddx));
@@ -181,10 +188,44 @@ export function drawQueenGround(ctx, e, time) {
   }
 }
 
-// Sobre las entidades: el Rayo Prisma (cinta de cristal con contorno, núcleo blanco y destellos)
+// Daño al Escudo de Cristal (enemies.js → damageEnemy): devuelve el daño que pasa a la vida
+export function queenShieldAbsorb(e, amt, o) {
+  if (!(e.qshield > 0)) return amt;
+  const mul = o.reaction ? Q.shield.reactMul : 1;
+  const take = Math.min(e.qshield, amt * mul);
+  e.qshield -= take; e.qshieldHit = 1;
+  if (Math.random() < 0.3) burst(e.x + rand(-e.r, e.r), e.y - e.r * rand(0.4, 1.4), ICE, 2, 160, { size: 4 });
+  if (e.qshield <= 0) {
+    e.qshield = 0;
+    shoutText(e.x, e.y - e.r * 2.4, '¡ESCUDO ROTO!', '#FFFFFF', '#5BB8E8');
+    burst(e.x, e.y - e.r * 0.6, ICE, 26, 420, { size: 6, life: 0.7 });
+    burst(e.x, e.y - e.r * 0.6, '#ffffff', 1, 0, { kind: 2, size: e.r * 4, life: 0.4 });
+    sfxShieldBreak(); addShake(0.5); haptic([30, 20, 40]);
+  }
+  return amt - take / mul;
+}
+
+// Burbuja facetada del Escudo de Cristal (encima de la Reina)
+function drawQueenShield(ctx, e, time) {
+  const R = e.r * 1.45, k = e.qshield / (e.qshieldMax || 1), n = 8;
+  ctx.save();
+  ctx.translate(e.x, e.y - e.r * 0.55);
+  ctx.rotate(time * 0.4);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) { const a = (i / n) * TAU; ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R * 1.08); }
+  ctx.closePath();
+  ctx.fillStyle = `rgba(143,227,255,${0.12 + 0.18 * e.qshieldHit})`; ctx.fill();
+  ctx.lineWidth = 3 + 3 * k; ctx.strokeStyle = `rgba(190,240,255,${0.45 + 0.4 * k})`; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.78, -2.4, -1.6); ctx.stroke();
+  ctx.restore();
+}
+
+// Sobre las entidades: el Rayo Prisma (cinta de cristal con contorno, núcleo blanco y destellos) y el escudo
 export function drawQueenFx(ctx, e, time) {
+  if (e?.alive && e.qshield > 0) drawQueenShield(ctx, e, time);
   if (!e || !e.alive || e.bs !== 'beam') return;
-  const a = Math.min(1, e.beamT * 10, e.bt * 6), L = Q.beamLen, W = Q.beamW * (0.75 + 0.25 * a);
+  const a = Math.min(1, e.beamT * 10, e.bt * 6), L = e.beamLen, W = Q.beamW * (0.75 + 0.25 * a);
   ctx.save();
   ctx.translate(e.x + e.ddx * e.r * 0.6, e.y - e.r * 0.5 + e.ddy * e.r * 0.4);
   ctx.rotate(Math.atan2(e.ddy, e.ddx));

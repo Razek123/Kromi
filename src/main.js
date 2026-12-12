@@ -43,13 +43,14 @@ import { initFastTap } from './tap.js';
 import { drawAimGuide } from './render/aim.js';
 import { drawStatusBar } from './render/statusbar.js';
 import { hearts, updateBarrels, drawBarrel, drawHeart, drawHeartShadow } from './barrels.js';
-import { roomType } from './rooms.js';
+import { roomType, ROUTE } from './rooms.js';
+import { MASTERY_LV } from './mastery.js';
 import { altars, drawAltar, drawAltarShadow } from './events.js';
 import { addCombo, breakCombo, updateCombo, comboMul, setComboHook, drawComboAura } from './combo.js';
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts, shoutText } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
-import { rainbowOnClean, addRainbowCharge, addCrystalShield } from './player.js';
+import { rainbowOnClean, rainbowOnKill, addRainbowCharge, addCrystalShield } from './player.js';
 import { run, grantCard, perk, mods } from './blessings.js';
 import { pas } from './passives.js';
 import { applyPalette, setPaletteHook } from './palette.js';
@@ -93,7 +94,9 @@ const SPAWN_DY = 110;    // Kromi aparece al sur de la plaza (lejos del Portal D
 let essCarry = 0, xpCarry = 0;
 setKillHandler((e) => {
   if (state === 'play') addCombo(1);
-  const mul = comboMul();
+  rainbowOnKill(e);
+  const mk = dungeon.active ? dungeon.mastery?.reward || 1 : 1;   // Maestría ★★/★★★: +25 % / +50 % Esencia y XP
+  const mul = comboMul() * mk;
   const n = dungeon.active ? e.T.coins : Math.ceil(e.T.coins / 2);
   essCarry += n * (mul - 1);
   const extra = Math.floor(essCarry); essCarry -= extra;
@@ -171,12 +174,17 @@ setDungeonHooks({
     if (name === 'win') {
       track('arena');
       if (d !== 'abyss') { save.raids++; addSeasonXp('raidWin'); writeSave(); }   // Santuario Vivo: Maestro Pincel
-      if (d === 'assault') addXp(XP.assault);
-      if (d === 'garden') addXp(XP.garden);
+      const mk = dungeon.mastery?.reward || 1;
+      if (d === 'assault') addXp(Math.round(XP.assault * mk));
+      if (d === 'garden') addXp(Math.round(XP.garden * mk));
       if (d === 'boss') { syncBossPortal(); addSeasonXp('boss'); addRank('boss'); }
     } else if (name === 'purify') addXp(XP.rift);
     else if (name === 'abyssWave') { addXp(XP.abyssWave); addSeasonXp('abyssWave'); addRank('wave'); }
     else if (name === 'room') { addSeasonXp('room'); addRank('room'); }
+    else if (name === 'abyssMilestone') {   // Hito del Abismo: Gemas Beta + Puntos de Rango (la Esencia cae en monedas)
+      save.gems += d.gems; addRank('wave', d.rankWaves); writeSave();
+      showToast(`🏆 HITO · OLEADA ${d.wave}`, `+${d.ess} Esencia · +${d.gems} Gemas Beta · +${d.rankWaves * 6} Puntos de Rango`, 3.2);
+    }
     else if (name === 'queen') { addSeasonXp('boss'); addRank('boss'); }
   },
 });
@@ -214,7 +222,7 @@ function openPause() {
   setAudioPaused(true);
   const m = dungeon.active ? dungeon.mode : 'adventure';
   const stats = m === 'abyss' ? `Abismo Infinito · Oleada <b>${dungeon.wave + 1}</b> · Récord <b>${save.abyssBest}</b>`
-    : m === 'assault' ? `Asalto Rápido · Oleada <b>${Math.min(3, dungeon.wave + 1)}/3</b>`
+    : m === 'assault' || m === 'garden' ? `${m === 'garden' ? 'Jardín de Cristal' : 'Asalto Rápido'} · Sala <b>${Math.min(ROUTE.length, dungeon.wave + 1)}/${ROUTE.length}</b>${dungeon.mastery?.lvl > 1 ? ` · Maestría <b>${MASTERY_LV[dungeon.mastery.lvl].stars}</b>` : ''}`
     : m === 'boss' ? 'Jefe: <b>El Tintero Mayor</b>' : '';
   showPause({
     music: save.music, sfx: save.sfx, fragments: save.fragments.length, total: FRAGMENT_TOTAL,
@@ -601,4 +609,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (DEBUG) window.__kromi = { altars, gates, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
-  run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState };
+  run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState, beam };

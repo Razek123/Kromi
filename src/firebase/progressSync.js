@@ -14,6 +14,8 @@ export function progressSnapshot() {
     jardin: { reina: !!save.reina, probar: !!save.tryW2 },
     cartas: { evoluciones: [...save.evos], reacciones: [...(save.seenUnlocks || [])] },
     abismoRecord: save.abyssBest | 0,
+    abismoHitos: (save.abyssMs || []).slice(0, 5),
+    maestria: { pradera: save.mastery?.pradera | 0, jardin: save.mastery?.jardin | 0 },
     rango: { puntos: rankPoints(), ...save.rank },
     finales: [...save.endings],
     nivelXp: save.xp | 0,

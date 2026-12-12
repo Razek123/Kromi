@@ -1,7 +1,8 @@
 // El Tintero Mayor (boss-tintero.webp): jefe final de la Pradera Prisma. Es un enemigo más de enemies.js
 // (le pegan disparos y Rayo), pero con su propia IA de 2 fases y telegrafiados muy claros:
 //  Fase 1 (100–50%): avance pesado, aplastón con círculo rojo (1 s) + anillo de 6 gotas, invoca Goteros.
-//  Fase 2 (<50%):    más rápido, ráfagas de 3 proyectiles y embestidas con carril rojo de aviso.
+//  Fase 2 (<55%):    más rápido, ráfagas de 3 proyectiles, embestidas con carril rojo de aviso y (v3.8)
+//                    doble salto con anillo de tinta en cada aterrizaje + ráfaga en espiral.
 import { BOSS, COLORS, RAINBOW, OUTLINE_W } from './config.js';
 import { TAU, rand, clamp, easeOutBack } from './utils/math.js';
 import { sprites, silhouette, atlases } from './assets.js';
@@ -23,6 +24,7 @@ export function initBoss(e) {
     cdSlam: 2.2, cdSummon: 4.5, cdBurst: 1.5, cdDash: 3, shots: 0, shotT: 0, stepT: 0, lean: 0, moved: 0,
     // Animación (animator.js): impacto del aplastón (frame 3 de slam), cierre de la ráfaga y mareo tras chocar
     slamHit: 0, burstRec: 0, dazed: false, burstTellDur: BOSS.burstTell,
+    jumps: 0, slamTellDur: BOSS.slamTell, cdJump2: 2.5, cdSpiral: 4, spiralLeft: 0, spiralA: 0,
   });
 }
 
@@ -30,7 +32,7 @@ const addsAlive = () => { let n = 0; for (const e of enemies) if (e.alive && e.t
 
 function setState(e, s, t) { e.bs = s; e.bt = t; }
 
-function landSlam(e, pl) {
+function landSlam(e, pl, ringN = BOSS.ringN) {
   const B = BOSS;
   e.slamHit = 0.24;   // frame 3 (impacto) exactamente al aterrizar
   addShake(0.75);
@@ -44,10 +46,18 @@ function landSlam(e, pl) {
   if (!pl.dead && d < B.slamR + pl.r * 0.5) hurtPlayer(B.slamDmg, dx / d, dy / d, 2.2);
   // Anillo de gotas esquivables (desfasado en cada aplastón)
   const off = rand(0, TAU);
-  for (let i = 0; i < B.ringN; i++) {
-    const a = off + (i / B.ringN) * TAU;
+  for (let i = 0; i < ringN; i++) {
+    const a = off + (i / ringN) * TAU;
     fireInk(e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r * 0.6, Math.cos(a), Math.sin(a), B.ringSpeed, B.inkDmg);
   }
+}
+
+// Marca el círculo del aplastón donde está Kromi (no lo persigue: se puede esquivar)
+function markSlam(e, pl, tell) {
+  e.tx = clamp(pl.x, area.wall + 70, area.w - area.wall - 70);
+  e.ty = clamp(pl.y, area.wall + 90, area.h - area.wall - 50);
+  e.slamTellDur = tell;
+  setState(e, 'slamTell', tell);
 }
 
 function summon(e) {
@@ -69,7 +79,7 @@ export function updateBoss(e, dt, pl) {
   const speed = e.p2 ? B.speed2 : T.speed;
 
   // Cambio de fase: rugido, onda que empuja y breve invulnerabilidad
-  if (!e.p2 && e.hp <= e.max * 0.5 && e.bs !== 'slamAir') {
+  if (!e.p2 && e.hp <= e.max * B.p2At && e.bs !== 'slamAir') {
     e.p2 = true; e.invul = true; e.z = 0;
     setState(e, 'roar', B.roar);
     showBanner('¡FASE 2!', 'El Tintero se enfurece', 1.8);
@@ -97,18 +107,24 @@ export function updateBoss(e, dt, pl) {
         if (e.cdSummon <= 0 && addsAlive() < B.maxAdds) { e.cdSummon = B.summonCd; summon(e); }
         else if (e.cdSlam <= 0 && d < 560) {
           // Marca el círculo donde está Kromi (no lo persigue: se puede esquivar)
-          e.tx = clamp(pl.x, area.wall + 70, area.w - area.wall - 70);
-          e.ty = clamp(pl.y, area.wall + 90, area.h - area.wall - 50);
-          setState(e, 'slamTell', B.slamTell);
+          markSlam(e, pl, B.slamTell);
         }
       } else {
-        e.cdDash -= dt; e.cdBurst -= dt;
-        if (e.cdDash <= 0 && d < 700) {
+        e.cdDash -= dt; e.cdBurst -= dt; e.cdJump2 -= dt; e.cdSpiral -= dt;
+        if (e.cdJump2 <= 0 && d < 620) {
+          // Doble salto: marca a Kromi, cae, y vuelve a saltar enseguida hacia donde esté
+          e.jumps = 2; e.cdJump2 = B.jump2Cd;
+          markSlam(e, pl, B.jump2Tell);
+        } else if (e.cdSpiral <= 0 && d < 680) {
+          e.cdSpiral = B.spiralCd;
+          setState(e, 'burstTell', B.spiralTell); e.burstTellDur = B.spiralTell; e.spiral = true;
+          burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 90, life: 0.35 });
+        } else if (e.cdDash <= 0 && d < 700) {
           e.ddx = nx; e.ddy = ny;           // dirección fija desde el aviso
           setState(e, 'dashTell', B.dashTell);
           sfxCharge(false);
         } else if (e.cdBurst <= 0 && d < 640) {
-          setState(e, 'burstTell', B.burstTell);
+          setState(e, 'burstTell', B.burstTell); e.burstTellDur = B.burstTell; e.spiral = false;
         }
       }
       break;
@@ -121,14 +137,39 @@ export function updateBoss(e, dt, pl) {
       e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k;
       e.z = Math.sin(k * Math.PI) * 150;
       e.vx = e.vy = 0;
-      if (e.bt <= 0) { e.z = 0; e.x = e.tx; e.y = e.ty; landSlam(e, pl); e.cdSlam = B.slamCd; setState(e, 'recover', B.slamRecover); }
+      if (e.bt <= 0) {
+        e.z = 0; e.x = e.tx; e.y = e.ty;
+        if (e.jumps > 0) {   // Fase 2: doble salto (anillo más denso; el segundo aviso es más corto)
+          e.jumps--;
+          landSlam(e, pl, B.jump2Ring);
+          if (e.jumps > 0) { markSlam(e, pl, B.jump2TellB); break; }
+          setState(e, 'recover', B.slamRecover);
+        } else { landSlam(e, pl); e.cdSlam = B.slamCd; setState(e, 'recover', B.slamRecover); }
+      }
       break;
     }
     case 'recover':
       if (e.bt <= 0) { e.dazed = false; setState(e, 'walk', 0); }
       break;
     case 'burstTell':
-      if (e.bt <= 0) { e.shots = 3; e.shotT = 0; setState(e, 'burst', 1); }
+      if (e.bt <= 0) {
+        if (e.spiral) { e.spiralLeft = B.spiralN; e.spiralA = Math.atan2(ny, nx); e.shotT = 0; setState(e, 'spiral', 3); sfxRoar(); }
+        else { e.shots = 3; e.shotT = 0; setState(e, 'burst', 1); }
+      }
+      break;
+    case 'spiral':   // Ráfaga en espiral: 2 brazos que giran (huecos regulares para colarse)
+      e.shotT -= dt;
+      while (e.shotT <= 0 && e.spiralLeft > 0) {
+        e.shotT += B.spiralGap; e.spiralLeft--;
+        e.spiralA += B.spiralStep;
+        for (let k = 0; k < B.spiralArms; k++) {
+          const a = e.spiralA + (k / B.spiralArms) * TAU;
+          fireInk(e.x + Math.cos(a) * e.r * 0.8, e.y - e.r * 0.2 + Math.sin(a) * e.r * 0.5, Math.cos(a), Math.sin(a), B.spiralSpeed, B.inkDmg);
+        }
+        e.hit = 0.5;
+        if (e.spiralLeft % 4 === 0) sfxBossShot();
+      }
+      if (e.spiralLeft <= 0) { e.burstRec = 0.35; setState(e, 'walk', 0); }
       break;
     case 'burst':
       e.shotT -= dt;
@@ -184,7 +225,7 @@ export function drawBossGround(ctx, e, time) {
   if (!e || !e.alive) return;
   const B = BOSS;
   if (e.bs === 'slamTell' || e.bs === 'slamAir') {
-    const k = e.bs === 'slamTell' ? 1 - e.bt / B.slamTell : 1;
+    const k = e.bs === 'slamTell' ? 1 - e.bt / e.slamTellDur : 1;
     ctx.save();
     ctx.translate(e.tx, e.ty);
     ctx.fillStyle = 'rgba(255,77,109,0.18)';
@@ -228,10 +269,10 @@ export function drawBoss(ctx, e, time) {
   const g = Math.max(0.01, easeOutBack(e.grow));
   const B = BOSS;
   let sx = 1, sy = 1, jx = 0;
-  if (e.bs === 'slamTell') { const k = 1 - e.bt / B.slamTell; sx = 1 + 0.18 * k; sy = 1 - 0.16 * k; jx = Math.sin(time * 50) * 2 * k; }
+  if (e.bs === 'slamTell') { const k = 1 - e.bt / e.slamTellDur; sx = 1 + 0.18 * k; sy = 1 - 0.16 * k; jx = Math.sin(time * 50) * 2 * k; }
   else if (e.bs === 'slamAir') { sx = 0.88; sy = 1.14; }
   else if (e.bs === 'dashTell') { jx = Math.sin(time * 70) * 4; sx = 1.08; sy = 0.94; }
-  else if (e.bs === 'burstTell') { const k = 1 - e.bt / B.burstTell; sx = sy = 1 + 0.12 * k; }
+  else if (e.bs === 'burstTell') { const k = 1 - e.bt / e.burstTellDur; sx = sy = 1 + 0.12 * k; }
   else if (e.bs === 'roar' || e.bs === 'intro') { const k = Math.sin(time * 18) * 0.05; sx = 1.1 + k; sy = 1.06 - k; jx = Math.sin(time * 60) * 3; }
   const br = Math.sin(time * 2.2 + e.phase) * 0.03;
   sx *= g * (1 + 0.12 * e.hit + br); sy *= g * (1 - 0.1 * e.hit - br);
@@ -261,7 +302,7 @@ function drawBossFrame(ctx, e, time, A) {
   const g = live ? Math.max(0.01, easeOutBack(e.grow)) : 1;
   let sx = 1, sy = 1, jx = 0;
   if (live) {
-    if (e.bs === 'slamTell') { const k = 1 - e.bt / B.slamTell; sx = 1 + 0.08 * k; sy = 1 - 0.07 * k; jx = Math.sin(time * 50) * 2 * k; }
+    if (e.bs === 'slamTell') { const k = 1 - e.bt / e.slamTellDur; sx = 1 + 0.08 * k; sy = 1 - 0.07 * k; jx = Math.sin(time * 50) * 2 * k; }
     else if (e.bs === 'slamAir') { sx = 0.95; sy = 1.06; }
     else if (e.bs === 'dashTell') { jx = Math.sin(time * 70) * 4; }
     else if (e.bs === 'roar' || e.bs === 'intro') { const k = Math.sin(time * 18) * 0.03; sx = 1.04 + k; sy = 1.02 - k; jx = Math.sin(time * 60) * 3; }

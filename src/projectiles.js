@@ -20,6 +20,7 @@ import { addShake, camera } from './camera.js';
 import { puzzleAt, puzzlesInRadius, hitPuzzle } from './puzzles.js';
 const pzTmp = [];
 import { OUT, floorShadow, sparklePath } from './render/toon.js';
+import { beamVfx } from './assets.js';
 
 export const SHOT = {
   mint: { speed: 520, r: 7, dmg: 10, life: 0.75, cd: 0.32, cost: 0, recoil: 30, kick: 3.5, trail: 0.05, color: COLORS.mint },
@@ -387,7 +388,19 @@ function drawShard(ctx, b) {
 // ---------- Rayo Arcoíris ----------
 // Vórtice Prisma: el Rayo crece y lo rodea una espiral de 3 brazos que daña alrededor de Kromi
 const VORTEX = { len: 1.4, R: 165, dps: 34, arms: 3 };
-export const beam = { vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
+export const beam = { vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, reach: TUNING.beamLen, blocked: false, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
+
+// v3.8 — Alcance real: el Rayo se corta en el primer muro o en el borde del área (ahí estalla el impacto)
+const REACH_STEP = 12;
+function beamReach(ox, oy, ca, sa, maxL) {
+  const M = area.wall;
+  for (let d = REACH_STEP; d <= maxL; d += REACH_STEP) {
+    const x = ox + ca * d, y = oy + sa * d;
+    if (x < M || y < M * 0.6 || x > area.w - M || y > area.h - M * 0.6 || hitsWall(x, y + 10, 0)) { beam.blocked = true; return Math.max(REACH_STEP, d - REACH_STEP * 0.5); }
+  }
+  beam.blocked = false;
+  return maxL;
+}
 
 export function startBeam(angle) {
   beam.active = true;
@@ -395,6 +408,7 @@ export function startBeam(angle) {
   beam.len = TUNING.beamLen * (run.evo_prism_vortex ? VORTEX.len : 1);   // Vórtice Prisma: gran alcance
   beam.vortex = !!run.evo_prism_vortex;
   beam.angle = angle;
+  beam.reach = beam.len; beam.blocked = false;
   beam.paintAcc = 0;
   beam.ringT = 0; beam.ringK = 0;
 }
@@ -414,8 +428,12 @@ export function updateBeam(dt, ox, oy, desired, time) {
   beam.x = ox; beam.y = oy;
   if (run.ring360 && (beam.ringT -= dt) <= 0) { beam.ringT = 0.75; ringShots(player.x, player.y); }
   const ca = Math.cos(beam.angle), sa = Math.sin(beam.angle);
-  const ex = ox + ca * beam.len, ey = oy + sa * beam.len;
+  const L = beam.reach = beamReach(ox, oy, ca, sa, beam.len);
+  const ex = ox + ca * L, ey = oy + sa * L;
   const col = RAINBOW[((time * 10) | 0) % RAINBOW.length];
+  // Partículas del impacto en la punta (gotas arcoíris + chispas blancas)
+  if (Math.random() < 0.7) emit(ex + rand(-10, 10), ey + rand(-10, 10), pick(RAINBOW), { vx: -ca * rand(60, 200) + rand(-160, 160), vy: -sa * rand(60, 200) + rand(-200, 40), grav: 520, life: 0.45, size: rand(3.5, 6.5), drag: 1.5 });
+  if (Math.random() < 0.3) emit(ex + rand(-14, 14), ey + rand(-14, 14), '#ffffff', { kind: 1, life: 0.3, size: 9 });
 
   for (const t of targets) {
     if (t.alive && distToSegment(t.x, t.y, ox, oy, ex, ey) < t.r + TUNING.beamWidth * 0.5) {
@@ -431,21 +449,21 @@ export function updateBeam(dt, ox, oy, desired, time) {
     }
   }
   // El Rayo no abre puzles (cada obstáculo pide su color)
-  for (let k = 1; k <= 5; k++) { const pz = puzzleAt(ox + ca * beam.len * k / 5, oy + sa * beam.len * k / 5 + 10, 24); if (pz) { hitPuzzle(pz, 'beam'); break; } }
+  for (let k = 1; k <= 5; k++) { const pz = puzzleAt(ox + ca * L * k / 5, oy + sa * L * k / 5 + 10, 24); if (pz) { hitPuzzle(pz, 'beam'); break; } }
   // Pinta el terreno a lo largo de la cinta
   beam.paintAcc += dt;
   while (beam.paintAcc > 0.035) {
     beam.paintAcc -= 0.035;
-    const d = rand(40, beam.len);
+    const d = rand(40, L);
     splash(ox + ca * d + rand(-12, 12), oy + sa * d + rand(-12, 12), rand(9, 16), pick(RAINBOW));
   }
   // Gotas y chispas que saltan a los lados
   for (let k = 0; k < 2; k++) {
-    const d = rand(20, beam.len), side = (Math.random() < 0.5 ? -1 : 1) * rand(120, 260);
+    const d = rand(20, L), side = (Math.random() < 0.5 ? -1 : 1) * rand(120, 260);
     emit(ox + ca * d, oy + sa * d, pick(RAINBOW), { vx: -sa * side + ca * 80, vy: ca * side + sa * 80 - 60, grav: 500, life: 0.5, size: rand(3.5, 6), drag: 2 });
   }
   if (Math.random() < 0.4) {
-    const d = rand(20, beam.len);
+    const d = rand(20, L);
     emit(ox + ca * d + rand(-25, 25), oy + sa * d + rand(-25, 25), '#ffffff', { kind: 1, life: 0.4, size: 8 });
   }
   camera.trauma = Math.max(camera.trauma, 0.28);
@@ -477,16 +495,53 @@ function drawVortex(ctx, a, time) {
   ctx.restore();
 }
 
+// v3.8 — Rayo con la hoja VFX ilustrada: destello en la boca (muzzle_1/2), cuerpo repetido a lo largo
+// del haz en espejo alterno (las costuras siempre coinciden) que fluye hacia delante, y estallido en la
+// punta (impact_1/2). Todo rota con el ángulo del Rayo. Sin sprites → drawBeamVector (procedural).
+const VFX = { band: TUNING.beamWidth * 1.3, muzzle: 0.3, impact: 0.36, flow: 420, fps: 12 };
+function drawBeamSprites(ctx, time, a) {
+  const V = beamVfx, L = beam.reach, fr = ((time * VFX.fps) | 0) & 1;
+  const B = V.body[fr], k = VFX.band / B.band;            // escala del cuerpo: la banda de colores = ancho del Rayo
+  const tw = B.w * k, th = B.h * k * a, ty = -B.ay * k * a;
+  ctx.save();
+  ctx.translate(beam.x, beam.y);
+  ctx.rotate(beam.angle);
+  // Cuerpo: tramos [normal | espejo] recortados por rectángulo de origen entre la boca y la punta (sin clip)
+  const period = tw * 2, off = (time * VFX.flow) % period, sw = B.cv.width / tw, sh = B.cv.height;
+  const span = (x, mirror) => {
+    const x0 = Math.max(0, x), x1 = Math.min(L, x + tw);
+    if (x1 - x0 < 0.5) return;
+    const u0 = mirror ? x + tw - x1 : x0 - x;            // tramo visible en coordenadas del sprite
+    ctx.save();
+    if (mirror) { ctx.translate(x0 + x1, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(B.cv, u0 * sw, 0, (x1 - x0) * sw, sh, x0, ty, x1 - x0, th);
+    ctx.restore();
+  };
+  for (let x = off - period; x < L; x += period) { span(x, false); span(x + tw, true); }
+  // Impacto en la punta (late un poco)
+  const I = V.impact[fr], ik = VFX.impact * (0.9 + 0.1 * Math.sin(time * 30)) * (0.6 + 0.4 * a);
+  ctx.drawImage(I.cv, L - I.ax * ik, -I.ay * ik, I.w * ik, I.h * ik);
+  // Destello en la boca
+  const Mz = V.muzzle[fr], mk = VFX.muzzle * (0.55 + 0.45 * a);
+  ctx.drawImage(Mz.cv, -Mz.ax * mk, -Mz.ay * mk, Mz.w * mk, Mz.h * mk);
+  ctx.restore();
+}
+
 export function drawBeam(ctx, time) {
   if (!beam.active) return;
   const D = beam.dur;
   const a = Math.min(1, (D - beam.t) * 7, beam.t * 4);
-  const L = beam.len, W = TUNING.beamWidth * a, n = RAINBOW.length, bw = W / n;
+  if (beam.vortex) drawVortex(ctx, a, time);
+  if (beamVfx) { drawBeamSprites(ctx, time, a); return; }
+  drawBeamVector(ctx, time, a);
+}
+
+function drawBeamVector(ctx, time, a) {
+  const L = beam.reach, W = TUNING.beamWidth * a, n = RAINBOW.length, bw = W / n;
   const STEP = 16;
   const wave = (x) => Math.sin(x * 0.028 - time * 14) * 5 * Math.min(1, x / 90);
   const widen = (x) => 0.55 + 0.45 * Math.min(1, x / 70);
 
-  if (beam.vortex) drawVortex(ctx, a, time);
   ctx.save();
   ctx.translate(beam.x, beam.y);
   ctx.rotate(beam.angle);
