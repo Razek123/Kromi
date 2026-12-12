@@ -3,7 +3,7 @@
 // de forma diferida (tras el splash), así el SDK no retrasa el arranque del juego.
 // Firestore "lite": REST sin listeners en tiempo real (mucho más ligero; transacciones incluidas).
 import { initializeApp, getApps } from 'firebase/app';
-import { initializeAuth, getAuth, browserLocalPersistence } from 'firebase/auth';
+import { initializeAuth, getAuth, indexedDBLocalPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore/lite';
 import { firebaseConfigured } from './betaShared.js';
 
@@ -22,15 +22,17 @@ export const isFirebaseConfigured = firebaseConfigured;
 
 let app = null, auth = null, db = null;
 
-// Inicializa una sola vez. La sesión persiste en localStorage (browserLocalPersistence):
-// sobrevive al cierre de la PWA y a recargas en el celular.
+// Inicializa una sola vez. La sesión persiste en el dispositivo (IndexedDB y, si falla, localStorage):
+// sobrevive al cierre de la PWA, a recargas y a reinicios del celular hasta que el tester pulse «Salir».
 function init() {
   if (app) return;
   if (!isFirebaseConfigured()) throw Object.assign(new Error('Firebase sin configurar (.env.local)'), { code: 'kromi/not-configured' });
   app = getApps()[0] || initializeApp(firebaseConfig);
-  try { auth = initializeAuth(app, { persistence: [browserLocalPersistence] }); } catch { auth = getAuth(app); }   // ya inicializado (HMR)
+  try { auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }); } catch { auth = getAuth(app); }   // ya inicializado (HMR)
   auth.languageCode = 'es';
   db = getFirestore(app);
+  // Pide al navegador no borrar el almacenamiento (y con él la sesión) cuando falte espacio
+  try { navigator.storage?.persist?.(); } catch { /* no soportado */ }
 }
 
 export function getFirebaseAuth() { init(); return auth; }

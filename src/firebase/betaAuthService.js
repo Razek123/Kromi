@@ -44,13 +44,16 @@ export async function resolveAccess(user) {
     const snap = await getDoc(doc(getDb(), 'beta_testers', email));
     tester = snap.exists() ? snap.data() : null;
   } catch (e) {
-    if (isNetErr(e)) {
-      // Sin red: si este mismo uid ya fue verificado en este dispositivo, se juega con lo guardado
+    if (e?.code !== 'permission-denied') {
+      // Sin red o fallo pasajero del servidor: la sesión NO se cierra. Si este uid ya fue verificado
+      // en este dispositivo se juega con lo guardado; si no, se pide reintentar (sin cerrar sesión).
       const a = recallAccess(user.uid);
       if (a) return { ...base, status: 'ready', username: a.username, offline: true };
-      return { ...base, status: 'error', message: 'Sin conexión: necesitamos internet para verificar tu acceso la primera vez.' };
+      return { ...base, status: 'error', message: isNetErr(e)
+        ? 'Sin conexión: necesitamos internet para verificar tu acceso la primera vez.'
+        : 'No pudimos verificar tu acceso ahora. Vuelve a intentar en un momento.' };
     }
-    tester = null;    // permission-denied u otro: se trata como no autorizado
+    tester = null;    // permission-denied: no autorizado
   }
   if (!tester || tester.activo !== true) {
     await logoutBeta();
