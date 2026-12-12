@@ -58,8 +58,22 @@ function screenLoading(msg = 'Verificando acceso…') {
   card().innerHTML = `${brand('KROMI · BETA CERRADA')}<div class="bg-spin" aria-hidden="true"></div><p class="bg-load">${msg}</p>`;
 }
 
+// Dirección oficial de la Beta Cerrada (Firebase Hosting). Los builds sin claves (p. ej. GitHub Pages)
+// redirigen ahí para que todos los testers usen el mismo sitio y la misma sesión.
+const BETA_URL = import.meta.env.VITE_BETA_URL || 'https://kromi-beta.web.app';
+
 function screenConfig() {
   card().className = 'bg-card bg-mini';
+  let official = null;
+  try { official = new URL(BETA_URL); } catch { /* URL mal escrita: se muestra la pantalla normal */ }
+  if (!import.meta.env.DEV && official && official.origin !== location.origin) {
+    card().innerHTML = `${brand('KROMI · BETA CERRADA')}
+      <h2>Te llevamos a la Beta</h2>
+      <p class="bg-p">La Beta Cerrada se juega en <b>${esc(official.host)}</b>. Entra con el correo y la contraseña de tu credencial.</p>
+      <a class="bg-btn" href="${esc(official.href)}">Ir a la Beta</a>`;
+    setTimeout(() => location.replace(official.href), 1200);
+    return;
+  }
   card().innerHTML = `${brand('KROMI · BETA CERRADA')}
     <h2>Configuración pendiente</h2>
     <p class="bg-p">Falta conectar Firebase: copia <code>.env.example</code> como <code>.env.local</code>, pega las 6 claves <code>VITE_FIREBASE_*</code> y reinicia el servidor.</p>

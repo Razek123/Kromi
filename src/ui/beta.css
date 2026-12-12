@@ -177,3 +177,4 @@
   .bg-welcome .bg-left .bg-p, .bg-title small, .bg-note { display: none; }
 }
 #pause .fbk.hidden, #settings .beta-acct.hidden { display: none; }
+a.bg-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; text-align: center; }

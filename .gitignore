@@ -14,6 +14,8 @@ raw-assets/
 .env.local
 .env.*.local
 scripts/serviceAccountKey.json
-scripts/beta-credentials-private.csv
+scripts/beta-credentials-private*.csv
 dist-preview
 scripts/testers-private.json
+# Credenciales en imagen para los testers (llevan contraseñas)
+credenciales-beta/
