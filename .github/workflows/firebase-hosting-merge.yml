@@ -1,0 +1,47 @@
+# Publica la Beta Cerrada en Firebase Hosting (https://kromi-beta.web.app) en cada push a beta-local.
+# - Las 6 claves web de Firebase llegan como Variables del repo (vars.*): son públicas, no secretas.
+# - La cuenta de servicio (solo permisos de Hosting) llega como Secret, creado por
+#   `npx firebase-tools init hosting:github`; nadie copia la clave.
+# - Las reglas de Firestore NO se publican aquí: se suben a mano con
+#   `npx firebase-tools deploy --only firestore:rules --project kromi-beta`.
+# La Beta pública de GitHub Pages (rama main) se publica con deploy.yml, aparte.
+name: Deploy Beta Cerrada (Firebase Hosting)
+on:
+  push:
+    branches: [beta-local]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: true
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Comprobar que el build lleva la configuración de Firebase
+        run: |
+          if [ -z "${{ vars.VITE_FIREBASE_API_KEY }}" ] || [ -z "${{ vars.VITE_FIREBASE_PROJECT_ID }}" ] || [ -z "${{ vars.VITE_FIREBASE_APP_ID }}" ]; then
+            echo "::error::Faltan las variables VITE_FIREBASE_* del repo (gh variable set -f .env.local). No se publica un build sin claves."
+            exit 1
+          fi
+      - name: Build (Vite + precaché PWA)
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KROMI_BETA }}
+          channelId: live
+          projectId: kromi-beta
