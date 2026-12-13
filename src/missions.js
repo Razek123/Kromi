@@ -76,6 +76,10 @@ export function track(kind, n = 1) {
   }
 }
 
+// v1.0 · Categoría visual de cada misión (ícono ilustrado de ui-icons/ en el modal de Misiones):
+// combate (bajas, brutos, escudos) · oleadas (arenas/grietas) · alquimia (cristales, Esencia, Rayo, Reacciones) · estelas (moverse limpiando)
+const CAT = { kill: 'combat', brute: 'combat', shield: 'combat', arena: 'waves', crystal: 'alchemy', essence: 'alchemy', beam: 'alchemy', react: 'alchemy', clean: 'trails' };
+export const missionCat = (m) => CAT[m.kind] || null;
 export const missionText = (m) => POOL[m.kind].text(m.n);
 export const missionReward = (m) => ({ ess: POOL[m.kind].ess, xp: POOL[m.kind].xp });
 export const missionDone = (m) => m.prog >= m.n;

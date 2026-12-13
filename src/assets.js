@@ -67,6 +67,13 @@ export const SEASON_IMG = {
   shield: 'season/season_shield.webp', vip: 'season/season_vip_ticket.webp', chest: 'season/season_chest.webp', crown: 'season/season_crown.webp',
   gem: 'season/gem_pack_1.webp',
 };
+// v1.0 · Íconos ilustrados de UI (npm run slice-ui-icons → ui-icons/): menú lateral, categorías de misión y Estelas.
+// El SW los precachea solo (pwa/precache-plugin.js recorre dist/); con imgOr() caen a su respaldo si faltan.
+export const UI_ICON = {
+  wardrobe: 'ui-icons/nav_wardrobe.webp', upgrades: 'ui-icons/nav_upgrades.webp', missions: 'ui-icons/nav_missions.webp',
+  codex: 'ui-icons/nav_codex.webp', trails: 'ui-icons/nav_trails.webp',
+  combat: 'ui-icons/mission_combat.webp', alchemy: 'ui-icons/mission_alchemy.webp', waves: 'ui-icons/mission_waves.webp',
+};
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
   crystal: 'reac_crystal.webp', nova: 'reac_nova.webp', acid: 'reac_acid.webp', eclipse: 'reac_eclipse.webp',

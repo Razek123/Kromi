@@ -5,7 +5,7 @@
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
-import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid, aspectSrc } from './assets.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid, aspectSrc, UI_ICON } from './assets.js';
 import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
 import { animate } from './animator.js';
 import { OUT, floorShadow } from './render/toon.js';
@@ -14,7 +14,7 @@ import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } fr
 import { save, writeSave, resetSave } from './storage.js';
 import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
-import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
+import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
 import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
 import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
 import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
@@ -88,18 +88,17 @@ const SVG = {
   check: `<svg viewBox="-20 -20 40 40"><path d="M-11 0L-3 8L12-9" fill="none" stroke="${O}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M-11 0L-3 8L12-9" fill="none" stroke="#57D9A3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   none: `<svg viewBox="-20 -20 40 40"><circle r="13" fill="#fff" stroke="${O}" stroke-width="3.5"/><path d="M-9 9L9-9" stroke="#FF4D6D" stroke-width="4" stroke-linecap="round"/></svg>`,
 };
-const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦' };
+const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦', react: '⚗', shield: '🛡' };
 // v1.0 · Íconos ilustrados por categoría (ui-icons/, hoja ui-missions-icons); si faltan, quedan los de siempre
-const MISSION_CAT = { kill: 'mission_combat', brute: 'mission_combat', arena: 'mission_waves', crystal: 'mission_alchemy', essence: 'mission_alchemy', beam: 'mission_alchemy', clean: 'nav_trails' };
-const missionIcon = (k) => (MISSION_CAT[k] ? imgOr(`ui-icons/${MISSION_CAT[k]}.webp`, MISSION_ICON[k] || '★') : MISSION_ICON[k] || '★');
+const missionIcon = (m) => { const c = missionCat(m); return c ? imgOr(UI_ICON[c], MISSION_ICON[m.kind] || '★') : MISSION_ICON[m.kind] || '★'; };
 
 // Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
 const TABS = [
   { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, '🛡') },
-  { id: 'wardrobe', name: 'VESTIDOR', icon: imgOr('ui-icons/nav_wardrobe.webp', SVG.shirt) },
-  { id: 'upgrades', name: 'MEJORAS', icon: imgOr('ui-icons/nav_upgrades.webp', SVG.up) },
-  { id: 'missions', name: 'MISIONES', icon: imgOr('ui-icons/nav_missions.webp', SVG.scroll) },
-  { id: 'codex', name: 'CÓDICE', icon: imgOr('ui-icons/nav_codex.webp', SVG.book) },
+  { id: 'wardrobe', name: 'VESTIDOR', icon: imgOr(UI_ICON.wardrobe, SVG.shirt) },
+  { id: 'upgrades', name: 'MEJORAS', icon: imgOr(UI_ICON.upgrades, SVG.up) },
+  { id: 'missions', name: 'MISIONES', icon: imgOr(UI_ICON.missions, SVG.scroll) },
+  { id: 'codex', name: 'CÓDICE', icon: imgOr(UI_ICON.codex, SVG.book) },
 ];
 
 // ---------- Estado ----------
@@ -155,7 +154,7 @@ function build() {
     </div>
     <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
     <div class="sheet candy wardrobe hidden">
-      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="set">ASPECTOS</button><button type="button" data-k="trail">${imgOr('ui-icons/nav_trails.webp', '', 'segic')}ESTELAS</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="set">ASPECTOS</button><button type="button" data-k="trail">${imgOr(UI_ICON.trails, '', 'segic')}ESTELAS</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="grid scroll"></div>
       <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
@@ -575,7 +574,7 @@ function renderMissions() {
       : done ? `<button class="claim candy" type="button" data-i="${i}"><span>RECLAMAR</span></button>`
       : `<span class="prog">${m.prog}/${m.n}</span>`;
     return `<div class="mis candy ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
-      <span class="mi">${missionIcon(m.kind)}</span>
+      <span class="mi">${missionIcon(m)}</span>
       <div class="mt"><b>${missionText(m)}</b><span class="bar"><i style="width:${(f * 100).toFixed(1)}%"></i></span>
         <span class="rw">${ESS_IMG}+${r.ess} · <em>+${r.xp} XP</em></span></div>
       ${btn}</div>`;

@@ -22,7 +22,8 @@
     "slice-option-a": "node scripts/slice-v1-option-a.mjs",
     "seed-beta": "node scripts/seed-beta-testers.mjs",
     "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview",
-    "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting"
+    "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting",
+    "slice-ui-icons": "node scripts/slice-ui-icons.mjs"
   },
   "devDependencies": {
     "firebase-admin": "^13.10.0",

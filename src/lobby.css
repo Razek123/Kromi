@@ -1075,3 +1075,7 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #gemshop .myth.own { background: radial-gradient(circle at 50% 30%, #fff, #DDF7EC 80%); }
 #gemshop .myth .tuyo { font-size: calc(var(--u) * 13); color: #1F7A52; }
 #gemshop .welcome.no, #gemshop .myth.no { animation: shake .35s ease; }
+/* v1.0 · Íconos ilustrados (ui-icons/): mismo peso visual que el escudo de TEMPORADA (su recorte trae margen propio) */
+.lb-side .tab:not([data-tab="season"]) .ic img { transform: scale(1.18); }
+.mis .mi img { width: 94%; height: 94%; }
+.sheet.wardrobe .sh-head .seg .segic { width: calc(var(--u) * 17); height: calc(var(--u) * 17); }
