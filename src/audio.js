@@ -399,6 +399,13 @@ export function sfxRoar() {
   for (let i = 0; i < 3; i++) tone({ type: 'sawtooth', f0: 150 + i * 7, f1: 70, dur: 0.9, vol: 0.09, attack: 0.08, filter: { f: 650 } });
   noise({ dur: 0.8, vol: 0.12, type: 'lowpass', f0: 500, f1: 180 });
 }
+// Golpe de presentación de jefe: bombo grave + latigazo metálico + cola de tinta.
+export function sfxBossImpact() {
+  if (!ready()) return;
+  tone({ type: 'sine', f0: 120, f1: 38, dur: 0.55, vol: 0.32, attack: 0.005 });
+  tone({ type: 'square', f0: 880, f1: 220, dur: 0.18, vol: 0.05, filter: { f: 2400 } });
+  noise({ dur: 0.5, vol: 0.16, type: 'lowpass', f0: 1800, f1: 160 });
+}
 // Embestida: carga (aviso) o salida.
 export function sfxCharge(go = false) {
   if (!ready()) return;

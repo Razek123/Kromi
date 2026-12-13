@@ -6,10 +6,10 @@ import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHo
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
 import { beam, SHOT } from './projectiles.js';
 import { CSHIELD_MAX, RAINBOW_CD } from './player.js';
-import { ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr, spriteThumb } from './assets.js';
+import { ADV_ICON, ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr } from './assets.js';
 import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
-import { ROUTE, ROOM_INFO } from './rooms.js';
+import { ROOM_INFO } from './rooms.js';
 import { RARITY, rarityOf } from './blessings.js';
 import { isEvo } from './evolutions.js';
 import { openShareCard } from './sharecard.js';
@@ -57,28 +57,22 @@ export function rebuildOrbs() {
 export function initHud() {
   const root = document.getElementById('hud');
   root.innerHTML = `
-    <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="fill"></span><span class="ghost"></span></span><span class="cshield"><i></i></span></div>
+    <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="dmg"></span><span class="fill"></span><span class="sheen"></span></span><span class="num"><b>0</b><i>/0</i></span><span class="cshield"><i></i></span></div>
+    <div id="hudsub"><span id="roompill" class="hidden"><b class="rn">SALA 1/7</b><span class="rt">COMBATE</span><span class="left">${ICONS.drop}<b>× 0</b></span></span><div id="combo" class="hidden"><div class="x toon-text">x<b>0</b></div><div class="lbl toon-text">COMBO</div><div class="tm"><i></i></div></div></div>
     <div id="pigs">
       ${orbsHtml()}
     </div>
     <div id="topr">
 
-      <button id="ess" class="candy" type="button" aria-label="Tienda"><img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin'}))"><b>0</b><span class="plus">+</span></button>
-      <button id="btn-auto" class="candy" type="button" aria-label="Auto-disparo">AUTO</button>
+      <button id="ess" class="candy" type="button" aria-label="Tienda"><img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin'}))"><b>0</b><span class="plus">+</span><span class="gain"></span></button>
       <button id="btn-pause" class="candy" type="button" aria-label="Pausa"><span></span><span></span></button>
-    </div>
-    <div id="route" class="hidden">
-      <div class="nodes">${ROUTE.map((t, i) => `${i ? '<i class="ln"></i>' : ''}<span class="nd ${t}" data-i="${i}"><b>${ROOM_INFO[t].icon}</b></span>`).join('')}</div>
-      <div class="sub"><span class="nm">SALA 1 · COMBATE</span><span class="left">${ICONS.drop}<b>× 0</b></span></div>
     </div>
     <div id="perks"></div>
     <div id="toast" class="candy"><div class="k"></div><div class="m"></div></div>
     <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
     <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
     <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
-    <div id="combo" class="hidden"><div class="x toon-text">x<b>0</b></div><div class="lbl toon-text">COMBO</div><div class="tm"><i></i></div></div>
-    <div id="bossintro" class="hidden"><div class="band"></div><div class="who"><img class="boss" alt=""><span class="crown">${imgOr('hat-crown.webp', '👑')}</span></div><div class="txt toon-text"><div class="t"></div><div class="s"></div></div></div>
-    <div id="bossbar" class="candy hidden"><div class="name toon-text">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div></div>
+    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, '💀', 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
@@ -108,13 +102,16 @@ export function initHud() {
   el.combo = root.querySelector('#combo');
   el.comboN = el.combo.querySelector('.x b');
   el.comboLbl = el.combo.querySelector('.lbl');
-  el.intro = root.querySelector('#bossintro');
-  el.wave = root.querySelector('#route');
-  el.nodes = [...el.wave.querySelectorAll('.nd')];
-  el.lines = [...el.wave.querySelectorAll('.ln')];
-  el.roomNm = el.wave.querySelector('.sub .nm');
-  el.leftBox = el.wave.querySelector('.sub .left');
+  el.hpDmg = el.hp.querySelector('.dmg');
+  el.hpNum = el.hp.querySelector('.num b');
+  el.hpMax = el.hp.querySelector('.num i');
+  el.wave = root.querySelector('#roompill');
+  el.roomN = el.wave.querySelector('.rn');
+  el.roomNm = el.wave.querySelector('.rt');
+  el.leftBox = el.wave.querySelector('.left');
   el.left = el.leftBox.querySelector('b');
+  el.essGain = root.querySelector('#ess .gain');
+  el.posture = el.boss.querySelector('.posture');
   el.ess = root.querySelector('#ess');
   el.essN = el.ess.querySelector('b');
   el.pauseBtn = root.querySelector('#btn-pause');
@@ -123,10 +120,7 @@ export function initHud() {
   el.toastK = el.toast.querySelector('.k');
   el.toastM = el.toast.querySelector('.m');
   // Los toques en la barra superior no deben crear joystick ni llegar al canvas
-  el.auto = root.querySelector('#btn-auto');
-  for (const b of [el.ess, el.pauseBtn, el.auto]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
-  // [AUTO]: main.js alterna y guarda la preferencia; aquí solo se pinta
-  el.auto.onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
+  for (const b of [el.ess, el.pauseBtn]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.ess.onclick = () => hooks.shop?.();
   el.pauseBtn.onclick = () => { sfxTap(); hooks.pause?.(); };
   el.enter = root.querySelector('#btn-enter');
@@ -137,7 +131,15 @@ export function initHud() {
   buildOverlays();
 }
 
-export function setAutoBtn(on) { el.auto?.classList.toggle('on', !!on); el.auto?.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+// [AUTO] vive en el menú de pausa (la esquina superior derecha queda solo con Pausa + Esencia)
+let autoOn = false;
+export function setAutoBtn(on) {
+  autoOn = !!on;
+  const b = el.pause?.querySelector('.auto');
+  if (!b) return;
+  b.querySelector('span').textContent = `AUTO: ${autoOn ? 'SÍ' : 'NO'}`;
+  b.classList.toggle('off', !autoOn);
+}
 
 // ---------- Overlays fuera del HUD: derrota e iris ----------
 function buildOverlays() {
@@ -174,7 +176,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
         <div class="two snd"><button class="btn-big candy sound bgm" type="button"><span>MÚSICA</span></button><button class="btn-big candy sound sfx" type="button"><span>EFECTOS</span></button></div>
-        <button class="btn-big candy sound padsel" type="button"><span>JOYSTICK ◉</span></button>
+        <div class="two snd"><button class="btn-big candy sound padsel" type="button"><span>JOYSTICK ◉</span></button><button class="btn-big candy sound auto" type="button"><span>AUTO</span></button></div>
         <button class="btn-big candy home" type="button"><span>VOLVER AL SANTUARIO</span></button>
       </div>
     </div>`;
@@ -309,30 +311,20 @@ export function comboBroken(n, reason) {
   last.cbN = 0; last.cbTier = -1;
 }
 
-// Entrada de jefe: franja caricaturesca que entra deslizando con su sprite y su nombre
-let introTimer = 0;
-export function showBossIntro(o, dur = 1.9) {
-  const E = el.intro;
-  const src = spriteThumb(o.sprite);
-  const img = E.querySelector('.who img.boss');
-  img.style.display = src ? '' : 'none';
-  if (src) img.src = src;
-  E.querySelector('.crown').style.display = o.crown ? '' : 'none';
-  E.querySelector('.t').textContent = o.title;
-  E.querySelector('.s').textContent = o.sub || '';
-  E.style.setProperty('--bc', o.color || '#9B5DE5');
-  E.style.setProperty('--dur', dur + 's');
-  E.classList.remove('hidden', 'show'); void E.offsetWidth; E.classList.add('show');
-  clearTimeout(introTimer);
-  introTimer = setTimeout(() => E.classList.add('hidden'), dur * 1000);
-}
-
 export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (!el.boss) return;
-  if (on) el.boss.querySelector('.name').textContent = name;
+  if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); }
   el.boss.classList.toggle('hidden', !on);
   document.body.classList.toggle('bossfight', on);
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
+}
+
+// Barra secundaria de Postura (Parte 3): null = oculta; 0–1 = llenado
+export function setBossPosture(f) {
+  if (!el.posture) return;
+  const on = f != null;
+  el.boss.classList.toggle('pst', on);
+  if (on) el.posture.style.setProperty('--ps', Math.max(0, Math.min(1, f)).toFixed(3));
 }
 
 // Menú de pausa. o: { music, sfx, fragments, total, purified, rifts, stats, onResume, onMusic() → bool, onSfx() → bool, onHome, onFeedback? }
@@ -343,6 +335,8 @@ export function showPause(o) {
   const pad = P.querySelector('.padsel'), padTxt = (m) => { pad.querySelector('span').textContent = `MOVER: ${m === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉'}`; };
   padTxt(o.pad);
   pad.onclick = () => { padTxt(o.onPad()); sfxTap(); };
+  setAutoBtn(autoOn);
+  P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -473,7 +467,7 @@ function pop(node) {
     { duration: 380, easing: 'cubic-bezier(.3,1.9,.45,1)' });
 }
 
-let fpsT = 0, bossGhost = 1;
+let fpsT = 0, bossGhost = 1, hpDelay = 1, hpHold = 0, essT = 0, essShow = false, essGainN = 0;
 // info: { inDungeon, wave, waves, remaining, nearPortal }
 export function updateHud(player, playTime, fps, dt, info) {
   // Vida
@@ -481,18 +475,39 @@ export function updateHud(player, playTime, fps, dt, info) {
   if (last.hpv !== undefined && hp < last.hpv) { el.hp.classList.remove('hurt'); void el.hp.offsetWidth; el.hp.classList.add('hurt'); }
   setVar(el.hp, '--hp', hp, 'hpv');
   toggle(el.hp, 'low', player.hp / player.maxHp < 0.3, 'hplow');
+  // Segmento de daño: se queda un instante y luego baja suave tras la vida real
+  {
+    const f = Math.max(0, player.hp / player.maxHp);
+    if (f >= hpDelay) { hpDelay = f; hpHold = 0; }
+    else if (hpHold < 0.45) hpHold += dt;
+    else hpDelay += (f - hpDelay) * Math.min(1, dt * 4);
+    if (hpDelay - f < 0.002) hpDelay = f;
+    setVar(el.hp, '--hd', hpDelay.toFixed(3), 'hdv');
+    const cur = Math.ceil(Math.max(0, player.hp)), mx = Math.round(player.maxHp);
+    if (last.hpN !== cur) { last.hpN = cur; el.hpNum.textContent = cur; }
+    if (last.hpM !== mx) { last.hpM = mx; el.hpMax.textContent = '/' + mx; }
+  }
   // Escudo de Cristal (Corazón Inmortal)
   const cs = player.cshield > 0 ? (player.cshield / CSHIELD_MAX).toFixed(3) : '0';
   setVar(el.hp, '--cs', cs, 'csv');
   toggle(el.hp, 'cs', player.cshield > 0, 'cson');
-  // Esencia
+  // Esencia: discreta; aparece unos segundos cuando llega Esencia nueva (o si la tienda está disponible)
   if (last.ess !== player.essence) {
-    if (last.ess !== undefined) pop(el.ess);
+    if (last.ess !== undefined && player.essence > last.ess) {
+      essGainN = (essT > 0 ? essGainN : 0) + (player.essence - last.ess);
+      el.essGain.textContent = '+' + essGainN;
+      el.essGain.classList.remove('go'); void el.essGain.offsetWidth; el.essGain.classList.add('go');
+      essT = 2.4;
+      pop(el.ess);
+    }
     last.ess = player.essence;
     el.essN.textContent = player.essence;
   }
-  // Oleadas
-  toggle(el.wave, 'hidden', !info.inDungeon || !!info.bossFight, 'waveH');
+  if (essT > 0) essT -= dt;
+  essShow = essT > 0 || !!info.shopOk || !info.inDungeon;
+  toggle(el.ess, 'dim', !essShow, 'essDim');
+  // Sala actual (píldora compacta bajo la vida)
+  toggle(el.wave, 'hidden', !info.inDungeon || !!info.practice, 'waveH');
   // Jefe: la barra roja baja al instante y la "fantasma" blanca la sigue con retraso
   if (info.bossFight) {
     const f = info.bossFrac.toFixed(3);
@@ -534,13 +549,13 @@ export function updateHud(player, playTime, fps, dt, info) {
     toggle(el.dash, 'cool', player.dashCd > 0, 'dcool');
   }
   if (info.inDungeon) {
-    if (last.wn !== info.wave) {
-      last.wn = info.wave;
-      el.nodes.forEach((n, i) => { n.classList.toggle('done', i < info.room); n.classList.toggle('cur', i === info.room); });
-      el.lines.forEach((l, i) => l.classList.toggle('done', i < info.room));
-      const nm = ROOM_INFO[info.roomType].name.toUpperCase();
-      el.roomNm.textContent = info.waves === '∞' ? `CICLO ${info.cycle + 1} · ${nm}` : `SALA ${info.room + 1} · ${nm}`;
-      el.leftBox.classList.toggle('hidden', info.roomType === 'rest');
+    if (last.wn !== info.wave || last.wbf !== !!info.bossFight) {
+      last.wn = info.wave; last.wbf = !!info.bossFight;
+      const t = info.bossMode ? 'boss' : info.roomType, ri = ROOM_INFO[t] || { name: '' };
+      el.roomN.textContent = info.bossMode ? 'DUELO' : info.waves === '∞' ? `CICLO ${info.cycle + 1}` : `SALA ${info.room + 1}/${info.waves}`;
+      el.roomNm.textContent = (ri.name || '').toUpperCase();
+      el.wave.dataset.t = t || '';
+      el.leftBox.classList.toggle('hidden', info.roomType === 'rest' || !!info.bossFight);
       pop(el.wave);
     }
     if (last.left !== info.remaining) { last.left = info.remaining; el.left.textContent = '× ' + info.remaining; }

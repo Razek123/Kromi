@@ -20,8 +20,8 @@ export const TINTERO = {
     jump2Cd: 5.4, jump2Tell: 0.75, jump2TellB: 0.45, jump2Ring: 10,
     spiralCd: 6.2, spiralTell: 0.7, spiralN: 22, spiralGap: 0.055, spiralStep: 0.52, spiralSpeed: 230, spiralArms: 2,
   },
-  // Presentación cinemática (hud.js → showBossIntro)
-  intro: { title: '¡EL TINTERO MAYOR!', sub: 'Jefe de la Gran Mancha', sprite: 'tintero', crown: false, color: '#9B5DE5' },
+  // Presentación cinemática (bossIntro.js)
+  intro: { title: 'El Tintero Mayor', sub: 'Señor de las Manchas', sprite: 'tintero', crown: false, color: '#9B5DE5' },
   hpBarName: 'EL TINTERO MAYOR',
 };
 
@@ -32,7 +32,7 @@ export const BRUTO_REY = {
   scale: { r: 1.55, hp: 6, speed: 1.15, dmgBonus: 6 },
   wave: { cd: 4.2, tell: 0.85, n: 12, speed: 230, dmg: 14, firstCd: 2.5 },   // onda de tinta
   escort: { gotero: 3, manchador: 1 },
-  intro: { title: '¡EL BRUTO REY!', sub: 'Esquiva su onda de tinta', sprite: 'bruto', crown: true, color: '#FF4D6D' },
+  intro: { title: 'El Bruto Rey', sub: 'Puño de la Gran Mancha', sprite: 'bruto', crown: true, color: '#FF4D6D' },
 };
 
 // La Reina de Cristal — jefa de la Sala 7 del Jardín de Cristal (Mundo 2). IA en queen.js.
@@ -52,7 +52,7 @@ export const REINA = {
     beam2: { len: 1.3, tell: 0.72, cd: 0.62 },
     shield: { frac: 0.14, reactMul: 2 },
   },
-  intro: { title: '¡LA REINA DE CRISTAL!', sub: 'Soberana del Jardín', sprite: 'reina', crown: false, color: '#7FDBFF' },
+  intro: { title: 'La Reina de Cristal', sub: 'Soberana del Reflejo', sprite: 'reina', crown: false, color: '#7FDBFF' },
   hpBarName: 'REINA DE CRISTAL',
   escort: { prismato: 2 },
   reward: { first: 220, again: 80 },   // Esencia: primera victoria / revancha

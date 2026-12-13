@@ -74,6 +74,14 @@ export const UI_ICON = {
   codex: 'ui-icons/nav_codex.webp', trails: 'ui-icons/nav_trails.webp',
   combat: 'ui-icons/mission_combat.webp', alchemy: 'ui-icons/mission_alchemy.webp', waves: 'ui-icons/mission_waves.webp',
 };
+// v1.0 · Campaña Parte 1 (npm run slice-adventure → adventure/ y maps/): puertas de ruta, escudo, nodos del
+// mapa y guía de tutorial. El mapa de Cromalia queda optimizado para la Parte 2. Precache automático en sw.js.
+export const ADV_ICON = {
+  doorAlchemy: 'adventure/door_alchemy.webp', doorForge: 'adventure/door_forge.webp', doorTreasure: 'adventure/door_treasure.webp',
+  doorElite: 'adventure/door_elite.webp', shield: 'adventure/skill_prismatic_shield.webp', boss: 'adventure/map_boss_node.webp',
+  stage: 'adventure/map_stage_node.webp', guide: 'adventure/icon_tutorial_guide.webp',
+};
+export const WORLD_MAP_URL = './assets/maps/cromalia-overworld.webp';
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
   crystal: 'reac_crystal.webp', nova: 'reac_nova.webp', acid: 'reac_acid.webp', eclipse: 'reac_eclipse.webp',

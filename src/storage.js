@@ -50,6 +50,8 @@ const defaults = () => ({
   eliteClear: false,  // superó alguna Sala 4 (Élite): desbloquea Tormenta
   seenUnlocks: ['steam'],   // desbloqueos ya celebrados con su tarjeta
   alchTut: false,     // mini-tutorial de Alquimia visto
+  tutorialDone: false, // v1.0 Campaña: Sala de Práctica (tutorial interactivo) completada u omitida
+  lobbyTour: false,    // v1.0 Campaña: recorrido de 4 avisos del Santuario visto
   endings: [],        // epílogos conseguidos: 'luz' | 'alquimia' | 'tinta'
   // ---- v3.2 (Entrega C · Mundo 2: Jardín de Cristal) ----
   tryW2: false,       // Ajustes › "Probar Mundo 2": abre el Jardín sin haber vencido al Tintero
@@ -163,6 +165,10 @@ export function loadSave() {
   }
   const fought = Object.values(save.kills).some((n) => n > 0);
   save.alchTut = typeof raw.alchTut === 'boolean' ? raw.alchTut : fought;
+  // Campaña v1.0: quien ya jugaba antes no repite la Sala de Práctica ni el recorrido del Santuario
+  const veteran = fought || save.purified.length > 0 || save.essence > 0;
+  save.tutorialDone = typeof raw.tutorialDone === 'boolean' ? raw.tutorialDone : veteran;
+  save.lobbyTour = typeof raw.lobbyTour === 'boolean' ? raw.lobbyTour : veteran;
   save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
   // Mundo 2
   save.tryW2 = raw.tryW2 === true;

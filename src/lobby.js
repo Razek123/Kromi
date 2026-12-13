@@ -652,7 +652,7 @@ function buildSettings() {
       <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
       <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
       <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
-      <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
+      <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
       <div class="backup">
         <div class="bk-h">RESPALDO DE PARTIDA</div>
         <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
@@ -683,6 +683,7 @@ function buildSettings() {
   };
   set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
+  set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
   // Panel DEV v1.0 (solo Sandbox Local)
   bindDevPanel(set, {
     play: (mode, extra) => {
@@ -695,6 +696,8 @@ function buildSettings() {
     },
     toast: (t, m) => showToast(t, m, 2.6),
     refresh: () => refreshLobby(),
+    tutorial: () => { close(); hooks.onTutorial?.(); },
+    close,
   });
   const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };

@@ -8,7 +8,7 @@
 // Mientras hay una tarjeta en pantalla, main.js congela la simulación (unlockShown).
 import { save, writeSave } from './storage.js';
 import { ALCH_INFO, REAC_ICON, reactionUnlocked } from './alchemy.js';
-import { REAC_IMG, DASH_IMG, imgOr, spriteThumb } from './assets.js';
+import { REAC_IMG, DASH_IMG, ADV_ICON, imgOr, spriteThumb } from './assets.js';
 import { COLORS } from './config.js';
 import { input, releaseAll } from './input.js';
 import { sfxFanfare, sfxTap } from './audio.js';
@@ -28,7 +28,8 @@ function build() {
 
 export const unlockShown = () => shown;
 
-// Tarjeta genérica: { tag, title, img, imgFb, recipe:[c1,c2], txt, extra, btn, onClose }
+// Tarjeta genérica: { tag, title, img, imgFb, recipe:[c1,c2], txt, extra, btn, guide, onClose }
+// guide: muestra la insignia de la Guía (unlockGuide.js) en la esquina
 export function showCard(o) {
   queue.push({ kind: 'card', ...o });
   if (!shown) next();
@@ -67,6 +68,7 @@ function renderCard(o) {
   root.innerHTML = `
     <div class="panel candy">
       <div class="rays"></div>
+      ${o.guide ? `<span class="gbadge">${imgOr(ADV_ICON.guide, '💡')}</span>` : ''}
       <div class="pic">${o.img ? imgOr(o.img, o.imgFb || '✨') : `<span class="emo">${o.imgFb || '✨'}</span>`}</div>
       <div class="t">
         <div class="tag">${o.tag || '¡DESBLOQUEADO!'}</div>
@@ -144,6 +146,12 @@ UNLOCK_CARDS.eclipse = () => ({
   title: '¡ECLIPSE!', img: REAC_IMG.eclipse, imgFb: REAC_ICON.eclipse, recipe: ALCH_INFO.eclipse.recipe, recipeTxt: 'Violeta + Esmeralda',
   txt: ALCH_INFO.eclipse.txt, extra: 'La Alquimia definitiva: marca con Violeta y remata con Esmeralda (o al revés).',
 });
+// Datos de tarjeta de un paso (para la Guía de Desbloqueos y su vista previa DEV)
+export function unlockCardData(id) {
+  if (UNLOCK_CARDS[id]) return { tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS[id]() };
+  if (COLOR_CARDS[id]) return COLOR_CARDS[id]();
+  return null;
+}
 const STEPS = [
   { id: 'storm', ok: () => reactionUnlocked('storm'), card: () => ({ tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS.storm() }) },
   { id: 'solar', ok: () => reactionUnlocked('solar'), card: () => ({ tag: '¡NUEVA ALQUIMIA!', ...UNLOCK_CARDS.solar() }) },
@@ -157,7 +165,7 @@ export function checkUnlocks() {
   for (const S of STEPS) {
     if (!S.ok() || save.seenUnlocks.includes(S.id)) continue;
     save.seenUnlocks.push(S.id, ...(S.also || []));
-    showCard(S.card());
+    showCard({ guide: true, ...S.card() });
     n++;
   }
   if (n) writeSave();

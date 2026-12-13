@@ -58,6 +58,8 @@ import { run, grantCard, perk, mods } from './blessings.js';
 import { pas } from './passives.js';
 import { applyPalette, setPaletteHook } from './palette.js';
 import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
+import { unlockGuide } from './unlockGuide.js';
+import { tutorialCleanup, maybeLobbyTour, cancelLobbyTour } from './tutorial.js';
 import { gates, drawGate, drawGateShadow } from './routes.js';
 import { rebuildOrbs } from './hud.js';
 import { blessShown } from './hud.js';
@@ -143,7 +145,8 @@ initReactions();
 setInkCleanHook(rainbowOnClean);
 setInkRate(0.4);
 setReactionHooks({
-  reaction: () => {
+  reaction: (kind) => {
+    if (dungeon.mode !== 'practice') unlockGuide.later('reaction_' + kind);   // Guía: al terminar la pelea
     track('react');
     countReaction();
     addCombo(1);
@@ -195,7 +198,7 @@ setDungeonHooks({
 
 // ---------- Música de fondo: pista según la pantalla (crossfade en music.js) ----------
 function syncMusic() {
-  const fight = state === 'play' && dungeon.active;
+  const fight = state === 'play' && dungeon.active && dungeon.mode !== 'practice';
   const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
   if (fight && dungeon.bossFight && dungeon.state === 'pre') return;   // el tema de Jefe arranca con su entrada
   const forge = dungeon.mode === 'fortress';   // Mundo 3: forja synth-arcade
@@ -268,7 +271,10 @@ function goLobby(tab = 'home') {
   touchStreak();
   ensureToday();
   writeSave();
+  tutorialCleanup();
   openLobby(tab);
+  unlockGuide.checkLobby();   // (abajo: recorrido de la primera visita, tras la Sala de Práctica)
+  maybeLobbyTour();   // Guía de Desbloqueos: mundos, Abismo, compañeros, Estelas, Formas Míticas
   queueProgressSync();   // Beta: copia del progreso en player_progress/{uid} (con pausa mínima entre envíos)
 }
 
@@ -292,6 +298,7 @@ async function goHome() {
 async function startMode(mode, at, extra = null) {
   if (homeBusy || dungeon.busy || state !== 'lobby') return;
   const begin = () => {
+    cancelLobbyTour();
     closeLobby();
     state = 'play';
     playTime = 0;
@@ -343,7 +350,9 @@ initOrientation((blocked) => {
     else if (!pauseShown()) setAudioPaused(false);
   }
 });
-initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory() });
+// Sala de Práctica (tutorial interactivo): primera partida o Ajustes → "Repetir Tutorial"
+const startTutorial = () => startMode('practice', center());
+initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory(), onTutorial: startTutorial });
 initDevChip(() => state === 'play');   // chip DEV en partida (solo Sandbox Local)
 addEventListener('keydown', (e) => {
   if (isTyping(e) || feedbackOpen()) return;
@@ -394,6 +403,7 @@ async function boot() {
   // Primera vez: prólogo narrativo. Después, siempre directo al Santuario.
   if (!save.prologue) { state = 'story'; await playStory(); }
   goLobby('home');
+  if (!save.tutorialDone) startTutorial();   // primera vez: Sala de Práctica antes del Santuario
 }
 
 // Cuando se sella la 2.ª Grieta aparece el Portal Dorado en la plaza
@@ -419,6 +429,8 @@ function update(dt) {
   const control = playing && !frozen;
   // Desbloqueos de Alquimia ganados en el mapa (Grieta sellada, Tintero vencido): su tarjeta
   if (playing && !frozen && !dungeon.active && checkUnlocks()) return;
+  // Guía de Desbloqueos pendiente (ganada en combate): sale cuando no quedan enemigos
+  if (playing && !frozen && unlockGuide.pending() && !player.dead && (dungeon.active ? aliveCount() === 0 && dungeon.state !== 'fight' : !enemies.some((e) => e.alive && e.aggro)) && unlockGuide.flush()) return;
   // Primer combate: mini-tutorial de Alquimia (2 pasos, "Entendido")
   if (playing && !frozen && !save.alchTut && !player.dead && (dungeon.active ? (dungeon.state === 'fight' || dungeon.state === 'boss') && aliveCount() > 0 : enemies.some((e) => e.alive && e.aggro))) {
     if (maybeTutorial()) return;

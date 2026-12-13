@@ -44,7 +44,7 @@ export const LORD = {
     collapse: { time: 5.5, interrupt: 260, stun: 4, dmg: 55, r: 9999 },
     speed2: 96, speed3: 108,
   },
-  intro: { title: '¡LORD MONOCROMO!', sub: 'Señor de la Fortaleza de Obsidiana', sprite: 'lord_monocromo', crown: false, color: '#FFB82E' },
+  intro: { title: 'Lord Monocromo', sub: 'El Arquitecto de Obsidiana', sprite: 'lord_monocromo', crown: false, color: '#FFB82E' },
   hpBarName: 'LORD MONOCROMO',
   escort: { escudero_bisel: 1, cazador_relampago: 1 },
   reward: { first: 320, again: 110 },
@@ -71,6 +71,7 @@ export const FORTALEZA = {
     { escudero_bisel: 3, tejedor_cromatico: 2, cazador_relampago: 3, bruto: 1 },
   ],
   miniBoss: 'centinela',
+  miniBossIntro: { id: 'centinela', title: 'Centinela de Cuarzo Negro', sub: 'Guardián del Trono Negro', color: '#B9A6FF', elite: true },
   roomBoss: LORD,
   music: { combat: 'forge', boss: 'forgeBoss' },
 };

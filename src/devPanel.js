@@ -12,6 +12,8 @@ import { player, addRainbowCharge } from './player.js';
 import { enemies, damageEnemy } from './enemies.js';
 import { sfxTap } from './audio.js';
 import { devShowSpirit } from './sanctuary.js';
+import { unlockGuide } from './unlockGuide.js';
+import { maybeLobbyTour } from './tutorial.js';
 
 export const devOn = () => LOCAL_DEV;
 
@@ -21,12 +23,15 @@ export function devPanelHtml() {
     <b>🛠 DEV v1.0 · sandbox local (@DevArkaden)</b>
     <div class="row"><button type="button" data-dev="w1">IR AL MUNDO 1</button><button type="button" data-dev="w2">IR AL MUNDO 2</button><button type="button" data-dev="w3">IR AL MUNDO 3</button></div>
     <div class="row"><button type="button" data-dev="lord1">LORD · FASE 1</button><button type="button" data-dev="lord2">LORD · FASE 2</button><button type="button" data-dev="lord3">LORD · FASE 3</button><button type="button" data-dev="lordc">LORD · COLAPSO</button></div>
+    <div class="row"><button type="button" data-dev="tut">PROBAR TUTORIAL</button><button type="button" data-dev="bintro">PROBAR INTRO DE JEFE</button><button type="button" data-dev="uguide">VER EJEMPLO DE DESBLOQUEO</button><button type="button" data-dev="tour">VER RECORRIDO SANTUARIO</button></div>
     <div class="row"><button type="button" class="alt" data-dev="aspects">DESBLOQUEAR 15 ASPECTOS</button><button type="button" class="alt" data-dev="trails">DESBLOQUEAR 6 ESTELAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button><button type="button" class="alt" data-dev="spirit">VER ESPÍRITU PRISMA</button></div>
   </div>`;
 }
 
 // play(mode, extra): cierra Ajustes y lanza el modo (lobby.js). toast(t, s): aviso. refresh(): repinta el Santuario.
-export function bindDevPanel(root, { play, toast, refresh }) {
+const GUIDE_DEMO = ['reaction_steam', 'color_violet', 'first_card', 'first_evolution', 'world_2', 'world_3', 'abyss', 'companion', 'trails', 'mythic'];
+let guideI = 0;
+export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
   if (!LOCAL_DEV) return;
   const go = (mode, extra) => {
     if (mode === 'garden') save.tryW2 = true;
@@ -54,6 +59,10 @@ export function bindDevPanel(root, { play, toast, refresh }) {
       writeSave(); refresh();
       toast('DEV', `${TRAILS.length} Estelas de Luz desbloqueadas (solo en este navegador).`);
     },
+    tut: () => tutorial?.(),
+    bintro: () => play('boss'),
+    uguide: () => { close?.(); unlockGuide.preview(GUIDE_DEMO[guideI++ % GUIDE_DEMO.length]); },
+    tour: () => { close?.(); maybeLobbyTour(true); },
     spirit: () => { devShowSpirit(); refresh(); toast('DEV', 'Espíritu Prisma (Compañero #5) visible en el Santuario. Tócalo para que celebre.'); },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
@@ -69,7 +78,7 @@ export function initDevChip(inPlay = () => true) {
   chip.id = 'dev-chip';
   chip.className = 'hidden';
   chip.innerHTML = '<button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button>';
-  chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 48 + env(safe-area-inset-top))';
+  chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 78 + env(safe-area-inset-top))';   // bajo la píldora de sala y el combo
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());
   chip.onclick = (e) => {

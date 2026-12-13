@@ -59,6 +59,7 @@ export function spawnEnemy(type, x, y, o = {}) {
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
   }
+  e.dummy = !!o.dummy;   // Sala de Práctica: muñeco quieto que no ataca
   e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
   if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
   if (type === 'tintero') initBoss(e);
@@ -138,6 +139,15 @@ export function updateEnemies(dt, pl, mode) {
     e.dmgT -= dt;
     if (e.dmgT <= 0) { flushDamage(e); e.dmgT = 0.22; }
 
+    if (e.dummy) {   // muñeco de práctica: se queda en su sitio (solo el empujón se amortigua)
+      e.aggro = true; e.stun = 0; e.tell = 0; e.goT = e.recT = 0; e.lunge = false;
+      const k = 1 - Math.exp(-5 * dt);
+      e.vx -= e.vx * k; e.vy -= e.vy * k;
+      e.x = clamp(e.x + e.vx * dt + (e.hx - e.x) * k * 0.6, M, area.w - M);
+      e.y = clamp(e.y + e.vy * dt + (e.hy - e.y) * k * 0.6, M, area.h - M);
+      e.face = pl.x < e.x ? -1 : 1;
+      continue;
+    }
     if (e.type === 'tintero') { e.aggro = true; updateBoss(e, dt, pl); continue; }
     if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
     if (e.type === 'lord_monocromo') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLord(e, dt, pl); continue; }

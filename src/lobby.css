@@ -1079,3 +1079,8 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 .lb-side .tab:not([data-tab="season"]) .ic img { transform: scale(1.18); }
 .mis .mi img { width: 94%; height: 94%; }
 .sheet.wardrobe .sh-head .seg .segic { width: calc(var(--u) * 17); height: calc(var(--u) * 17); }
+
+/* Campaña v1.0: Prólogo + Repetir Tutorial en la misma celda */
+#settings .storyrow { grid-column: 2; grid-row: 3; align-self: center; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); }
+#settings .storyrow .btn-big { font-size: calc(var(--u) * 13); padding-left: calc(var(--u) * 6); padding-right: calc(var(--u) * 6); }
+#settings .retut { background: #29C5F6; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #1A93BC; }
