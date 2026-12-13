@@ -931,3 +931,18 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 .s-tip .rw img { width: auto !important; height: auto !important; max-width: calc(var(--u) * 42) !important; max-height: calc(var(--u) * 38) !important; object-fit: contain; }
 .s-tip .rw .sw, .s-tip .rw .trail, .s-tip .rw .boost { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
 .s-tip .rw b { display: none; }
+
+/* ===================== v1.0 · Mundo 3: Fortaleza de Obsidiana (ya jugable) ===================== */
+.mode[data-m="fortress"] { --c: #2B2140; background: linear-gradient(135deg, #161426, #232136 55%, #6B4A12); }
+.mode[data-m="fortress"] b { color: #FFB82E; }
+.mode[data-m="fortress"]:not(.locked)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 35%, rgba(255, 184, 46, .24) 50%, transparent 65%) 0 0 / 250% 100%; animation: teaserShine 3.6s ease-in-out infinite; pointer-events: none; display: block !important; }
+.mast .mst[data-l="4"] { color: #FF6BF2; }
+/* Panel DEV v1.0 (solo en localhost con VITE_LOCAL_DEV_MODE=true) */
+.dev-v1 { margin-top: calc(var(--u) * 8); padding: calc(var(--u) * 8); border-radius: calc(var(--u) * 12); border: calc(var(--u) * 2) dashed #FFB82E; background: rgba(22, 20, 38, .9); color: #FFE7A3; }
+.dev-v1 > b { display: block; font-size: calc(var(--u) * 12); margin-bottom: calc(var(--u) * 6); letter-spacing: .06em; }
+.dev-v1 .row { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 5); margin-bottom: calc(var(--u) * 5); }
+.dev-v1 button { font: inherit; font-size: calc(var(--u) * 10); padding: calc(var(--u) * 5) calc(var(--u) * 8); border-radius: calc(var(--u) * 8); border: calc(var(--u) * 2) solid #232136; background: #FFB82E; color: #232136; font-weight: 800; }
+.dev-v1 button.alt { background: #4A496A; color: #fff; }
+#dev-chip { position: fixed; z-index: 60; left: calc(env(safe-area-inset-left) + var(--u) * 6); bottom: calc(var(--u) * 6); display: flex; gap: calc(var(--u) * 4); }
+#dev-chip button { font: inherit; font-size: calc(var(--u) * 9); font-weight: 800; padding: calc(var(--u) * 4) calc(var(--u) * 6); border-radius: calc(var(--u) * 7); border: calc(var(--u) * 2) solid #232136; background: rgba(255, 184, 46, .92); color: #232136; }
+#dev-chip.hidden { display: none; }

@@ -2,6 +2,7 @@
 // Los datos de bioma, salas y jefes viven en src/data/ (listos para el Mundo 2).
 import { BIOME, JARDIN } from './data/biomes.js';
 import { TINTERO, REINA } from './data/bosses.js';
+import { FORT_ENEMIES, LORD } from './data/fortress.js';
 export { WAVES } from './data/rooms.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
 export const VERSION_LABEL = 'v3.2 Beta';
@@ -102,7 +103,8 @@ function harden(T) {
 }
 const COMMON = { ...BIOME.enemies, ...JARDIN.enemies };
 for (const k in COMMON) COMMON[k] = harden(COMMON[k]);
-export const ENEMY = { ...COMMON, tintero: TINTERO.stats, reina: REINA.stats };
+// Mundo 3 (data/fortress.js): sus valores ya están ajustados a la dificultad v3.8
+export const ENEMY = { ...COMMON, ...FORT_ENEMIES, tintero: TINTERO.stats, reina: REINA.stats, lord_monocromo: LORD.stats };
 
 // El Tintero Mayor (patrones de ataque)
 export const BOSS = TINTERO.ai;

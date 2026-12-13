@@ -68,9 +68,14 @@ const defaults = () => ({
   vanity: { vip: false, crown: false, trail: false },   // Insignia VIP + Marco Dorado · Corona · Estela Dorada
   rank: { rooms: 0, bosses: 0, waves: 0 },   // contadores de por vida para los Puntos de Rango
   // ---- v3.8 (Maestría e Hitos del Abismo, mastery.js) ----
-  mastery: { pradera: 0, jardin: 0 },        // estrellas ganadas por mundo (0–3)
-  masterySel: { pradera: 1, jardin: 1 },     // nivel de Maestría elegido para la próxima incursión
+  mastery: { pradera: 0, jardin: 0, fortaleza: 0 },      // estrellas ganadas por mundo (0–4; ★★★★ = Pesadilla)
+  masterySel: { pradera: 1, jardin: 1, fortaleza: 1 },   // nivel de Maestría elegido para la próxima incursión
   abyssMs: [],                               // hitos del Abismo ya cobrados (5, 10, 15, 20, 25)
+  // ---- v1.0 (Mundo 3: Fortaleza de Obsidiana) ----
+  tryW3: false,       // panel DEV › abre la Fortaleza sin haber vencido a la Reina
+  monocromo: false,   // Lord Monocromo vencido (Final Verdadero, gelatina Forja Solar, Modo Pesadilla)
+  trueEnding: false,  // Final Verdadero «El Renacer de Cromalia» desbloqueado en el Códice
+  titles: [],         // títulos ganados ('arquitecto' = Arquitecto del Color, Fortaleza en ★★★)
 });
 
 export const save = defaults();
@@ -176,9 +181,14 @@ export function loadSave() {
   // v3.8: Maestría (quien ya venció a un jefe arranca con su ★) e hitos del Abismo (no se cobran
   // retroactivamente: el primer hito por encima del récord se gana al alcanzarlo de nuevo)
   const ma = raw.mastery && typeof raw.mastery === 'object' ? raw.mastery : {};
-  save.mastery = { pradera: Math.max(int(ma.pradera, 0, 3), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 3), save.reina ? 1 : 0) };
+  // v1.0: Mundo 3 (los guardados viejos arrancan con todo en falso: nada se pierde)
+  save.tryW3 = raw.tryW3 === true;
+  save.monocromo = !!raw.monocromo;
+  save.trueEnding = !!raw.trueEnding || save.monocromo;
+  save.titles = strs(raw.titles).filter((t) => ['arquitecto'].includes(t));
+  save.mastery = { pradera: Math.max(int(ma.pradera, 0, 4), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 4), save.reina ? 1 : 0), fortaleza: Math.max(int(ma.fortaleza, 0, 4), save.monocromo ? 1 : 0) };
   const ms = raw.masterySel && typeof raw.masterySel === 'object' ? raw.masterySel : {};
-  save.masterySel = { pradera: int(ms.pradera, 1, 3), jardin: int(ms.jardin, 1, 3) };
+  save.masterySel = { pradera: int(ms.pradera, 1, 4), jardin: int(ms.jardin, 1, 4), fortaleza: int(ms.fortaleza, 1, 4) };
   save.abyssMs = Array.isArray(raw.abyssMs) ? [...new Set(raw.abyssMs.filter((n) => [5, 10, 15, 20, 25].includes(n)))] : [];
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };

@@ -4,6 +4,7 @@
 import { save } from '../storage.js';
 import { rankPoints } from '../ranks.js';
 import { beta, betaReady, authApi, APP_VERSION } from './betaShared.js';
+import { LOCAL_DEV } from './localDev.js';
 
 const MIN_GAP = 90000;
 let lastAt = 0, busy = false;
@@ -24,7 +25,7 @@ export function progressSnapshot() {
 }
 
 export async function queueProgressSync(force = false) {
-  if (!betaReady() || beta.offline || busy) return;
+  if (LOCAL_DEV || !betaReady() || beta.offline || busy) return;   // Sandbox Local: nunca sube nada
   const now = Date.now();
   if (!force && now - lastAt < MIN_GAP) return;
   lastAt = now;

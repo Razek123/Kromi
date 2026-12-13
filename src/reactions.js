@@ -22,6 +22,8 @@ import { sfxReaction, sfxShieldBreak, sfxShieldTink, sfxDeny } from './audio.js'
 import { reactionUnlocked, firstLockedWarn, dmgMul, radMul, ALCH_INFO, reactionOf } from './alchemy.js';
 import { triggerW2, updateW2, clearW2, drawW2Ground, drawW2Overlay } from './reactions-w2.js';
 import { updateAcid, clearAcid, drawAcidGround } from './acid.js';
+import { w3Reaction } from './fortressFoes.js';
+import { lordReaction } from './monocromo.js';
 
 export const MARK_T = 4;
 const ELEM_COLOR = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold, violet: COLORS.violet, emerald: COLORS.emerald };
@@ -179,6 +181,8 @@ function trigger(kind, t) {
     sparkles(x, y, 5, 240);
     addShake(0.3);
   }
+  // Mundo 3: la Alquimia rompe el escudo del Escudero/Centinela y el Robo de Paleta de Lord Monocromo
+  if (t.type === 'lord_monocromo') lordReaction(kind, t); else if (t.T?.w3) w3Reaction(kind, t);
   onReaction?.(kind, t);
 }
 

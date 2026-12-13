@@ -17,7 +17,8 @@ import { addShake, camera } from './camera.js';
 import { view } from './canvas.js';
 import { clamp, damp, rand, pick } from './utils/math.js';
 import { makeKromiState, kromiMouth, tiltFor } from './render/kromi.js';
-import { animate, makeAnim } from './animator.js';
+import { animate, makeAnim, FLUID } from './animator.js';
+import { hasFluid } from './assets.js';
 import { collideProps } from './props.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
 
@@ -34,7 +35,7 @@ export const player = makeKromiState({
   // Estadísticas que modifican las mejoras de la tienda (upgrades.js → applyUpgrades)
   capMul: 1, stomachMax: 100, magnetMul: 1, beamDur: TUNING.rainbowDur, beamDpsMul: 1, speedMul: 1,
   // v2.2: masa dinámica (0..1 → hasta +20% de tamaño), Deslizamiento sobre pintura fresca, tinta pegajosa
-  mass: 0, slide: false, onInk: false, slideT: 0, dashId: 0,
+  mass: 0, chargeMul: 1, drainSlow: 1, slide: false, onInk: false, slideT: 0, dashId: 0,
   cshield: 0,   // Escudo de Cristal (Evolución Corazón Inmortal)
 });
 export const CSHIELD_MAX = 40;
@@ -67,7 +68,7 @@ export function resetPlayer(x, y) {
 
 // Coloca a Kromi con la vida llena (reintento, regreso al mapa, reaparición).
 export function revivePlayer(x, y) {
-  Object.assign(player, { x, y, vx: 0, vy: 0, hp: player.maxHp, dead: false, deadT: 0, invuln: 1.2, hurtT: 0, sinceHurt: 99, dashT: 0, dashCd: 0, cshield: 0, anim: makeAnim() });
+  Object.assign(player, { x, y, vx: 0, vy: 0, hp: player.maxHp, dead: false, deadT: 0, inhaleT: 0, invuln: 1.2, hurtT: 0, sinceHurt: 99, dashT: 0, dashCd: 0, cshield: 0, anim: makeAnim() });
 }
 
 // Daño a Kromi. Devuelve true si el golpe se aplicó (no estaba invulnerable).
@@ -108,6 +109,7 @@ export function hurtPlayer(dmg, dx, dy, force = 1) {
     sfxDeath();
     p.dead = true;
     p.deadT = 0;
+    p.inhaleT = 0;
     beam.active = false;
     // Kromi "se derrama": estallido de gelatina
     for (const col of [COLORS.mint, COLORS.mintLight, ...RAINBOW]) burst(p.x, p.y, col, 5, 320, { size: 5.5, life: 0.8 });
@@ -164,7 +166,7 @@ export function addRainbowCharge(frac) {
   if (p.rainbowReady || beam.active || p.dead) return;
   if (frac >= 1) { p.rbCd = 0; p.prism = 1; checkRainbow(); return; }
   if (p.rbCd > 0) return;
-  p.prism = Math.min(1, p.prism + frac * pas.rainbowCharge() * perk.rainbowRate());
+  p.prism = Math.min(1, p.prism + frac * pas.rainbowCharge() * perk.rainbowRate() * p.chargeMul);   // chargeMul: Sifones del Vacío (Mundo 3)
   checkRainbow();
 }
 export const rainbowOnKill = (e) => addRainbowCharge(e?.elite || e?.king ? PRISM.elite : PRISM.kill);
@@ -255,10 +257,18 @@ function startDash(mx, my, mag) {
   burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 50, life: 0.25 });
 }
 
+// v1.0 — Ulti en 2 tiempos: Kromi inhala 140 ms (anticipación, cuadro inhale) y el Rayo sale al terminar,
+// ya con la boca abierta. El medidor se gasta al pulsar (no se puede pulsar dos veces).
 function fireRainbow() {
   const p = player;
   p.rainbowReady = false;
   p.prism = 0;          // la munición se conserva: el Rayo solo gasta el Medidor Prisma
+  if (hasFluid()) { p.inhaleT = FLUID.inhale; p.squashV -= 6; sfxSwallow(); haptic(12); return; }
+  releaseRainbow();
+}
+function releaseRainbow() {
+  const p = player;
+  p.inhaleT = 0;
   startBeam(Math.atan2(p.aimY, p.aimX));
   addShake(0.55);
   haptic([30, 20, 60]);
@@ -268,7 +278,9 @@ function fireRainbow() {
 }
 
 const MOUTH_PT = { x: 0, y: 0 };
-const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1 };
+const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1, fluid: false };
+// v1.0 — Frenazo: cambio brusco de dirección (el stick apunta contra la velocidad) → brake_skid 120 ms
+const BRAKE = { minSpeed: 0.55, dot: -0.35, cd: 0.35 };
 
 export function updatePlayer(dt, active, time) {
   const p = player;
@@ -297,7 +309,7 @@ export function updatePlayer(dt, active, time) {
   p.swallowT = Math.max(0, (p.swallowT || 0) - dt * 3);
 
   // Movimiento con aceleración suave
-  const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed * pas.slideMul() : p.onInk ? INK_SLOW : 1);
+  const sp = TUNING.speed * p.speedMul * (beam.active ? 0.6 : 1) * (p.slide ? SLIDE.speed * pas.slideMul() : p.onInk ? INK_SLOW * p.drainSlow : 1);
   p.dashCd = Math.max(0, p.dashCd - dt * (p.slide ? SLIDE.dashRecharge : 1) * cosPerk.dashRate());   // + Serafín Prisma
   if (active && consumePress('dash') && p.canDash && p.dashCd <= 0 && !beam.active) startDash(mx, my, mag);
   if (p.dashT > 0) {
@@ -393,11 +405,17 @@ export function updatePlayer(dt, active, time) {
     // [AUTO]: con un enemigo a tiro y sin apuntado manual, Kromi dispara solo
     const autoShot = p.autoFire && !manual && !!tgt;
     const wantFire = p.fireQ > 0 || fireHeld || keyHeld('Space') || autoShot;
-    if (!beam.active && p.cd <= 0 && wantFire) { shoot(); p.fireQ = 0; }
+    if (!beam.active && !(p.inhaleT > 0) && p.cd <= 0 && wantFire) { shoot(); p.fireQ = 0; }
 
     if (consumePress('rainbow')) {
-      if (p.rainbowReady && !beam.active && p.rbCd <= 0) fireRainbow();
-      else if (!beam.active) p.squashV -= 2; // "aún no"
+      if (p.rainbowReady && !beam.active && !(p.inhaleT > 0) && p.rbCd <= 0) fireRainbow();
+      else if (!beam.active && !(p.inhaleT > 0)) p.squashV -= 2; // "aún no"
+    }
+    if (p.inhaleT > 0) {                       // anticipación: mira hacia donde saldrá el Rayo
+      const a = Math.atan2(p.aimY, p.aimX);
+      p.facing = Math.cos(a) < 0 ? -1 : 1;
+      p.tilt = damp(p.tilt || 0, tiltFor(a), 14, dt);
+      if ((p.inhaleT -= dt) <= 0) releaseRainbow();
     }
 
     if (beam.active) {
@@ -409,7 +427,7 @@ export function updatePlayer(dt, active, time) {
       // Kromi mira hacia el Rayo (volteo por el signo del coseno) y se inclina hasta ±30°; el Rayo nace en su boca
       p.facing = Math.cos(beam.angle) < 0 ? -1 : 1;
       p.tilt = damp(p.tilt || 0, tiltFor(beam.angle), 10, dt);
-      kromiMouth(p, MOUTH_PT);
+      kromiMouth(p, MOUTH_PT, time);
       updateBeam(dt, MOUTH_PT.x, MOUTH_PT.y, desired, time);
       p.aimX = Math.cos(beam.angle); p.aimY = Math.sin(beam.angle);
       p.shootFlash = 1;
@@ -430,20 +448,40 @@ export function updatePlayer(dt, active, time) {
 
   // Ojos: siguen el apuntado con suavizado
   if (beam.active) p.attackT = Math.max(p.attackT, 0.05); // boca abierta mientras dura el rayo
-  if (beam.active) { /* el volteo lo fija el Rayo */ } else {
+  if (beam.active || p.inhaleT > 0) { /* el volteo lo fija el Rayo (o su anticipación) */ } else {
     if (p.aimX > 0.2) p.facing = 1; else if (p.aimX < -0.2) p.facing = -1;
     if (p.tilt) p.tilt = Math.abs(p.tilt) < 0.005 ? 0 : damp(p.tilt, 0, 9, dt);
   }
   // En el Dash mira hacia donde embiste (la estela del frame queda siempre detrás)
   if (p.dashT > 0 && Math.abs(p.dashX) > 0.15) p.facing = p.dashX > 0 ? 1 : -1;
+  // Frenazo: con velocidad alta, el stick contra el avance (no en Dash ni con el Rayo)
+  p.brakeCd = Math.max(0, (p.brakeCd || 0) - dt);
+  if (active && mag > 0.5 && p.dashT <= 0 && !beam.active && p.brakeCd <= 0 && p.speed > TUNING.speed * p.speedMul * BRAKE.minSpeed
+    && (mx * p.vx + my * p.vy) / (mag * p.speed) < BRAKE.dot) {
+    p.brakeCd = BRAKE.cd;
+    p.anim.brakeQ = true;
+    p.squashV += 5;
+    brakeDust(p);
+  }
   // Máquina de estados de animación (atlas frame-by-frame)
-  ANIM_IN.beam = beam.active;
+  ANIM_IN.fluid = hasFluid();
+  ANIM_IN.beam = beam.active || p.inhaleT > 0;
   ANIM_IN.moving = p.speed > 45 && p.dashT <= 0;
   ANIM_IN.slide = p.slide;
   ANIM_IN.speedK = clamp(p.speed / (TUNING.speed * p.speedMul || 1), 0.75, 1.3);
   animate(p.anim, dt, ANIM_IN);
+  // El Rayo nace en el centro exacto de la boca abierta del cuadro que se va a dibujar este frame
+  if (beam.active) { kromiMouth(p, MOUTH_PT, time); beam.x = MOUTH_PT.x; beam.y = MOUTH_PT.y; }
   p.lookX = damp(p.lookX, p.aimX, 12, dt);
   p.lookY = damp(p.lookY, p.aimY, 12, dt);
+}
+
+// Polvo y gotas de pintura al frenar (hacia atrás del avance, a ras de suelo)
+function brakeDust(p) {
+  const bx = p.x - (p.vx / (p.speed || 1)) * p.r * 0.2, by = p.y + p.r * 0.62;
+  const col = p.current && p.stomach[p.current] > 0 ? PIGMENTS[p.current].color : COLORS.mint;
+  for (let i = 0; i < 6; i++) emit(bx + rand(-8, 8), by + rand(-3, 3), i % 2 ? '#E8DCC8' : col, { vx: p.vx * 0.35 + rand(-60, 60), vy: rand(-90, -20), grav: 380, life: rand(0.25, 0.45), size: rand(3, 5.5) });
+  stamp(bx, by, rand(5, 8), col);
 }
 
 // Embestida: con el estómago ≥ 60%, el Dash atropella y aturde Goteros (uno por Dash cada vez)

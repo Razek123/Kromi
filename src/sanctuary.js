@@ -3,8 +3,10 @@
 // y al tocarlos: saltito feliz, partículas de color y globo de diálogo 1,8 s.
 // Cada uno aparece al cumplir su condición; la primera vez se avisa con un toast (save.rescued).
 // Rendimiento: 4 sprites reducidos una sola vez a su tamaño en pantalla; nada se crea por frame.
+// v1.0 — Animados (sanctuary-npcs-atlas): ciclo idle de 5 cuadros respirar → despegue → salto → saludo,
+// y al tocarlos (pointerdown) pasan a «celebrate» con partículas. Sin atlas: el sprite fijo de siempre.
 import { view } from './canvas.js';
-import { NPC_FILES, loadImage, downscale, spriteUrl } from './assets.js';
+import { NPC_FILES, loadImage, downscale, spriteUrl, npcAtlas } from './assets.js';
 import { save, writeSave } from './storage.js';
 import { RAINBOW, OUTLINE_W } from './config.js';
 import { TAU } from './utils/math.js';
@@ -29,12 +31,21 @@ export const NPCS = [
     lines: ['Uhuu… sabio color.', 'Veo destellos en ti.', '¡Uhu! El Jardín brilla.', 'Shh… escucha la luz.'] },
 ];
 
-const S = NPCS.map((n, i) => ({ ...n, i, img: null, cv: null, pr: 0, x: 0, y: 0, hz: 0, vz: 0, sq: 0, sqv: 0, ph: i * 1.7, pop: 1, say: '', sayT: 0, hitW: 0, hitH: 0 }));
+const S = NPCS.map((n, i) => ({ ...n, i, img: null, cv: null, pr: 0, x: 0, y: 0, hz: 0, vz: 0, sq: 0, sqv: 0, ph: i * 1.7, pop: 1, say: '', sayT: 0, hitW: 0, hitH: 0, at: i * 0.9, celT: 0 }));
+// Ciclo idle (s por estado) y salto del cuadro «hop»; celebrate dura CEL s tras el toque
+const CYCLE = [['breathe', 1.7], ['takeoff', 0.16], ['hop', 0.38], ['breathe', 0.5], ['wave', 0.95]];
+const CYCLE_T = CYCLE.reduce((a, c) => a + c[1], 0), HOP = 24, CEL = 1.15;
+function npcPose(n) {
+  if (n.celT > 0) return ['celebrate', 0];
+  let t = n.at % CYCLE_T;
+  for (const [st, d] of CYCLE) { if (t < d) return [st, st === 'hop' ? Math.sin((t / d) * Math.PI) : 0]; t -= d; }
+  return ['breathe', 0];
+}
 let loading = false;
 
 // Carga perezosa (solo cuando el Santuario se abre por primera vez y hay alguien rescatado)
 function ensureImages() {
-  if (loading) return;
+  if (loading || npcAtlas) return;   // con el atlas animado no hacen falta los sprites fijos
   loading = true;
   for (const n of S) loadImage(spriteUrl(NPC_FILES[n.id])).then((img) => { n.img = img; n.pr = 0; });
 }
@@ -78,6 +89,8 @@ export function updateSanctuary(dt, st) {
     n.sqv += (-110 * n.sq - 8 * n.sqv) * dt;
     n.sq = Math.max(-0.3, Math.min(0.3, n.sq + n.sqv * dt));
     if (n.sayT > 0) n.sayT -= dt;
+    n.at += dt;
+    if (n.celT > 0) n.celT -= dt;
   }
 }
 
@@ -123,6 +136,8 @@ export function drawSanctuary(ctx, st) {
     const H = n.h * k * sc;
     const sh = 1 - Math.min(0.45, lift / (90 * k));
     floorShadow(ctx, n.x, n.y + 2 * k, H * 0.34 * sh, H * 0.08 * sh);
+    const A = npcAtlas?.[n.id];
+    if (A) { drawAnimated(ctx, n, A, k, sc, lift); continue; }
     const cv = sprite(n, k);
     const sy = 1 + n.sq + (n.float ? 0 : Math.max(0, Math.sin(t * 2.4 + Math.PI / 2)) * 0.03), sx = 1 / Math.sqrt(sy);
     const w = cv ? H * (cv.width / cv.height) : H * 0.8;
@@ -137,6 +152,25 @@ export function drawSanctuary(ctx, st) {
   }
 }
 
+// Cuadro del atlas anclado en su pivote (abajo al centro): el alto de «breathe» = alto del compañero
+function drawAnimated(ctx, n, A, k, sc, lift) {
+  const [st, hop] = npcPose(n);
+  const list = A[st] || A.breathe, fr = list[0], ref = A.breathe[0];
+  const H = n.h * k * sc, s = H / ref.h;
+  const up = lift + hop * HOP * k + (st === 'celebrate' ? Math.abs(Math.sin(n.celT * 9)) * 10 * k : 0);
+  const sh = 1 - Math.min(0.5, up / (90 * k));
+  floorShadow(ctx, n.x, n.y + 2 * k, H * 0.34 * sh, H * 0.08 * sh);
+  const breath = st === 'breathe' ? Math.sin(n.at * 3.2) * 0.025 : 0;
+  const sy = 1 + n.sq + breath, sx = 1 / Math.sqrt(sy);
+  n.hitW = ref.w * s * 0.9; n.hitH = H;
+  ctx.save();
+  ctx.translate(n.x, n.y - up);
+  ctx.scale(sx, sy);
+  ctx.drawImage(fr.cv, -fr.ax * s, -fr.ay * s, fr.w * s, fr.h * s);
+  ctx.restore();
+  if (n.sayT > 0) bubble(ctx, n.x, n.y - up - H - 2, n.say, Math.min(1, n.sayT * 4, (1.8 - n.sayT) * 8));
+}
+
 // Toque en la escena del Santuario: true si tocó a un compañero (x, y en unidades lógicas)
 export function tapSanctuary(x, y) {
   for (let j = S.length - 1; j >= 0; j--) {
@@ -144,11 +178,13 @@ export function tapSanctuary(x, y) {
     if (!n.cond() || !n.hitH) continue;
     if (Math.abs(x - n.x) < n.hitW * 0.5 + 6 && y < n.y + 10 && y > n.y - n.hitH - 10) {
       n.vz = 430; n.hz = Math.max(n.hz, 0.01); n.sqv -= 6;
+      n.celT = CEL;   // ¡celebra! (cuadro celebrate del atlas)
       n.say = n.lines[(Math.random() * n.lines.length) | 0];
       n.sayT = 1.8;
       const cy = n.y - n.hitH * 0.6;
-      for (let i = 0; i < 5; i++) burst(n.x, cy, RAINBOW[(i + j) % RAINBOW.length], 3, 240, { size: 4.5, life: 0.6, up: 60 });
-      sparkles(n.x, cy, 3, 200);
+      for (let i = 0; i < 6; i++) burst(n.x, cy, RAINBOW[(i + j) % RAINBOW.length], 4, 260, { size: 4.5, life: 0.7, up: 80 });
+      burst(n.x, cy, n.c, 8, 200, { size: 5, life: 0.5, up: 120 });
+      sparkles(n.x, cy, 5, 220);
       sfxBuddy(j);
       haptic(10);
       return true;

@@ -13,6 +13,7 @@ import {
   FOUNDER_REWARDS, FOUNDER_REWARD_INFO, IS_OFFICIAL_LAUNCH, canClaimOfficialLaunchRewards,
 } from '../firebase/betaShared.js';
 import { spriteUrl } from '../assets.js';
+import { LOCAL_DEV, enterLocalDev } from '../firebase/localDev.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
 import { haptic } from '../fx.js';
 
@@ -275,6 +276,8 @@ async function logoutAndRestart() {
 export const betaGate = {
   // Resuelve cuando el tester tiene acceso (sesión lista + @usuario elegido)
   start() {
+    // Sandbox Local v1.0: sin pantalla de acceso, sin Firebase, directo como @DevArkaden
+    if (LOCAL_DEV) { enterLocalDev(beta); return Promise.resolve(); }
     return new Promise((resolve) => {
       done = resolve;
       mount();

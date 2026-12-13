@@ -5,7 +5,7 @@
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
-import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG } from './assets.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid } from './assets.js';
 import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
 import { animate } from './animator.js';
 import { OUT, floorShadow } from './render/toon.js';
@@ -32,7 +32,8 @@ import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 import { founderBadge, betaLogout } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { beta } from './firebase/betaShared.js';
-import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone } from './mastery.js';
+import { devPanelHtml, bindDevPanel } from './devPanel.js';
+import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone, nightmareOpen } from './mastery.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -51,9 +52,9 @@ const MODES = [
   // Mundo 2: incursión de 7 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
   { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
     lock: () => (!save.boss && !save.tryW2 ? 'Vence a El Tintero Mayor' : '') },
-  // Teaser del Lanzamiento Oficial v1.0: siempre bloqueada, no abre ningún modo
-  { id: 'world3', name: 'MUNDO 3', desc: '', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', teaser: true,
-    lock: () => 'Fortaleza de Obsidiana · Próximamente v1.0' },
+  // v1.0 — Mundo 3: Fortaleza de Obsidiana (se abre al vencer a la Reina, o con el panel DEV en local)
+  { id: 'fortress', name: 'FORTALEZA DE OBSIDIANA', desc: 'Mundo 3 · 7 salas', img: 'season/rank_1_aprendiz.webp', c: '#2B2140',
+    lock: () => (!save.reina && !save.tryW3 ? 'Vence a La Reina de Cristal' : '') },
 ];
 const modeLock = (m) => m.lock?.() || '';
 const W2_REQ = 'Completa Pradera Prisma derrotando a El Tintero Mayor';
@@ -63,11 +64,12 @@ function nextGoal() {
   if (save.purified.length < 2) return { tag: 'PRÓXIMA META', txt: 'Purifica las 2 Grietas de la Pradera', sub: `Grietas ${save.purified.length}/2 · abre el combate contra el Jefe`, mode: 'adventure', go: 'EXPLORAR' };
   if (!save.boss) return { tag: 'PRÓXIMA META · MUNDO 2', txt: W2_REQ, sub: 'Desbloquea el Jardín de Cristal', mode: 'boss', go: 'IR AL JEFE' };
   if (!save.reina) return { tag: 'PRÓXIMA META', txt: 'Libera el Jardín de Cristal', sub: 'Mundo 2 · 7 salas · vence a la Reina', mode: 'garden', go: 'IR AL JARDÍN' };
+  if (!save.monocromo) return { tag: 'PRÓXIMA META · MUNDO 3', txt: 'Conquista la Fortaleza de Obsidiana', sub: 'Vence a Lord Monocromo: Final Verdadero', mode: 'fortress', go: 'IR A LA FORTALEZA' };
   const ms = nextMilestone();
   const star = (w, l) => stars(w) < l && { tag: 'MAESTRÍA', txt: `Consigue ${MASTERY_LV[l].stars} en ${MASTERY_WORLDS[w].name}`, sub: `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l].stars} · ${MASTERY_LV[l].txt}`, mode: MASTERY_WORLDS[w].win, lvl: l, go: 'JUGAR' };
-  return star('pradera', 2) || star('jardin', 2)
+  return star('pradera', 2) || star('jardin', 2) || star('fortaleza', 2)
     || (ms && { tag: 'HITO DEL ABISMO', txt: `Alcanza la oleada ${ms.wave} del Abismo`, sub: `Récord ${save.abyssBest} · +${ms.ess} Esencia · +${ms.gems} Gemas Beta`, mode: 'abyss', go: 'IR AL ABISMO' })
-    || star('pradera', 3) || star('jardin', 3)
+    || star('pradera', 3) || star('jardin', 3) || star('fortaleza', 3)
     || { tag: 'PRÓXIMA META', txt: '¡Cromalia está a salvo!', sub: 'Sube de Rango en el Abismo y repite con ★★★', mode: 'abyss', go: 'JUGAR' };
 }
 
@@ -144,7 +146,7 @@ function build() {
             <span class="lockv">${SVG.lock}<span class="why"></span></span>
           </button>`).join('')}
       </div>
-      <div class="mast hidden"><span class="ml">MAESTRÍA</span>${[1, 2, 3].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="mt"></span></div>
+      <div class="mast hidden"><span class="ml">MAESTRÍA</span>${[1, 2, 3, 4].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="mt"></span></div>
       <button class="play btn-big candy" type="button"><span>JUGAR</span><small>Aventura</small></button>
     </div>
     <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
@@ -339,9 +341,9 @@ export function refreshLobby() {
     b.querySelector('.why').textContent = why;
     if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
     if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 7 salas · Jefa: la Reina';
+    if (m.id === 'fortress') b.querySelector('.d').textContent = save.monocromo ? 'Mundo 3 · Lord vencido ✓' : 'Mundo 3 · 7 salas · Jefe: Lord Monocromo';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
-  el.modes.world3.classList.add('teaser');
   // Abismo: próximo hito
   const ms = nextMilestone();
   if (save.boss) el.modes.abyss.querySelector('.d').textContent = (save.abyssBest ? `Récord ${save.abyssBest}` : 'Oleadas sin fin') + (ms ? ` · Hito ${ms.wave}` : '');
@@ -353,6 +355,7 @@ export function refreshLobby() {
     for (const b of el.mast.querySelectorAll('.mst')) {
       const l = +b.dataset.l;
       b.classList.toggle('on', l === sel); b.classList.toggle('lock', l > mx); b.classList.toggle('won', l <= got);
+      if (l === 4) b.classList.toggle('hidden', !nightmareOpen(w));   // ★★★★ Pesadilla: solo tras vencer a Lord con ★★★
     }
     el.mast.querySelector('.mt').textContent = sel > 1 ? MASTERY_LV[sel].txt : got ? `${MASTERY_WORLDS[w].name} ${MASTERY_LV[got].stars}` : `Vence a ${MASTERY_WORLDS[w].boss}: ★`;
   }
@@ -617,6 +620,7 @@ function buildSettings() {
         <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
         <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
       </div>
+      ${devPanelHtml()}
       <div class="beta-acct"><span>Beta Cerrada · <b class="ba-user"></b></span><button class="beta-out" type="button">Cerrar sesión</button></div>
       <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
     </div>`;
@@ -634,6 +638,19 @@ function buildSettings() {
   };
   set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
+  // Panel DEV v1.0 (solo Sandbox Local)
+  bindDevPanel(set, {
+    play: (mode, extra) => {
+      close();
+      L.mode = mode; refreshLobby();
+      if (!L.open) return;
+      haptic(12); hop(true);
+      const p = L.kromi;
+      hooks.onPlay?.(mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale }, extra);
+    },
+    toast: (t, m) => showToast(t, m, 2.6),
+    refresh: () => refreshLobby(),
+  });
   const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
   set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
@@ -744,7 +761,7 @@ function onCanvasTap(e) {
   }
 }
 
-const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1 };
+const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1, fluid: false };
 
 export function updateLobby(dt) {
   if (!L.open) return;
@@ -779,6 +796,7 @@ export function updateLobby(dt) {
   // Pedestal: idle con pausas entre parpadeos; move mientras salta tras tocarlo
   L.moveT = Math.max(0, (L.moveT || 0) - dt);
   LOBBY_ANIM.moving = L.moveT > 0;
+  LOBBY_ANIM.fluid = hasFluid();
   animate(p.anim, dt, LOBBY_ANIM);
   // De vez en cuando se da la vuelta (los accesorios siguen el volteo)
   L.turnT -= dt;

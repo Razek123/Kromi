@@ -1,0 +1,82 @@
+// v1.0 — Panel «DEV v1.0» (Ajustes del Santuario) y chip DEV en partida.
+// SOLO existe con el Sandbox Local activo (firebase/localDev.js: VITE_LOCAL_DEV_MODE=true + localhost/LAN).
+// Todo lo que toca es el guardado LOCAL de este navegador: Firebase ni se inicializa en este modo.
+//  · Ir directo al Mundo 1 (Asalto), Mundo 2 (Jardín) o Mundo 3 (Fortaleza).
+//  · Desbloquear todos los disfraces y gelatinas para probar el tinte y las animaciones nuevas.
+//  · Lord Monocromo directo en Fase 1, 2, 3 o justo antes del Colapso de Color.
+//  · En partida: Ulti instantánea, Lord −15 % y vida llena.
+import { LOCAL_DEV } from './firebase/localDev.js';
+import { save, writeSave } from './storage.js';
+import { JELLY } from './customization.js';
+import { COSTUMES } from './data/costumes.js';
+import { player, addRainbowCharge } from './player.js';
+import { enemies, damageEnemy } from './enemies.js';
+import { sfxTap } from './audio.js';
+
+export const devOn = () => LOCAL_DEV;
+
+export function devPanelHtml() {
+  if (!LOCAL_DEV) return '';
+  return `<div class="dev-v1">
+    <b>🛠 DEV v1.0 · sandbox local (@DevArkaden)</b>
+    <div class="row"><button type="button" data-dev="w1">IR AL MUNDO 1</button><button type="button" data-dev="w2">IR AL MUNDO 2</button><button type="button" data-dev="w3">IR AL MUNDO 3</button></div>
+    <div class="row"><button type="button" data-dev="lord1">LORD · FASE 1</button><button type="button" data-dev="lord2">LORD · FASE 2</button><button type="button" data-dev="lord3">LORD · FASE 3</button><button type="button" data-dev="lordc">LORD · COLAPSO</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="wardrobe">DESBLOQUEAR DISFRACES Y GELATINAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button></div>
+  </div>`;
+}
+
+// play(mode, extra): cierra Ajustes y lanza el modo (lobby.js). toast(t, s): aviso. refresh(): repinta el Santuario.
+export function bindDevPanel(root, { play, toast, refresh }) {
+  if (!LOCAL_DEV) return;
+  const go = (mode, extra) => {
+    if (mode === 'garden') save.tryW2 = true;
+    if (mode === 'fortress') save.tryW3 = true;
+    writeSave();
+    play(mode, extra);
+  };
+  const lord = (hp) => go('fortress', { dev: { room: 6, lordHp: hp } });
+  const acts = {
+    w1: () => go('assault'),
+    w2: () => go('garden'),
+    w3: () => go('fortress'),
+    lord1: () => lord(1),
+    lord2: () => lord(0.6),
+    lord3: () => lord(0.28),
+    lordc: () => lord(0.16),
+    wardrobe: () => {
+      for (const j of JELLY) if (!save.cos.colors.includes(j.id)) save.cos.colors.push(j.id);
+      for (const c of COSTUMES) if (!save.cos.sets.includes(c.id)) save.cos.sets.push(c.id);
+      writeSave(); refresh();
+      toast('DEV', `Vestidor completo: ${JELLY.length} gelatinas y ${COSTUMES.length} disfraces (solo en este navegador).`);
+    },
+    w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
+  };
+  for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(); };
+}
+
+// Chip DEV en partida (arriba a la izquierda, bajo la vida: lejos de los sticks y del cartel de sala): visible solo fuera del Santuario
+let chip = null;
+export function initDevChip() {
+  if (!LOCAL_DEV || chip) return;
+  chip = document.createElement('div');
+  chip.id = 'dev-chip';
+  chip.className = 'hidden';
+  chip.innerHTML = '<button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button>';
+  chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 48 + env(safe-area-inset-top))';
+  document.body.appendChild(chip);
+  chip.addEventListener('pointerdown', (e) => e.stopPropagation());
+  chip.onclick = (e) => {
+    const c = e.target.closest('button')?.dataset.c;
+    if (!c) return;
+    if (c === 'ulti') { player.rbCd = 0; addRainbowCharge(1); }
+    if (c === 'hp') player.hp = player.maxHp;
+    if (c === 'lord') {
+      const l = enemies.find((q) => q.alive && q.type === 'lord_monocromo');
+      if (l) { l.invul = false; damageEnemy(l, l.max * 0.15, 0, 1, { quiet: true }); }
+    }
+  };
+  setInterval(() => {
+    const lobby = document.getElementById('lobby');
+    chip.classList.toggle('hidden', !lobby || !lobby.classList.contains('hidden'));
+  }, 500);
+}

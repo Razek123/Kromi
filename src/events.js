@@ -18,8 +18,9 @@ const mk = () => ({ kind: 'altar', on: false, id: '', x: 0, y: 0, t: 0, sortY: 0
 export const altars = [mk(), mk()];
 let picked = null;
 
-export function placeAltars(cx, cy) {
-  const pair = REST_PAIRS[(Math.random() * REST_PAIRS.length) | 0];
+// forced: par fijo (Fortaleza de Obsidiana: Altar del Prisma Perdido)
+export function placeAltars(cx, cy, forced = null) {
+  const pair = forced || REST_PAIRS[(Math.random() * REST_PAIRS.length) | 0];
   const flip = Math.random() < 0.5;   // al azar a qué lado queda cada uno
   altars.forEach((a, i) => {
     Object.assign(a, mk(), { on: true, id: pair[flip ? 1 - i : i], x: cx + (i ? 1 : -1) * REST.gap, y: cy, sortY: cy, t: i * 0.7 });
@@ -64,6 +65,26 @@ export function resolveRest(id) {
     shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
     sfxHeal();
     return {};
+  }
+  if (id === 'prism_heal') {   // Prisma Perdido: curación segura
+    const heal = Math.round(player.maxHp * E.heal);
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    burst(player.x, player.y - player.r, '#7FE3FF', 16, 240, { size: 5, up: 90 });
+    shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#3CC8F4');
+    sfxHeal();
+    return {};
+  }
+  if (id === 'obsidian_card') {   // Carta Maldita de Obsidiana: carta Prismática a cambio de vida máxima
+    const cost = Math.round(player.maxHp * E.hpCost);
+    player.maxHp = Math.max(40, player.maxHp - cost);
+    player.hp = Math.min(player.hp, player.maxHp);
+    shoutText(player.x, top, `−${cost} VIDA MÁX.`, '#FFFFFF', '#C27A10');
+    burst(player.x, player.y - player.r, '#161426', 18, 260, { size: 5.5 });
+    burst(player.x, player.y - player.r, '#FFB82E', 10, 240, { size: 4.5 });
+    let cards = rollCards(2, { minRarity: 'prism' }).filter((c) => rarityOf(c.id) === 'prism');
+    if (!cards.length) cards = rollCards(3, { minRarity: 'epic' });
+    addShake(0.4); sfxChest();
+    return { offer: cards, roll: { minRarity: 'prism' } };
   }
   if (id === 'recharge') {
     addRainbowCharge(1);

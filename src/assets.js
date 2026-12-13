@@ -280,9 +280,111 @@ export function costumeAtlas(id) {
   return (cosCache[id] = out);
 }
 
+// ======================= v1.0 — atlases nuevos (npm run slice-v1) =======================
+// kromi-fluid-atlas: por disfraz (none = Kromi base) los cuadros limpios de la Ulti [inhale, mouth] y los 6
+// de movimiento (run_lean, leap_up, air_apex, dive_fall, brake_skid, shot_recoil). Los cuadros de cada
+// disfraz se cortan en canvases la primera vez que se dibujan. mouth lleva mx/my: centro de la boca abierta
+// relativo al pivote (px del atlas) → ancla exacta del Rayo.
+// gelSide: √(área de gelatina) del idle 1 del Kromi base, para medir los cuadros nuevos igual que siempre.
+let fluidSheet = null;
+const fluidCache = {};
+export let kromiGelSide = 0;
+function cutFrames(img, list, extra = {}) {
+  return list.map((f) => {
+    const cv = canvas(f.w, f.h);
+    cv.getContext('2d').drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+    const o = { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, ...extra };
+    if (f.mouthX !== undefined) {
+      o.mx = f.mouthX; o.my = f.mouthY;
+      // la boca abierta (cavidad + vórtice) queda fuera del teñido de la gelatina
+      o.guard = { x: f.anchorX + f.mouthX, y: f.anchorY + f.mouthY, rx: f.bw * 0.3, ry: f.bw * 0.3 };
+    }
+    return o;
+  });
+}
+async function loadFluid() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'kromi-fluid-atlas.json'), loadImage(BASE + 'kromi-fluid-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('kromi-fluid-atlas no disponible');
+    fluidSheet = { meta: await res.json(), img };
+  } catch (e) {
+    fluidSheet = null;
+    if (DEBUG) console.warn('[assets] falta kromi-fluid-atlas: Ulti y movimiento usan los cuadros antiguos', e);
+  }
+}
+export const hasFluid = () => !!fluidSheet;
+// id de disfraz ('none' = base) → { inhale, mouth, run_lean, …, refSide } | null. sel: teñido selectivo.
+export function fluidAtlas(id) {
+  if (!fluidSheet) return null;
+  const key = id || 'none';
+  if (key in fluidCache) return fluidCache[key];
+  const rows = fluidSheet.meta.rows[key];
+  if (!rows) return (fluidCache[key] = null);
+  const out = { refSide: fluidSheet.meta.refSide };
+  for (const [st, list] of Object.entries(rows)) out[st] = cutFrames(fluidSheet.img, list, { sel: true });   // tinte selectivo estricto (también en el base)
+  return (fluidCache[key] = out);
+}
+// √(área de gelatina menta) del idle 1 del atlas base (una sola lectura de píxeles al cargar)
+function measureGel(f) {
+  try {
+    const d = f.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, f.w, f.h).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+      if (c <= 40 || 0.299 * r + 0.587 * g + 0.114 * b <= 80) continue;
+      // mismo criterio que el recortador (scripts/slice-v1-animations-world3.mjs → isMint): tono 120°–185°
+      const h = ((mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4) * 60 + 360) % 360;
+      if (h > 120 && h < 185) n++;
+    }
+    return Math.sqrt(n);
+  } catch { return 0; }
+}
+
+// sanctuary-npcs-atlas: compañeros del Santuario Vivo con 5 cuadros (breathe, takeoff, hop, wave, celebrate)
+export let npcAtlas = null;   // { npc_brush_elder: { breathe: [f], … } } | null
+async function loadNpcAtlas() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'sanctuary-npcs-atlas.json'), loadImage(BASE + 'sanctuary-npcs-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('sanctuary-npcs-atlas no disponible');
+    const meta = await res.json(), out = {};
+    for (const [id, states] of Object.entries(meta.chars)) {
+      out[id] = {};
+      for (const [st, list] of Object.entries(states)) out[id][st] = cutFrames(img, list);
+    }
+    npcAtlas = out;
+  } catch (e) {
+    npcAtlas = null;
+    if (DEBUG) console.warn('[assets] falta sanctuary-npcs-atlas: compañeros estáticos', e);
+  }
+}
+
+// world3-atlas: los 3 enemigos de la Fortaleza de Obsidiana y Lord Monocromo. Cada personaje queda en
+// atlases[id] con el mismo formato que el resto (estado → cuadros, refW) para enemies.js / animator.js.
+export const WORLD3_IDS = ['escudero_bisel', 'tejedor_cromatico', 'cazador_relampago', 'lord_monocromo'];
+async function loadWorld3() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'world3-atlas.json'), loadImage(BASE + 'world3-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('world3-atlas no disponible');
+    const meta = await res.json();
+    for (const [id, ch] of Object.entries(meta.chars)) {
+      const out = {};
+      for (const [st, list] of Object.entries(ch.states)) out[st] = cutFrames(img, list);
+      if (!out.move && out.hover) out.move = out.hover;
+      out.refW = out.move[0].bw || out.move[0].w * 0.8;
+      atlases[id] = out;
+    }
+    atlases.centinela = atlases.escudero_bisel;   // el Centinela de Cuarzo Negro es un Escudero gigante
+  } catch (e) {
+    for (const id of WORLD3_IDS) atlases[id] = null;
+    atlases.centinela = null;
+    if (DEBUG) console.warn('[assets] falta world3-atlas: el Mundo 3 usa el dibujo procedural', e);
+  }
+}
+
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
-  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas)]);
+  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadNpcAtlas(), loadWorld3()]);
   const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
@@ -290,6 +392,7 @@ export async function loadAssets(pixelRatio) {
   await atlasP;
   await vfxP;
   kromiAtlas = atlases.kromi;
+  if (kromiAtlas) kromiGelSide = measureGel(kromiAtlas.idle[0]);
   if (DEBUG && !logoImg) console.warn('[assets] falta logo-cartoon.webp: se usa el logo de respaldo');
   for (const [k, img] of loaded) {
     if (!img) {

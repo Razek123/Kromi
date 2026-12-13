@@ -2,6 +2,8 @@
 // constantes de versión/recompensas, validación de username y el estado de la sesión activa.
 // firebaseConfig.js re-exporta las constantes; el SDK de Firebase solo se descarga tras el splash.
 
+import { LOCAL_DEV } from './localDev.js';
+
 export const APP_VERSION = '2.0.0-beta.1';
 export const IS_OFFICIAL_LAUNCH = false;
 export const FOUNDER_REWARDS = ['skin_beta_founder', 'power_prisma_founder', 'badge_beta_20'];
@@ -86,7 +88,8 @@ export function forgetAccess() { try { localStorage.removeItem(ACCESS_KEY); } ca
 const MOCK_KEY = 'kromi_beta_mock_on';
 export const PREVIEW = import.meta.env.VITE_BETA_PREVIEW === '1';
 const flag = () => { try { return localStorage.getItem(MOCK_KEY) === '1'; } catch { return false; } };
-export const MOCK = PREVIEW || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
+// Sandbox Local v1.0 (localDev.js): también usa el simulador (nada viaja a Firebase)
+export const MOCK = PREVIEW || LOCAL_DEV || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
 export function setMockMode(on) { try { on ? localStorage.setItem(MOCK_KEY, '1') : localStorage.removeItem(MOCK_KEY); } catch { /* nada */ } }
 export const authApi = () => (MOCK ? import('./betaMock.js') : import('./betaAuthService.js'));
 export const feedbackApi = () => (MOCK ? import('./betaMock.js') : import('./betaFeedbackService.js'));

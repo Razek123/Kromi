@@ -305,17 +305,22 @@ export function clearProjectiles() { pool.clear(); ink.clear(); beam.active = fa
 // ---------- Proyectiles enemigos: bolas de tinta (kind 0) y esquirlas de cristal (kind 1, Mundo 2) ----------
 const ink = new Pool(LIMITS.ink, () => ({ x: 0, y: 0, vx: 0, vy: 0, r: 10, life: 0, dmg: 0, t: 0, kind: 0 }));
 const SHARD = '#C9B6FF', SHARD_LIGHT = '#EAF6FF';
+// Mundo 3: 2 = orbe dorada (parry) · 3 = Lanza del Vacío (sin parry) · 4 = lanza dorada (parry)
+const AMBER = '#FFB82E', AMBER_LIGHT = '#FFE7A3';
+export const INK_ORB = 2, INK_SPEAR = 3, INK_SPEAR_GOLD = 4;
 
 export function fireInk(x, y, dx, dy, speed, dmg, kind = 0) {
   const b = ink.get();
   if (!b) return;
   b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind;
+  if (kind >= 2) { b.r = kind === 2 ? 12 : 9; b.life = 3.2; burst(x, y, kind === 3 ? '#3A2F5C' : AMBER, 5, 150, { size: 3.5, life: 0.25 }); return; }
   if (kind) { burst(x, y, SHARD, 5, 150, { size: 3.5, life: 0.25 }); burst(x, y, '#ffffff', 2, 110, { kind: 1, size: 7, life: 0.25 }); return; }
   burst(x, y, COLORS.ink, 6, 140, { size: 4, life: 0.3 });
   burst(x, y, '#9B5DE5', 3, 110, { size: 3, life: 0.25 });
 }
 
 function inkSplat(b) {
+  if (b.kind >= 2) { burst(b.x, b.y, b.kind === 3 ? '#3A2F5C' : AMBER, 8, 170, { size: 3.5, life: 0.3 }); return; }
   if (b.kind) {   // la esquirla se hace añicos (no deja charco)
     burst(b.x, b.y, SHARD, 7, 170, { size: 3.5, life: 0.3 });
     burst(b.x, b.y, '#ffffff', 2, 120, { kind: 1, size: 7, life: 0.3 });
@@ -333,12 +338,12 @@ export function updateInk(dt) {
     const b = it[i];
     b.life -= dt; b.t += dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (Math.random() < 0.35) emit(b.x, b.y, b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
+    if (Math.random() < 0.35) emit(b.x, b.y, b.kind >= 2 ? (b.kind === 3 ? '#3A2F5C' : AMBER) : b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
     let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4) || hitsProp(b.x, b.y + 10, 4);
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
       const sr = player.r * 1.35 + b.r;   // el Dash "traga" con un margen generoso
-      if (player.dashT > 0 && parryUnlocked() && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
+      if (player.dashT > 0 && b.kind !== 3 && (parryUnlocked() || b.kind >= 2) && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
       if (dx * dx + dy * dy < rr * rr) {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         hurtPlayer(b.dmg, b.vx / sp, b.vy / sp, 1.2);
@@ -354,6 +359,7 @@ export function drawInk(ctx) {
   for (let i = 0; i < ink.count; i++) floorShadow(ctx, it[i].x, it[i].y + 18, it[i].r * 0.9, it[i].r * 0.35);
   for (let i = 0; i < ink.count; i++) {
     const b = it[i], r = b.r, w = 1 + 0.12 * Math.sin(b.t * 22);
+    if (b.kind >= 2) { drawW3Bolt(ctx, b); continue; }
     if (b.kind) { drawShard(ctx, b); continue; }
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -369,6 +375,29 @@ export function drawInk(ctx) {
     ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.38, r * 0.34, r * 0.18, -0.5, 0, TAU); ctx.fill();
     ctx.restore();
   }
+}
+
+// Mundo 3: orbe dorada (con aro blanco que avisa «¡dashea!») y lanzas (oscura sin parry / dorada con parry)
+function drawW3Bolt(ctx, b) {
+  const r = b.r;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
+  if (b.kind === 2) {
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = AMBER; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = AMBER_LIGHT; ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.3, r * 0.38, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(b.t * 14);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.45, 0, TAU); ctx.stroke();
+  } else {
+    ctx.rotate(Math.atan2(b.vy, b.vx));
+    ctx.beginPath(); ctx.moveTo(r * 2.6, 0); ctx.lineTo(-r * 0.4, -r * 0.62); ctx.lineTo(-r * 1.8, 0); ctx.lineTo(-r * 0.4, r * 0.62); ctx.closePath();
+    ctx.fillStyle = b.kind === 3 ? '#2A2342' : AMBER; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = b.kind === 3 ? '#6B5FA0' : AMBER_LIGHT;
+    ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(-r * 0.3, -r * 0.3); ctx.lineTo(-r * 0.6, 0); ctx.closePath(); ctx.fill();
+    if (b.kind === 4) { ctx.globalAlpha = 0.5 + 0.4 * Math.sin(b.t * 14); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 2.6, r * 1.2, 0, 0, TAU); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 
 // Esquirla de cristal: rombo alargado lila con faceta clara, gira un poco al volar

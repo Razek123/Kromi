@@ -3,6 +3,7 @@
 //  Reina). Con ★ se abre ★★ (+20 % vida de enemigos, +25 % Esencia/XP) y con ★★ se abre ★★★ (+35 %, +50 %).
 //  Cada estrella se gana venciendo al jefe del mundo con ese nivel elegido; se puede repetir siempre.
 //  El nivel elegido se aplica a todas las incursiones del mundo (Grietas, Asalto y Jefe / Jardín).
+//  v1.0: Fortaleza de Obsidiana → Lord Monocromo, y ★★★★ Pesadilla (opcional) en los 3 mundos.
 //  Hitos del Abismo: oleadas 5, 10, 15, 20 y 25 dan, la primera vez, Esencia + Gemas Beta + Puntos de Rango.
 import { save, markDirty } from './storage.js';
 
@@ -11,15 +12,20 @@ export const MASTERY_LV = [
   { stars: '★', enemy: 1, reward: 1, txt: 'Normal' },
   { stars: '★★', enemy: 1.2, reward: 1.25, txt: '+20 % enemigos · +25 % Esencia/XP' },
   { stars: '★★★', enemy: 1.35, reward: 1.5, txt: '+35 % enemigos · +50 % Esencia/XP' },
+  // v1.0 — Modo Pesadilla (opcional): se abre en cada mundo con su ★★★ y tras vencer a Lord Monocromo
+  { stars: '★★★★', enemy: 1.7, reward: 2, txt: 'Pesadilla · +70 % enemigos · ×2 Esencia/XP', nightmare: true },
 ];
 export const MASTERY_WORLDS = {
   pradera: { name: 'Pradera Prisma', boss: 'El Tintero Mayor', win: 'boss' },
   jardin: { name: 'Jardín de Cristal', boss: 'la Reina de Cristal', win: 'garden' },
+  fortaleza: { name: 'Fortaleza de Obsidiana', boss: 'Lord Monocromo', win: 'fortress' },
 };
-export const worldOfMode = (m) => (m === 'garden' ? 'jardin' : m === 'assault' || m === 'boss' || m === 'rift' ? 'pradera' : null);
+export const worldOfMode = (m) => (m === 'fortress' ? 'fortaleza' : m === 'garden' ? 'jardin' : m === 'assault' || m === 'boss' || m === 'rift' ? 'pradera' : null);
 export const stars = (w) => save.mastery[w] || 0;
 // Nivel jugable más alto: el siguiente a las estrellas ganadas (sin ★ aún: solo el nivel 1)
-export const maxLevel = (w) => Math.min(3, stars(w) + 1);
+export const maxLevel = (w) => (nightmareOpen(w) ? 4 : Math.min(3, stars(w) + 1));
+// ★★★★ Pesadilla: con ★★★ en ese mundo y Lord Monocromo vencido
+export const nightmareOpen = (w) => save.monocromo && stars(w) >= 3;
 export const selLevel = (w) => Math.max(1, Math.min(maxLevel(w), save.masterySel[w] || 1));
 export function setLevel(w, l) {
   if (!MASTERY_WORLDS[w] || l < 1 || l > maxLevel(w)) return false;

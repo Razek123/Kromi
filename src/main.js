@@ -19,6 +19,8 @@ import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePorta
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
+import { initDevChip } from './devPanel.js';
+import { fort } from './hazards.js';
 import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
 import { runSplash } from './splash.js';
@@ -177,6 +179,7 @@ setDungeonHooks({
       const mk = dungeon.mastery?.reward || 1;
       if (d === 'assault') addXp(Math.round(XP.assault * mk));
       if (d === 'garden') addXp(Math.round(XP.garden * mk));
+      if (d === 'fortress') addXp(Math.round(XP.garden * 1.3 * mk));
       if (d === 'boss') { syncBossPortal(); addSeasonXp('boss'); addRank('boss'); }
     } else if (name === 'purify') addXp(XP.rift);
     else if (name === 'abyssWave') { addXp(XP.abyssWave); addSeasonXp('abyssWave'); addRank('wave'); }
@@ -185,7 +188,7 @@ setDungeonHooks({
       save.gems += d.gems; addRank('wave', d.rankWaves); writeSave();
       showToast(`🏆 HITO · OLEADA ${d.wave}`, `+${d.ess} Esencia · +${d.gems} Gemas Beta · +${d.rankWaves * 6} Puntos de Rango`, 3.2);
     }
-    else if (name === 'queen') { addSeasonXp('boss'); addRank('boss'); }
+    else if (name === 'queen' || name === 'lord') { addSeasonXp('boss'); addRank('boss'); }
   },
 });
 
@@ -194,8 +197,9 @@ function syncMusic() {
   const fight = state === 'play' && dungeon.active;
   const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
   if (fight && dungeon.bossFight && dungeon.state === 'pre') return;   // el tema de Jefe arranca con su entrada
-  setMusic(fight ? (dungeon.bossFight || bossRoom ? 'boss' : 'combat') : 'calm');
-  if (fight && (dungeon.bossFight || dungeon.queen)) setBossPhase2(!!(dungeon.boss || dungeon.queen)?.p2);
+  const forge = dungeon.mode === 'fortress';   // Mundo 3: forja synth-arcade
+  setMusic(fight ? (dungeon.bossFight || bossRoom ? (forge ? 'forgeBoss' : 'boss') : forge ? 'forge' : 'combat') : 'calm');
+  if (fight && (dungeon.bossFight || dungeon.queen || dungeon.foe)) setBossPhase2(!!(dungeon.boss || dungeon.queen || dungeon.foe)?.p2);
 }
 
 // ---------- Pausa y tienda ----------
@@ -222,7 +226,7 @@ function openPause() {
   setAudioPaused(true);
   const m = dungeon.active ? dungeon.mode : 'adventure';
   const stats = m === 'abyss' ? `Abismo Infinito · Oleada <b>${dungeon.wave + 1}</b> · Récord <b>${save.abyssBest}</b>`
-    : m === 'assault' || m === 'garden' ? `${m === 'garden' ? 'Jardín de Cristal' : 'Asalto Rápido'} · Sala <b>${Math.min(ROUTE.length, dungeon.wave + 1)}/${ROUTE.length}</b>${dungeon.mastery?.lvl > 1 ? ` · Maestría <b>${MASTERY_LV[dungeon.mastery.lvl].stars}</b>` : ''}`
+    : m === 'assault' || m === 'garden' || m === 'fortress' ? `${m === 'fortress' ? 'Fortaleza de Obsidiana' : m === 'garden' ? 'Jardín de Cristal' : 'Asalto Rápido'} · Sala <b>${Math.min(ROUTE.length, dungeon.wave + 1)}/${ROUTE.length}</b>${dungeon.mastery?.lvl > 1 ? ` · Maestría <b>${MASTERY_LV[dungeon.mastery.lvl].stars}</b>` : ''}`
     : m === 'boss' ? 'Jefe: <b>El Tintero Mayor</b>' : '';
   showPause({
     music: save.music, sfx: save.sfx, fragments: save.fragments.length, total: FRAGMENT_TOTAL,
@@ -283,7 +287,8 @@ async function goHome() {
 }
 
 // JUGAR desde el Santuario. at: centro del iris (Kromi en su pedestal, px CSS)
-async function startMode(mode, at) {
+// extra: datos del panel DEV v1.0 (p. ej. { dev: { room: 6, lordHp: 0.6 } }); vacío en el juego normal
+async function startMode(mode, at, extra = null) {
   if (homeBusy || dungeon.busy || state !== 'lobby') return;
   const begin = () => {
     closeLobby();
@@ -305,7 +310,7 @@ async function startMode(mode, at) {
     homeBusy = false;
     return;
   }
-  enterDungeon({ lobby: true, mode, boss: mode === 'boss', x: player.x, y: player.y - 140 }, { at, onSwap: begin });
+  enterDungeon({ lobby: true, mode, boss: mode === 'boss', x: player.x, y: player.y - 140, ...(extra || {}) }, { at, onSwap: begin });
 }
 
 // Tras vencer al jefe (en Aventura o desde el Santuario) el Portal Dorado queda como flor dorada
@@ -338,6 +343,7 @@ initOrientation((blocked) => {
   }
 });
 initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory() });
+initDevChip();   // chip DEV en partida (solo Sandbox Local)
 addEventListener('keydown', (e) => {
   if (isTyping(e) || feedbackOpen()) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }
@@ -562,8 +568,8 @@ function buildDrawList() {
     player.sortY = kromiBaseY(player);
     push(player);
     if (beam.active) {
-      // El rayo sale del pecho: si apunta hacia arriba va detrás de Kromi, si no, delante
-      beamEnt.sortY = player.sortY + (player.aimY < -0.2 ? -0.5 : 0.5);
+      // El Rayo sale de la boca
+      beamEnt.sortY = player.sortY + 0.5;   // v1.0: nace en la boca (cara al frente): siempre delante de Kromi
       push(beamEnt);
     }
   }
@@ -609,4 +615,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 if (DEBUG) window.__kromi = { altars, gates, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
-  run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState, beam };
+  run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState, beam, fort };

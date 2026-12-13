@@ -28,6 +28,8 @@ import { sfxHit, sfxKill } from './audio.js';
 import { initBoss, updateBoss, drawBoss, drawBossShadow } from './boss.js';
 import { initQueen, updateQueen, queenShieldAbsorb } from './queen.js';
 import { hitStop } from './fx.js';
+import { initW3, updateW3, w3Absorb, w3Killed, drawSiphon, drawSiphonShadow } from './fortressFoes.js';
+import { initLord, updateLord, lordAbsorb } from './monocromo.js';
 
 export const enemies = [];
 const freeList = [];
@@ -61,6 +63,9 @@ export function spawnEnemy(type, x, y, o = {}) {
   if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
   if (type === 'tintero') initBoss(e);
   else if (type === 'reina') initQueen(e);
+  else if (type === 'lord_monocromo') initLord(e);
+  else if (T.w3) initW3(e);
+  else { e.bs = ''; e.z = 0; }
   enemies.push(e);
   return e;
 }
@@ -68,7 +73,8 @@ export function spawnEnemy(type, x, y, o = {}) {
 export function clearEnemies() { while (enemies.length) freeList.push(enemies.pop()); }
 export function saveEnemies() { const s = enemies.slice(); enemies.length = 0; return s; }
 export function loadEnemies(list) { clearEnemies(); for (const e of list) enemies.push(e); }
-export function aliveCount() { let n = 0; for (const e of enemies) if (e.alive) n++; return n; }
+// Los Sifones del Vacío (objetos destructibles) no cuentan para despejar la sala
+export function aliveCount() { let n = 0; for (const e of enemies) if (e.alive && !e.T.prop) n++; return n; }
 
 // Enemigos del mundo: viven en las zonas corruptas y solo atacan si Kromi se acerca.
 export function initWorldEnemies() {
@@ -95,7 +101,7 @@ export function removeZoneEnemies(z) {
 
 function flushDamage(t) {
   if (t.dmgAcc <= 0) return;
-  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.type === 'reina' ? 2.6 : t.type === 'bruto' ? 1.75 : 1.5;
+  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.type === 'reina' || t.type === 'lord_monocromo' ? 2.8 : t.type === 'bruto' || t.type === 'centinela' ? 1.9 : 1.5;
   damageNumber(t.x + (t.type === 'tintero' ? rand(-30, 30) : 0), t.y - t.r * up, t.dmgAcc, t.dmgColor, t.dmgAcc >= 30);
   t.dmgAcc = 0;
 }
@@ -134,6 +140,8 @@ export function updateEnemies(dt, pl, mode) {
 
     if (e.type === 'tintero') { e.aggro = true; updateBoss(e, dt, pl); continue; }
     if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
+    if (e.type === 'lord_monocromo') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLord(e, dt, pl); continue; }
+    if (T.w3 && updateW3(e, dt, pl)) continue;   // Mundo 3: Escudero, Tejedor, Cazador, Centinela y Sifón
     if (e.stun > 0) {   // aturdido por la embestida de Kromi (o congelado por Cristalización): quieto y sin pegar
       e.stun -= dt; e.frozen = Math.max(0, e.frozen - dt); e.burstLeft = 0; e.tell = 0; e.kingTell = 0; e.goT = e.recT = 0; e.lunge = false;
       const k = 1 - Math.exp(-6 * dt);
@@ -280,6 +288,8 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (preHook) amt = preHook(t, amt, o);
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
   if (t.qshield > 0) amt = queenShieldAbsorb(t, amt, o);   // Escudo de Cristal de la Reina (×2 con Reacciones)
+  if (t.type === 'lord_monocromo') amt = lordAbsorb(t, amt, o);   // Robo de Paleta / interrupción del Colapso
+  else if (t.T.w3 || o.elem) amt = w3Absorb(t, amt, dx, dy, o);  // escudo frontal y aura del Tejedor
   t.hp -= amt;
   t.flash = 1;
   t.an.hurtT = 0.15;   // frame de golpe (no interrumpe un aviso de ataque)
@@ -319,6 +329,7 @@ function killEnemy(t, color, o = {}) {
   sparkles(t.x, t.y, 6, 280);
   addShake(big ? 0.45 : 0.32);
   haptic(18);
+  if (t.T.w3) w3Killed(t, o);
   onKill?.(t);
 }
 
@@ -351,6 +362,7 @@ export function enemyTop(t) {
 
 export function drawEnemyShadow(ctx, t) {
   if (t.type === 'tintero') { drawBossShadow(ctx, t); return; }
+  if (t.type === 'sifon') { drawSiphonShadow(ctx, t); return; }
   const s = Math.max(0.01, easeOutBack(t.grow)) * (t.alive ? 1 : t.an.alpha);
   const k = t.type === 'bruto' ? 1.15 : 1;
   floorShadow(ctx, t.x, enemyBaseY(t), t.r * k * s, t.r * 0.28 * k * s);
@@ -370,6 +382,7 @@ const tellAmt = (t) => (t.tell > 0 ? Math.sin((1 - t.tell / (t.tellDur || 1)) * 
 // telegrafiar (los cuadros ya se inflan: la escala extra es solo un toque) y se desvanece al morir.
 export function drawEnemy(ctx, t, time, player) {
   if (t.type === 'tintero') { drawBoss(ctx, t, time); return; }
+  if (t.type === 'sifon') { drawSiphon(ctx, t, time); return; }
   const fr = enemyFrame(t);
   if (!fr) { drawEnemySprite(ctx, t, time, player); return; }
   const tell = tellAmt(t), inflate = tell * 0.3, live = t.alive;
@@ -380,7 +393,7 @@ export function drawEnemy(ctx, t, time, player) {
   const W = fr.w * k, H = fr.h * k, X = -fr.ax * k, Y = -fr.ay * k;
   const A0 = live ? 1 : t.an.alpha;
   ctx.save();
-  ctx.translate(t.x + (tell ? Math.sin(time * 70) * 1.5 : 0), enemyBaseY(t) + t.r * 0.04);
+  ctx.translate(t.x + (tell ? Math.sin(time * 70) * 1.5 : 0), enemyBaseY(t) + t.r * 0.04 - (t.z || 0));   // z: salto de Lord Monocromo
   ctx.scale(t.face * sx, sy);
   ctx.globalAlpha = A0;
   ctx.drawImage(fr.cv, X, Y, W, H);

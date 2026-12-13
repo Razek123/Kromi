@@ -423,9 +423,9 @@ function buildChunk(i, j) {
   const ground = groundTile();
   if (ground) {
     // Suelo pintado: patrón anclado al origen del mundo (sin costuras entre chunks)
-    c.fillStyle = tilePattern(c, ground, GRASS_TILE_SIZE);
+    c.fillStyle = tilePattern(c, ground, groundSize());
     c.fillRect(x0, y0, CH, CH);
-    drawPaths(c, x0, y0);
+    if (!obsidianSkin()) drawPaths(c, x0, y0);   // la Fortaleza no tiene caminos de piedra con musgo
     // Capa corrupta ENCIMA del pasto y la piedra: la textura se sigue viendo
     for (const d of deco) if (d.type === 'zone' && !d.purified) drawZoneOverlay(c, d);
   } else {
@@ -478,10 +478,41 @@ export function setWorldResolution(k) {
 
 // ---------- Piel de la arena (Mundo 2: Jardín de Cristal) ----------
 // La arena es una sola: el Jardín la "viste" con suelo de cristal y cristales en lugar de arbustos.
+// Mundo 3 (Fortaleza de Obsidiana): baldosas hexagonales de pizarra/obsidiana (#161426, #232136,
+// #4A496A) con canales de ámbar-oro (#FFB82E) entre ellas. Tile procedural sin costuras, se genera una vez.
 let arenaSkin = 'pradera';
 const CRYSTAL_FLOOR = '#B9AEE0';
 const crystalSkin = () => M.id === 'arena' && arenaSkin === 'crystal';
-const groundTile = () => (crystalSkin() ? crystalTile : grassTile);
+const obsidianSkin = () => M.id === 'arena' && arenaSkin === 'obsidian';
+const groundTile = () => (obsidianSkin() ? obsidianTile() : crystalSkin() ? crystalTile : grassTile);
+const groundSize = () => (obsidianSkin() ? HEX.s * 3 : GRASS_TILE_SIZE);
+const HEX = { s: 36, px: 2 };   // lado del hexágono (unidades del mundo) y resolución del tile
+let obsTile = null;
+function obsidianTile() {
+  if (obsTile) return obsTile;
+  const s = HEX.s * HEX.px, W = s * 3, H = Math.round(Math.sqrt(3) * s), h = H / 2;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#C27A10'; c.fillRect(0, 0, W, H);   // canal de ámbar (fondo entre baldosas)
+  const hex = (cx, cy, r) => { c.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } c.closePath(); };
+  // Hexágonos de lado plano: columnas cada 1,5 s, las impares desplazadas media altura
+  const cells = [];
+  for (let col = -1; col <= 2; col++) for (let row = -1; row <= 1; row++) cells.push([col * 1.5 * s, row * H + (col & 1 ? h : 0), col & 1]);   // 2 tonos: el tile repite cada 2 columnas
+  for (const [x, y] of cells) { hex(x, y, s - 2 * HEX.px); c.fillStyle = '#FFB82E'; c.fill(); }   // brillo del canal
+  for (const [x, y, k] of cells) {
+    hex(x, y, s - 5 * HEX.px);
+    c.fillStyle = k === 0 ? '#232136' : '#161426'; c.fill();
+    c.lineWidth = 3 * HEX.px; c.strokeStyle = '#0E0C1A'; c.stroke();
+    // bisel claro arriba a la izquierda y faceta
+    c.beginPath();
+    for (let i = 3; i <= 5; i++) { const a = (i / 6) * TAU; c.lineTo(x + Math.cos(a) * (s - 9 * HEX.px), y + Math.sin(a) * (s - 9 * HEX.px)); }
+    c.lineWidth = 2.5 * HEX.px; c.strokeStyle = '#4A496A'; c.stroke();
+    if (k === 1) { c.fillStyle = 'rgba(74,73,106,0.35)'; c.beginPath(); c.moveTo(x - s * 0.35, y - s * 0.1); c.lineTo(x, y - s * 0.45); c.lineTo(x + s * 0.12, y - s * 0.3); c.closePath(); c.fill(); }
+  }
+  obsTile = cv;
+  return cv;
+}
 export function setArenaSkin(id) {
   if (arenaSkin === id) return;
   arenaSkin = id;
@@ -495,11 +526,12 @@ const OUT_CELL = 150;
 let outPat = null, outPatSrc = null;
 function drawOutside(ctx, x0, y0, x1, y1) {
   const ground = groundTile();
-  if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, GRASS_TILE_SIZE); }
+  if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, groundSize()); }
   ctx.fillStyle = (ground && outPat) || (crystalSkin() ? CRYSTAL_FLOOR : COLORS.hedge);
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.fillStyle = 'rgba(35,33,54,0.34)';
+  ctx.fillStyle = obsidianSkin() ? 'rgba(10,8,20,0.55)' : 'rgba(35,33,54,0.34)';
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (obsidianSkin()) return;   // la Fortaleza: solo obsidiana apagada fuera de los muros
   const bush = sprites[crystalSkin() ? 'crystalProp' : BIOME.props.cover];
   const i0 = Math.floor((x0 - 80) / OUT_CELL), i1 = Math.floor((x1 + 80) / OUT_CELL);
   const j0 = Math.floor((y0 - 40) / OUT_CELL), j1 = Math.floor((y1 + 140) / OUT_CELL);

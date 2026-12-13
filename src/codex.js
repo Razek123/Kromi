@@ -7,6 +7,7 @@ import { save } from './storage.js';
 import { spriteThumb, imgOr } from './assets.js';
 import { sfxTap } from './audio.js';
 import { ROUTES, ROUTE_IDS, ENDINGS } from './data/routes.js';
+import { FORT_REWARDS } from './data/fortress.js';
 
 const BEASTS = [
   { id: 'gotero', name: 'Gotero', sprite: 'gotero', txt: 'Gota veloz que persigue sin descanso. Rápido pero frágil.' },
@@ -15,7 +16,20 @@ const BEASTS = [
   { id: 'tintero', name: 'El Tintero Mayor', sprite: 'tintero', txt: 'Jefe de la Gran Mancha. Golpea el suelo, embiste e invoca Goteros.', boss: true },
   { id: 'prismato', name: 'Prismato', sprite: 'prismato', txt: 'Mundo 2. Tinta cristalizada: guarda distancia y dispara ráfagas de 2 esquirlas.' },
   { id: 'reina', name: 'La Reina de Cristal', sprite: 'reina', txt: 'Jefa del Jardín. Rayo Prisma con carril de aviso y, furiosa, una Nova de esquirlas.', boss: true },
+  // v1.0 — Mundo 3: Fortaleza de Obsidiana
+  { id: 'escudero_bisel', name: 'Escudero Bisel', sprite: 'escudero_bisel', txt: 'Mundo 3. Su escudo frontal bloquea tus disparos. Atácalo por la espalda o rómpelo con una Reacción.' },
+  { id: 'tejedor_cromatico', name: 'Tejedor Cromático', sprite: 'tejedor_cromatico', txt: 'Mundo 3. Teje orbes doradas (¡trágatelas con el Dash!) y protege a sus vecinos del color de su núcleo.' },
+  { id: 'cazador_relampago', name: 'Cazador Relámpago', sprite: 'cazador_relampago', txt: 'Mundo 3. Marca una X ámbar, aparece encima y dispara un abanico de 3 agujas.' },
+  { id: 'centinela', name: 'Centinela de Cuarzo Negro', sprite: 'escudero_bisel', txt: 'Mini-jefe de la Fortaleza. Escudo gigante, embestidas y ondas sísmicas de cuarzo.', boss: true },
+  { id: 'lord_monocromo', name: 'Lord Monocromo', sprite: 'lord_monocromo', txt: 'Señor de la Fortaleza. Martillo Bisel, Lanzas del Vacío, Robo de Paleta y el temible Colapso de Color.', boss: true },
 ];
+// v1.0 — Final Verdadero (Fortaleza de Obsidiana)
+function trueEnding() {
+  const got = save.trueEnding, E = FORT_REWARDS.ending;
+  const title = save.titles.includes('arquitecto') ? `<i>Título: ${FORT_REWARDS.title}</i>` : '';
+  return `<div class="frag end ${got ? '' : 'lock'}" style="--c:#FFB82E"><div class="pic">🌈</div><div class="t"><b>${got ? '★ FINAL VERDADERO · ' + E.title : '??? · Final Verdadero'}</b>
+    <span>${got ? E.txt : 'Vence a Lord Monocromo en la Fortaleza de Obsidiana.'}</span>${title}</div></div>`;
+}
 // Títulos de los fragmentos (el texto vive en lore.js)
 const FRAG_TITLES = { totem0: 'Tótem del Rocío', totem1: 'Tótem del Latido', totem2: 'Tótem de la Lluvia', rift0: 'Primera Grieta', rift1: 'Segunda Grieta' };
 
@@ -64,7 +78,7 @@ function render() {
       const got = save.endings.includes(id), R = ROUTES[id], E = ENDINGS[id];
       return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, R.icon)}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;
-    }).join('');
+    }).join('') + trueEnding();
   } else {
     body.innerHTML = BEASTS.map((B) => {
       const n = save.kills[B.id] || 0, seen = n > 0, src = thumb(B.sprite);

@@ -15,6 +15,8 @@ export const JELLY = [
   { id: 'prism', name: 'Prisma Iridiscente', cost: 150, hue: 0, squeeze: 0.45, sat: 1.05, light: 1.02, cycle: true, swatch: 'conic-gradient(#FF6B81,#FFC93C,#57D9A3,#3CC8F4,#A98BFF,#FF6B81)' },
   // Temporada 0 (carril Gratis del Pase): no se compran, se reclaman en TEMPORADA
   { id: 'obsidiana_ambar', name: 'Obsidiana Ámbar', cost: 0, season: { lv: 5, lane: 'free' }, hue: 32, squeeze: 0.3, sat: 1.15, light: 0.72, swatch: 'linear-gradient(135deg,#2B2140 0 38%,#FFB13C 100%)' },
+  // v1.0 — Recompensa exclusiva de la Fortaleza de Obsidiana (vencer a Lord Monocromo)
+  { id: 'forja_solar', name: 'Forja Solar', cost: 0, reward: 'monocromo', hue: 36, squeeze: 0.28, sat: 1.3, light: 0.96, swatch: 'linear-gradient(135deg,#161426 0 30%,#FFB82E 62%,#FFE7A3 100%)' },
   { id: 'galaxia_neon', name: 'Galaxia Neón', cost: 0, season: { lv: 12, lane: 'free' }, hue: 292, squeeze: 0.55, sat: 1.25, light: 0.98, swatch: 'radial-gradient(circle at 32% 30%,#fff 0 6%,#FF6BF2 14%,#7B3CFF 58%,#1B1240)' },
 ];
 
@@ -44,11 +46,12 @@ export const equipped = (kind, id) => (kind === 'color' ? save.cos.color : save.
 // Los sets de Logro no se compran: se ganan (quien tenía el accesorio antiguo conserva su set).
 // Lo de Temporada (gelatinas y disfraces con `season`) tampoco: se reclama en el Pase.
 const itemOf = (kind, id) => (kind === 'color' ? jellyById(id) : costumeById(id));
-export const locked = (kind, id) => !owned(kind, id) && (!!itemOf(kind, id).season || (kind === 'set' && !!costumeById(id).goal));
+export const locked = (kind, id) => !owned(kind, id) && (!!itemOf(kind, id).season || !!itemOf(kind, id).reward || (kind === 'set' && !!costumeById(id).goal));
 export const seasonLock = (kind, id) => (locked(kind, id) ? itemOf(kind, id).season || null : null);
 // Texto del requisito de algo bloqueado (Logro o Pase de Temporada)
 export function lockHint(kind, id) {
   const it = itemOf(kind, id);
+  if (it.reward === 'monocromo') return 'Vence a Lord Monocromo (Mundo 3)';
   if (it.season) return `Pase de Temporada · Nivel ${it.season.lv}${it.season.lane === 'prem' ? ' Premium' : ''}`;
   return it.goal?.hint || '';
 }
@@ -89,6 +92,12 @@ export function checkCostumeGoals() {
   }
   if (any) writeSave();
   return any;
+}
+// Recompensa de gelatina (Forja Solar): queda en el Vestidor, sin equiparla a la fuerza
+export function grantJelly(id) {
+  if (save.cos.colors.includes(id)) return false;
+  save.cos.colors.push(id); writeSave();
+  return true;
 }
 export const freshCostumes = () => save.cos.fresh.length > 0;
 export function seeCostumes() { if (save.cos.fresh.length) { save.cos.fresh = []; writeSave(); } }

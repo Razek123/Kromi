@@ -11,22 +11,23 @@ import { OUT } from './render/toon.js';
 
 const MAX = 14;
 export const INK_SLOW = 0.75;
-const pools = Array.from({ length: MAX }, () => ({ on: false, x: 0, y: 0, r: 0, t: 0, life: 0, seed: 0 }));
+const pools = Array.from({ length: MAX }, () => ({ on: false, x: 0, y: 0, r: 0, t: 0, life: 0, seed: 0, drain: false }));
 let rate = 1;              // 1 = arena; Aventura menos
 let onClean = null;        // player.js: +2% de carga Arcoíris
 export function setInkRate(k) { rate = k; }
 export function setInkCleanHook(fn) { onClean = fn; }
 
-export function dropInk(x, y, r = rand(34, 46), life = 7) {
+// drain: Tinta Drenante de la Fortaleza (Mundo 3): negro-violeta, frena más y vacía el Medidor Prisma
+export function dropInk(x, y, r = rand(34, 46), life = 7, drain = false) {
   let s = null, oldest = pools[0];
   for (const p of pools) {
     if (!p.on) { s = p; break; }
     if (p.t / p.life > oldest.t / oldest.life) oldest = p;
     // Se funde con un charco vecino en vez de amontonarse
-    if (Math.abs(p.x - x) < p.r * 0.6 && Math.abs(p.y - y) < p.r * 0.4) { p.t = Math.min(p.t, 0.4); p.r = Math.min(64, p.r + 4); return p; }
+    if (Math.abs(p.x - x) < p.r * 0.6 && Math.abs(p.y - y) < p.r * 0.4) { p.t = Math.min(p.t, 0.4); p.r = Math.min(64, p.r + 4); p.drain = p.drain || drain; return p; }
   }
   s = s || oldest;
-  Object.assign(s, { on: true, x, y, r, t: 0, life, seed: rand(0, TAU) });
+  Object.assign(s, { on: true, x, y, r, t: 0, life, seed: rand(0, TAU), drain });
   return s;
 }
 
@@ -43,6 +44,11 @@ const inside = (p, x, y, pad = 0) => {
 // ¿Kromi está pisando tinta? (x, y = sus pies)
 export function inkAt(x, y) {
   for (const p of pools) if (p.on && p.t > 0.25 && inside(p, x, y)) return true;
+  return false;
+}
+// ¿Pisa Tinta Drenante? (Fortaleza de Obsidiana)
+export function drainInkAt(x, y) {
+  for (const p of pools) if (p.on && p.drain && p.t > 0.25 && inside(p, x, y)) return true;
   return false;
 }
 
@@ -79,15 +85,20 @@ export function drawInkPools(ctx, time) {
     const r = p.r * (0.4 + 0.6 * grow), wob = 1 + 0.05 * Math.sin(time * 4 + p.seed);
     ctx.globalAlpha = a;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, r * wob, r * 0.5 / wob, 0, 0, TAU);
-    ctx.fillStyle = COLORS.inkDark; ctx.fill();
+    const dark = p.drain ? '#120E1E' : COLORS.inkDark;
+    ctx.fillStyle = dark; ctx.fill();
     ctx.lineWidth = OUTLINE_W * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
     // Gotitas satélite
     for (let i = 0; i < 3; i++) {
       const ang = p.seed + i * 2.1, d = r * 1.12;
       ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d * 0.5, r * 0.1, 0, TAU);
-      ctx.fillStyle = COLORS.inkDark; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = dark; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
     }
-    ctx.fillStyle = '#5B3F86';
+    if (p.drain) {   // remolino violeta que "chupa" el color
+      ctx.strokeStyle = '#6B3FA8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 0.55, r * 0.22, 0, time * 3 + p.seed, time * 3 + p.seed + 4.2); ctx.stroke();
+    }
+    ctx.fillStyle = p.drain ? '#2B1F45' : '#5B3F86';
     ctx.beginPath(); ctx.ellipse(p.x + r * 0.1, p.y + r * 0.05, r * 0.62, r * 0.26, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#9B5DE5';
     ctx.beginPath(); ctx.ellipse(p.x - r * 0.35, p.y - r * 0.15, r * 0.24, r * 0.07, -0.15, 0, TAU); ctx.fill();

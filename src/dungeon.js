@@ -1,6 +1,8 @@
 // Calabozo de la Grieta de Tinta: transición iris → arena cerrada → 3 oleadas → victoria o derrota.
 // Modos (v2): 'rift' (Grieta del mapa), 'assault' (Asalto Rápido), 'boss' (Jefe) y 'abyss' (Abismo Infinito).
 // Mundo 2 (v3.2): 'garden' (Jardín de Cristal): 7 salas con piel de cristal, Prismatos, colores nuevos y la Reina.
+// Mundo 3 (v1.0): 'fortress' (Fortaleza de Obsidiana): piel de obsidiana, peligros (hazards.js), Altar del
+// Prisma Perdido en la Sala 3, el Centinela de Cuarzo Negro en la Sala 5 y Lord Monocromo en la 7.
 // Los modos lanzados desde el Santuario vuelven al Santuario al terminar.
 // El estado del mundo (muros, props, enemigos, cristales) se guarda al entrar y se restaura al salir.
 import { TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
@@ -13,6 +15,11 @@ import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
 import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
 import { BOSS_INTRO_LOCK } from './data/bosses.js';
+import { FORTALEZA, LORD, HAZARDS, FORT_REWARDS } from './data/fortress.js';
+import { startFortress, stopFortress, updateHazards, drawHazardsGround, drawDarkness, spawnSiphons, clearHazards } from './hazards.js';
+import { drawW3Ground, drawW3Fx } from './fortressFoes.js';
+import { drawLordGround, drawLordFx, devLordPhase } from './monocromo.js';
+import { grantJelly } from './customization.js';
 import { placeAltars, clearAltars, updateAltars, resolveRest } from './events.js';
 import { resetCombo } from './combo.js';
 import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount, removeZoneEnemies, damageEnemy } from './enemies.js';
@@ -73,8 +80,16 @@ function shieldChance() {
 function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
 function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
 const isGarden = () => dungeon.mode === 'garden';
-const roomBoss = () => (isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
-const waveDef = (i) => (dungeon.mode === 'abyss' ? abyssEnemies(i + 1) : roomEnemies(i, isGarden()));
+const isFortress = () => dungeon.mode === 'fortress';
+const roomBoss = () => (isFortress() ? LORD : isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
+const FOE_TYPES = ['bruto', 'manchador', 'prismato', 'gotero', 'escudero_bisel', 'tejedor_cromatico', 'cazador_relampago'];
+function waveDef(i) {
+  if (dungeon.mode === 'abyss') return abyssEnemies(i + 1);
+  if (!isFortress()) return roomEnemies(i, isGarden());
+  const t = roomType(i);
+  if (t === 'boss') return LORD.escort;
+  return t === 'rest' ? {} : FORTALEZA.waves[{ 0: 0, 1: 1, 3: 3, 4: 2, 5: 4 }[i % ROUTE.length]] || FORTALEZA.waves[1];
+}
 const barrelCount = () => BARRELS_PER_ROOM[0] + ((Math.random() * (BARRELS_PER_ROOM[1] - BARRELS_PER_ROOM[0] + 1)) | 0);
 const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
 let worldSnap = null;
@@ -99,13 +114,13 @@ async function transition(swap, at = null) {
 function setupArena() {
   markSeasonRun();   // la barra de XP de Temporada del cierre cuenta desde aquí
   const bossFight = !!dungeon.portal?.boss;
-  const garden = isGarden();
-  setArenaSkin(garden ? 'crystal' : 'pradera');   // Jardín de Cristal: suelo de cristal y cristales de cobertura
+  const garden = isGarden(), fortress = isFortress();
+  setArenaSkin(fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
   setArea('arena');
   resetArena();
   clearWalls();
   // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
-  const cxA = area.w / 2, A = BIOME.arena, cover = garden ? JARDIN.props.cover : BIOME.props.cover;
+  const cxA = area.w / 2, A = BIOME.arena, cover = garden || fortress ? JARDIN.props.cover : BIOME.props.cover;
   for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
   loadProps(bossFight ? [] : A.bushes.map(([x, y, s]) => makeProp(cover, fromEdge(x, area.w), fromEdge(y, area.h), s)));
   clearHearts();
@@ -126,6 +141,8 @@ function setupArena() {
   dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
   if (dungeon.boss && dungeon.mastery?.enemy > 1) { dungeon.boss.max = Math.round(dungeon.boss.max * dungeon.mastery.enemy); dungeon.boss.hp = dungeon.boss.max; }
   dungeon.queen = null; dungeon.queenDown = false;
+  dungeon.foe = null; dungeon.foeDown = false;     // Mundo 3: Centinela (Sala 5) o Lord Monocromo (Sala 7)
+  if (fortress) startFortress(); else stopFortress();
   bossBar(bossFight);
   queue.length = 0;
   applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
@@ -135,7 +152,7 @@ function setupArena() {
   player.facing = 1; player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, player.y);
   dungeon.active = true;
-  dungeon.wave = 0;
+  dungeon.wave = dungeon.portal?.dev?.room || 0;   // panel DEV: saltar directo a una sala (p. ej. el Trono)
   dungeon.cleared = 0;
   dungeon.state = 'pre';      // breve respiro mientras se abre el iris
   dungeon.timer = 0.55;
@@ -151,10 +168,14 @@ function startIntro() {
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   // Cada sala nueva repone barriles hasta 3–6
   if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()));
-  if (type === 'rest') { showBanner('✨ SALA DE DESCANSO', 'Camina hacia uno de los dos altares', 2); return; }
+  if (isFortress()) clearHazards();
+  if (isFortress() && HAZARDS.siphons.rooms.includes(dungeon.wave)) spawnSiphons(HAZARDS.siphons.perRoom);
+  if (type === 'rest') { showBanner(isFortress() ? '💎 ALTAR DEL PRISMA PERDIDO' : '✨ SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }
   if (type === 'boss') { startBossIntro(roomBoss()); return; }
-  if (type === 'elite') showBanner(`${room} · ☠ MINI-JEFE ÉLITE`, 'Enemigos más fuertes y con escudo', 2);
+  if (type === 'elite' && isFortress()) showBanner(`${room} · ☠ EL CENTINELA DE CUARZO NEGRO`, '¡Rompe su escudo con Alquimia o atácalo por la espalda!', 2.2);
+  else if (type === 'elite') showBanner(`${room} · ☠ MINI-JEFE ÉLITE`, 'Enemigos más fuertes y con escudo', 2);
   else if (type === 'intense') showBanner(`${room} · 🔥 COMBATE INTENSO`, 'Más enemigos y más duros: ¡el Jefe espera!', 2);
+  else if (isFortress()) showBanner(`${room} · FORTALEZA DE OBSIDIANA`, dungeon.wave === 1 ? '¡Sifones del Vacío! Rómpelos con Alquimia: +12 % Rayo' : '¡Cuidado con las Grietas de Ámbar!', 1.8);
   else if (isGarden()) {
     const col = JARDIN.colorRewards[dungeon.wave], C = col && !save[col] ? (col === 'violet' ? 'el Violeta' : 'la Esmeralda') : '';
     showBanner(`${room} · JARDÍN DE CRISTAL`, C ? `Supérala para ganar ${C}` : '¡Cuidado con las esquirlas!', 1.8);
@@ -180,13 +201,18 @@ function spawnPoint() {
 function queueWave() {
   const def = waveDef(dungeon.wave);
   const list = [];
-  for (const type of ['bruto', 'manchador', 'prismato', 'gotero']) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
+  for (const type of FOE_TYPES) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
   list.length = Math.min(list.length, LIMITS.enemies - 3);
   list.forEach((type, i) => {
     const p = spawnPoint();
     queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite + (roomType(dungeon.wave) === 'intense' ? INTENSE.elite : 0) });
   });
-  if (isKingWave() && isGarden()) {   // la Reina de Cristal aparece arriba al centro
+  if (isFortress() && roomType(dungeon.wave) === 'elite') {   // Sala 5: el Centinela de Cuarzo Negro
+    queue.push({ type: FORTALEZA.miniBoss, x: area.w / 2, y: area.wall + 200, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true });
+  }
+  if (isKingWave() && isFortress()) {   // Lord Monocromo baja del trono
+    queue.push({ type: 'lord_monocromo', x: area.w / 2, y: area.wall + 220, delay: 0.4, puddle: PUDDLE * 1.8, king: true, foe: true });
+  } else if (isKingWave() && isGarden()) {   // la Reina de Cristal aparece arriba al centro
     queue.push({ type: 'reina', x: area.w / 2, y: area.wall + 200, delay: 0.4, puddle: PUDDLE * 1.8, king: true, queen: true });
   } else if (isKingWave()) {   // el Bruto Rey aparece arriba al centro, con un charco más grande
     queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
@@ -229,7 +255,7 @@ function victory() {
   dropCoins(player.x, player.y - 20, 30, true);
   addShake(0.8);
   haptic([40, 30, 40, 30, 90]);
-  if (!isGarden()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
+  if (!isGarden() && !isFortress()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
   sfxFanfare(true);
   // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
   const end = dungeon.endRoute;
@@ -240,7 +266,7 @@ function victory() {
 // Maestría: estrella nueva al vencer al jefe del mundo con el nivel elegido (tarjeta en el cierre)
 function masteryStar(mode) {
   const lvl = dungeon.mastery?.lvl || 1, got = masteryWin(mode, lvl);
-  if (got) dungeon.newStar = { world: MASTERY_WORLDS[dungeon.mastery.world].name, stars: MASTERY_LV[got].stars, next: got < 3 ? MASTERY_LV[got + 1] : null };
+  if (got) dungeon.newStar = { world: MASTERY_WORLDS[dungeon.mastery.world].name, stars: MASTERY_LV[got].stars, next: got < 3 ? MASTERY_LV[got + 1] : got === 3 && save.monocromo ? MASTERY_LV[4] : null };
 }
 
 // Abismo: oleada superada → récord, XP, un poco de vida y Esencia, y a por la siguiente
@@ -300,8 +326,61 @@ function queenWin() {
   emitEv('queen', dungeon.firstQueen);
 }
 
+// ---------- Fortaleza de Obsidiana ----------
+// El Centinela cae: lluvia de Esencia y el resto de la sala sigue
+function centinelaWin(c) {
+  bossBar(false);
+  RAINBOW.forEach((col, i) => burst(c.x, c.y, col, 10, 260 + i * 60, { size: 6, life: 0.9 }));
+  sparkles(c.x, c.y, 12, 380);
+  dropCoins(c.x, c.y - 30, 12, true, 4);
+  addShake(0.8); haptic([40, 30, 80]);
+  showBanner('¡EL CENTINELA SE QUIEBRA!', 'Cuarzo negro hecho polvo', 2.2);
+  sfxFanfare(true);
+}
+// Lord Monocromo cae: Final Verdadero, Forja Solar, título y Modo Pesadilla
+function lordWin(q) {
+  const R = LORD.reward;
+  queue.length = 0;
+  for (const e of enemies) if (e.alive && e !== q) damageEnemy(e, 9999, 0, 1, {});
+  clearHazards();
+  RAINBOW.forEach((c, i) => burst(q.x, q.y, c, 16, 320 + i * 70, { size: 7, life: 1.2 }));
+  for (let i = 0; i < 4; i++) burst(q.x, q.y, i % 2 ? '#ffffff' : '#FFB82E', 1, 0, { kind: 2, size: 260 + i * 220, life: 0.5 + i * 0.18 });
+  sparkles(q.x, q.y, 22, 500);
+  const first = !save.monocromo;
+  dungeon.firstLord = first;
+  dropCoins(q.x, q.y - 30, (first ? R.first : R.again) / 4, true, 4);
+  save.monocromo = true;
+  dungeon.lordNews = [];
+  if (!save.trueEnding) { save.trueEnding = true; dungeon.lordNews.push('ending'); }
+  if (grantJelly(FORT_REWARDS.jelly)) dungeon.lordNews.push('jelly');
+  if ((dungeon.mastery?.lvl || 1) >= 3 && !save.titles.includes('arquitecto')) { save.titles.push('arquitecto'); dungeon.lordNews.push('title'); }
+  masteryStar('fortress');
+  writeSave();
+  bossBar(false);
+  addShake(1.2); haptic([60, 40, 60, 40, 200]);
+  showBanner('¡LORD MONOCROMO CAE!', `+${first ? R.first : R.again} Esencia Cromática`, 3.2);
+  sfxFanfare(true);
+  setTimeout(() => sfxFanfare(true), 650);
+  emitEv('lord', first);
+}
+function foeDown() {
+  const f = dungeon.foe;
+  dungeon.foeDown = true;
+  if (f.type === 'lord_monocromo') lordWin(f); else centinelaWin(f);
+}
+// Tarjetas del Final Verdadero / gelatina / título (en el cierre de la victoria)
+function lordCards() {
+  const news = dungeon.lordNews || [];
+  dungeon.lordNews = null;
+  if (news.includes('title')) showCard({ tag: 'TÍTULO', title: FORT_REWARDS.title, imgFb: '🏛️', txt: 'Venciste a Lord Monocromo en Maestría ★★★. Cromalia ya tiene arquitecto.', btn: '¡A LA ALTURA!' });
+  if (news.includes('jelly')) showCard({ tag: 'GELATINA EXCLUSIVA', title: 'Forja Solar', imgFb: '🔥', txt: 'Obsidiana con vetas de ámbar fundido. Ya está en tu Vestidor.', btn: '¡ME LA PONGO!' });
+  if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, imgFb: '🌈', txt: FORT_REWARDS.ending.txt,
+    extra: 'Vuelve a leerlo en el Códice › Epílogos. Nuevo: Maestría ★★★★ Pesadilla al conseguir ★★★ en cada mundo.', btn: '¡CROMALIA VIVE!' });
+}
+
 // ---------- Rutas de portal ----------
-const routesOn = () => (dungeon.mode === 'rift' || dungeon.mode === 'assault' || isGarden()) && !dungeon.bossFight;
+const routesOn = () => (dungeon.mode === 'rift' || dungeon.mode === 'assault' || isGarden() || isFortress()) && !dungeon.bossFight;
+const endingsOn = () => dungeon.mode === 'rift' || dungeon.mode === 'assault';   // los Epílogos son de la Pradera
 function afterRoom() {
   if (routesOn() && ROUTE_AFTER.includes(dungeon.wave)) routeChoice();
   else nextRoom();
@@ -311,12 +390,12 @@ function routeChoice() {
   // A la altura de Kromi (a sus lados, se arman al alejarse) y con el cartel en el piso, visibles en pantalla
   const ay = Math.max(area.wall + 330, Math.min(area.h - area.wall - 80, player.y - 30));
   placeGates(area.w / 2, ay);
-  showBanner('ELIGE TU RUTA', dungeon.wave === ENDING_ROOM && !isGarden() ? 'Este portal decide tu Epílogo' : 'Camina hacia un portal', 1.8);
+  showBanner('ELIGE TU RUTA', dungeon.wave === ENDING_ROOM && endingsOn() ? 'Este portal decide tu Epílogo' : 'Camina hacia un portal', 1.8);
 }
 function chooseRoute(id) {
   applyRoute(id);
   dungeon.route = id;
-  if (dungeon.wave === ENDING_ROOM && !isGarden()) dungeon.endRoute = id;   // los Epílogos son de la Pradera
+  if (dungeon.wave === ENDING_ROOM && endingsOn()) dungeon.endRoute = id;   // los Epílogos son de la Pradera
   emitEv('route', id);
   const R = ROUTES[id];
   showBanner(`${R.icon} ${R.name.toUpperCase()}`, R.desc, 1.8);
@@ -326,6 +405,8 @@ function chooseRoute(id) {
 
 // ---------- Bendición Prisma ----------
 function nextRoom() {
+  // Fortaleza: los Sifones que quedaron en pie se disuelven al cambiar de sala
+  if (isFortress()) for (const e of enemies) if (e.alive && e.type === 'sifon') { e.alive = false; e.remove = true; burst(e.x, e.y - e.r, '#3A2F5C', 10, 200, { size: 4 }); }
   clearAltars();
   clearGates();
   dungeon.eventFight = false;
@@ -460,7 +541,7 @@ function cleared() {
   const got = player.essence - dungeon.startEss, xp = save.xp - dungeon.xp0;
   const L = dungeon.lobby;
   const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
-  const winTitle = dungeon.bossFight ? '¡TINTERO VENCIDO!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
+  const winTitle = dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   if (dungeon.bossFight) {
     player.canDash = true;
@@ -481,9 +562,10 @@ function cleared() {
   showVictory(got, player.essence,
     () => { input.enabled = true; exitToWorld(true, true); },
     () => { input.enabled = true; exitToWorld(true, false); },
-    { title: isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+    { title: isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
   if (isGarden()) checkUnlocks();   // ¡ECLIPSE! (primera victoria sobre la Reina)
   starCard();
+  if (isFortress()) lordCards();
   const end = dungeon.newEnding;
   if (end) {
     dungeon.newEnding = null;
@@ -519,7 +601,8 @@ function restoreWorld() {
   player.essence += coinsValue();
   setArea('world');
   setArenaSkin('pradera');
-  dungeon.queen = null;
+  stopFortress();
+  dungeon.queen = null; dungeon.foe = null;
   bossBar(false);
   clearHearts();
   loadWalls(worldSnap.walls); loadProps(worldSnap.props); loadEnemies(worldSnap.enemies); loadNodes(worldSnap.nodes);
@@ -604,8 +687,8 @@ export function dungeonInfo(out) {
   out.cycle = roomCycle(dungeon.wave);
   out.roomType = roomType(dungeon.wave);
   out.remaining = aliveCount() + queue.length;
-  out.bossFight = dungeon.active && (dungeon.bossFight || !!(dungeon.queen && dungeon.queen.alive));
-  const b = dungeon.boss || dungeon.queen;
+  out.bossFight = dungeon.active && (dungeon.bossFight || !!(dungeon.queen && dungeon.queen.alive) || !!(dungeon.foe && dungeon.foe.alive));
+  const b = dungeon.boss || dungeon.queen || dungeon.foe;
   out.bossFrac = b ? Math.max(0, b.hp / b.max) : 0;
   out.bossP2 = !!(b && b.p2);
   return out;
@@ -620,6 +703,7 @@ export function updateDungeon(dt) {
     return;
   }
   dungeon.timer -= dt;
+  if (isFortress()) updateHazards(dt, st === 'fight' && aliveCount() > 0);   // Grietas, Tinta Drenante, Sifones
   const picked = updateAltars(dt);    // Sala de Descanso: altares (y su desvanecido)
   const gate = updateGates(dt);       // Rutas: portal elegido
   switch (st) {
@@ -649,7 +733,7 @@ export function updateDungeon(dt) {
           // Un poco por debajo de Kromi: con la cámara centrada en él, pedestal y cartel quedan a media
           // pantalla, lejos de la ruta y los botones superiores
           const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 40, player.y + 70));
-          placeAltars(area.w / 2, ay);
+          placeAltars(area.w / 2, ay, isFortress() ? ['prism_heal', 'obsidian_card'] : null);
           dungeon.state = 'rest';
         } else { queueWave(); dungeon.state = 'fight'; }
       }
@@ -667,7 +751,7 @@ export function updateDungeon(dt) {
       if (dungeon.timer <= 0) {
         const res = dungeon.restRes || {};
         dungeon.restRes = null;
-        if (res.offer?.length) offerBlessing(res.offer, res.roll, () => wakeBrutes(res.brutes || 0));
+        if (res.offer?.length) offerBlessing(res.offer, res.roll, res.brutes ? () => wakeBrutes(res.brutes) : nextRoom);
         else if (res.brutes) wakeBrutes(res.brutes);
         else nextRoom();
       }
@@ -679,12 +763,14 @@ export function updateDungeon(dt) {
         if (q.delay > 0) { q.delay -= dt; continue; }
         q.puddle -= dt;
         if (q.puddle <= 0) {
-          const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen, elite: q.elite });
+          const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen && !q.foe, elite: q.elite });
           if (e && q.queen) { dungeon.queen = e; bossBar(true, JARDIN.roomBoss.hpBarName); }
+          if (e && q.foe) { dungeon.foe = e; dungeon.foeDown = false; bossBar(true, q.type === 'lord_monocromo' ? LORD.hpBarName : 'CENTINELA DE CUARZO NEGRO'); }
           if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
           // Combate Intenso y Maestría (★★/★★★): más vida
           const hk = (roomType(dungeon.wave) === 'intense' && !q.king ? INTENSE.hp : 1) * (dungeon.mastery?.enemy || 1);
           if (e && hk !== 1) { e.max = Math.round(e.max * hk); e.hp = e.max; }
+          if (e && q.type === 'lord_monocromo' && dungeon.portal?.dev?.lordHp) devLordPhase(e, dungeon.portal.dev.lordHp);
           if (e && !q.king && Math.random() < shieldChance()) giveShield(e);
           burst(q.x, q.y, COLORS.ink, q.king ? 24 : 10, q.king ? 300 : 180, { size: 4.5, up: 80 });
           if (q.king) { addShake(0.6); haptic([30, 30, 60]); }
@@ -695,6 +781,7 @@ export function updateDungeon(dt) {
       dungeon.crystalT -= dt;
       if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
       if (dungeon.queen && !dungeon.queen.alive && !dungeon.queenDown) queenWin();
+      if (dungeon.foe && !dungeon.foe.alive && !dungeon.foeDown) foeDown();
       if (!queue.length && aliveCount() === 0) {
         if (isGarden() && !dungeon.eventFight) gardenColor();
         // Primera Sala 4 (Élite) superada en cualquier modo: desbloquea ¡TORMENTA!
@@ -749,10 +836,10 @@ export function updateDungeon(dt) {
         input.enabled = false;
         const L = dungeon.lobby, m = dungeon.mode;
         showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
-          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : 'REINTENTAR CALABOZO',
+          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : 'REINTENTAR CALABOZO',
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
-            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : 'Kromi se derramó en la Arena…',
+            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : 'Kromi se derramó en la Arena…',
             extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : '',
             // Abismo: la Run Card muestra la oleada alcanzada (y si fue récord)
             share: m === 'abyss' && dungeon.cleared > 0 ? runSnap(dungeon.cleared >= save.abyssBest ? '¡NUEVO RÉCORD!' : `Récord: oleada ${save.abyssBest}`, dungeon.cleared, 'OLEADAS SUPERADAS') : null,
@@ -767,6 +854,7 @@ export function drawDungeonGround(ctx, time) {
   if (!dungeon.active) return;
   if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
   if (dungeon.queen) drawQueenGround(ctx, dungeon.queen, time);
+  if (isFortress()) { drawHazardsGround(ctx, time); drawW3Ground(ctx, time); if (dungeon.foe?.type === 'lord_monocromo') drawLordGround(ctx, dungeon.foe, time); }
   for (const q of queue) {
     if (q.delay > 0) continue;
     const k = 1 - q.puddle / (q.king ? PUDDLE * 1.8 : PUDDLE), r = (12 + 30 * k) * (q.king ? 1.8 : 1), wob = 1 + 0.08 * Math.sin(time * 18 + q.x);
@@ -782,4 +870,9 @@ export function drawDungeonGround(ctx, time) {
 // Sobre las entidades: el Rayo Prisma de la Reina
 export function drawDungeonFx(ctx, time) {
   if (dungeon.active && dungeon.queen) drawQueenFx(ctx, dungeon.queen, time);
+  if (dungeon.active && isFortress()) {
+    drawW3Fx(ctx, time);
+    if (dungeon.foe?.type === 'lord_monocromo') drawLordFx(ctx, dungeon.foe, time);
+    drawDarkness(ctx, camera, view.w, view.h);   // Fase 3 de Lord Monocromo
+  }
 }

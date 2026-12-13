@@ -1,3 +1,5 @@
+import { FORT_REST } from './fortress.js';
+
 // Plantillas de salas y eventos (datos puros). La lógica de la run vive en rooms.js, events.js y dungeon.js.
 
 // v3.8 — Incursión de 7 salas:
@@ -54,5 +56,6 @@ export const REST_EVENTS = {
   anvil: { name: 'Yunque Prisma', desc: '+1 nivel a una carta', icon: '⚒️', color: '#9B5DE5' },
   recharge: { name: 'Recarga Total', desc: 'Rayo Arcoíris listo', icon: '🌈', color: '#FFD23F' },
   cursed: { name: 'Cofre Maldito', desc: 'Carta Prismática + 2 Brutos', icon: '💀', color: '#FF4D6D', brutes: 2 },
+  ...FORT_REST,   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
 };
 export const REST = { pickR: 62, gap: 250, after: 1.3 };   // radio para elegir, separación de altares, espera
