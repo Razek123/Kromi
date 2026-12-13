@@ -56,7 +56,8 @@ export function bindDevPanel(root, { play, toast, refresh }) {
 
 // Chip DEV en partida (arriba a la izquierda, bajo la vida: lejos de los sticks y del cartel de sala): visible solo fuera del Santuario
 let chip = null;
-export function initDevChip() {
+// inPlay(): true solo durante una partida (no en título, intro ni Santuario)
+export function initDevChip(inPlay = () => true) {
   if (!LOCAL_DEV || chip) return;
   chip = document.createElement('div');
   chip.id = 'dev-chip';
@@ -77,6 +78,6 @@ export function initDevChip() {
   };
   setInterval(() => {
     const lobby = document.getElementById('lobby');
-    chip.classList.toggle('hidden', !lobby || !lobby.classList.contains('hidden'));
+    chip.classList.toggle('hidden', !inPlay() || !lobby || !lobby.classList.contains('hidden'));
   }, 500);
 }

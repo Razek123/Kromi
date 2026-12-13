@@ -343,7 +343,7 @@ initOrientation((blocked) => {
   }
 });
 initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory() });
-initDevChip();   // chip DEV en partida (solo Sandbox Local)
+initDevChip(() => state === 'play');   // chip DEV en partida (solo Sandbox Local)
 addEventListener('keydown', (e) => {
   if (isTyping(e) || feedbackOpen()) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }
