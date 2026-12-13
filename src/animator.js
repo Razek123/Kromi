@@ -1,14 +1,14 @@
-// Máquina de estados de animación frame-by-frame de Kromi (atlas kromi-atlas.webp/json).
-// Prioridad: hurt > rainbow > dash > brake > recoil/attack > move > idle.
+// Máquina de estados de animación frame-by-frame de Kromi (atlas kromi-atlas.webp/json y los 14 aspectos).
+// Prioridad: hurt > rainbow > dash > attack > move > idle.
+// v1.0 · Opción A — de vuelta al ciclo clásico ágil (idle ×3 · move ×3 · dash ×2 · attack · hurt · rainbow):
 //  - hurt:    al recibir daño, 12 FPS, una vez.
-//  - rainbow: Ulti. v1.0 (kromi-fluid-atlas): inhale 140 ms de anticipación → boca abierta sin rayo mientras
-//             dura el chorro (el rayo es solo el VFX). Sin atlas nuevo: los cuadros antiguos (entra 1–2,
-//             mantiene el 3 y cierra con 4–5).
+//  - rainbow: Ulti. Con el atlas de boca limpia (kromi-fluid-atlas → inhale/mouth): inhala 140 ms y mantiene
+//             la boca abierta sin rayo mientras dura el chorro (el rayo es solo el VFX). Sin él, los cuadros
+//             antiguos (entra 1–2, mantiene el 3 y cierra con 4–5).
 //  - dash:    Dash Cromático, 16 FPS, una vez completa.
-//  - brake:   v1.0, cambio brusco de dirección: brake_skid 120 ms (player.js suelta polvo/pintura).
-//  - recoil:  v1.0, al disparar: micro-cuadro shot_recoil 90 ms (sin atlas nuevo: attack a 14 FPS).
-//  - move:    caminando. v1.0: ciclo elástico de 6 pasos run_lean → leap_up → air_apex → dive_fall →
-//             aterrizaje ×2 a 10 FPS escalados con la velocidad real (y Deslizamiento).
+//  - attack:  disparo: el cuadro limpio de cachetes inflados (kromi-shoot-puff / columna 8 de las Formas
+//             Míticas) se sostiene PUFF s; cada disparo nuevo lo reinicia (micro-squash en render/kromi.js).
+//  - move:    caminando, 11 FPS escalados con la velocidad real (y Deslizamiento).
 //  - idle:    6 FPS con pausa natural (frame 1 quieto) entre ciclos de parpadeo.
 // Sin asignaciones por frame: cada personaje guarda su propio objeto de estado.
 
@@ -20,49 +20,37 @@ export const ANIM = {
   hurt: { fps: 12, n: 5 },
   rainbow: { fps: 12, n: 5, hold: 2 },   // índice del frame que se repite mientras dura el chorro
 };
-export const FLUID = {
-  inhale: 0.14,        // anticipación de la Ulti (el rayo sale al terminar: player.js)
-  brake: 0.12, recoil: 0.09,
-  moveFps: 10,
-  // ciclo de 6 pasos → cuadro del atlas y elevación (× radio) para el saltito elástico
-  cycle: ['run_lean', 'leap_up', 'air_apex', 'dive_fall', 'run_lean', 'run_lean'],
-  lift: [0, 0.16, 0.3, 0.14, 0, 0],
-  land: [0, 0, 0, 0, 0.16, 0.06],   // squash extra al aterrizar
-};
-const ATTACK_REFIRE = 1;   // un disparo nuevo durante el ataque vuelve a este frame (boca lista)
-const SPIT_FROM = 2;       // …si ya había pasado el escupitajo
+export const FLUID = { inhale: 0.14 };   // anticipación de la Ulti (el rayo sale al terminar: player.js)
+export const PUFF = 0.17;                // cuadro de disparo sostenido (s)
+export const PUFF_SQUASH = 0.08;         // micro-squash al escupir (s)
 
 export function makeAnim() {
-  return { state: 'idle', f: 0, t: 0, st: 0, mc: 0, wait: 1, rbOut: false, hurtQ: false, dashQ: false, atkQ: false, brakeQ: false, moveBoost: 0 };
+  return { state: 'idle', f: 0, t: 0, st: 0, mc: 0, wait: 1, rbOut: false, hurtQ: false, dashQ: false, atkQ: false, moveBoost: 0 };
 }
 
-// st: segundos en el estado actual · mc: reloj del ciclo de caminar (ya escalado por Deslizamiento y
-// velocidad). Ambos los usan los disfraces integrales y el atlas fluido (render/kromi.js).
+// st: segundos en el estado actual · mc: reloj del ciclo de caminar (escalado por Deslizamiento y velocidad).
+// Ambos los usan los disfraces integrales (render/kromi.js).
 const set = (a, state, f = 0) => { a.st = 0; a.state = state; a.f = f; a.t = 0; a.rbOut = false; };
 
-// in: { beam, moving, slide, speedK, fluid } — eventos: a.hurtQ / a.dashQ / a.atkQ / a.brakeQ (los consume)
-// beam = Ulti en curso (inhalar + chorro). fluid = hay atlas v1.0 (recoil y brake solo existen con él).
+// in: { beam, moving, slide, speedK, fluid } — eventos: a.hurtQ / a.dashQ / a.atkQ (los consume)
+// beam = Ulti en curso (inhalar + chorro). fluid = hay cuadros limpios de boca abierta para la Ulti.
 export function animate(a, dt, inp) {
   // 1) Eventos (cada uno respeta la prioridad del estado actual)
   if (a.hurtQ) { a.hurtQ = false; set(a, 'hurt'); }
   if (a.dashQ) { a.dashQ = false; if (a.state !== 'hurt') set(a, 'dash'); }
-  if (a.brakeQ) {
-    a.brakeQ = false;
-    if (inp.fluid && (a.state === 'idle' || a.state === 'move' || a.state === 'recoil')) set(a, 'brake');
-  }
   if (a.atkQ) {
     a.atkQ = false;
-    if (inp.fluid) { if (a.state === 'idle' || a.state === 'move' || a.state === 'recoil') set(a, 'recoil'); }
-    else if (a.state === 'attack') { if (a.f >= SPIT_FROM) { a.f = ATTACK_REFIRE; a.t = 0; } }
+    if (a.state === 'attack') { a.st = 0; a.t = 0; }                  // disparo continuo: cachetes inflados
     else if (a.state === 'idle' || a.state === 'move') set(a, 'attack');
   }
   if (inp.beam && a.state !== 'hurt' && (a.state !== 'rainbow' || a.rbOut)) set(a, 'rainbow');
 
   a.st += dt;
-  // 2a) Estados v1.0 por tiempo (no usan cuadros numerados)
-  if (a.state === 'brake' || a.state === 'recoil') {
-    if (a.state === 'brake' && inp.moving) a.mc += dt * FLUID.moveFps * (inp.speedK || 1);
-    if (a.st >= (a.state === 'brake' ? FLUID.brake : FLUID.recoil)) fallback(a, inp);
+  const mk = (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
+  // 2a) Estados por tiempo
+  if (a.state === 'attack') {
+    if (inp.moving) a.mc += dt * mk;
+    if (a.st >= PUFF) fallback(a, inp);
     return;
   }
   if (a.state === 'rainbow' && inp.fluid) {
@@ -72,8 +60,7 @@ export function animate(a, dt, inp) {
   // 2b) Avance del estado actual
   const S = ANIM[a.state];
   let fps = S.fps;
-  const mk = (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
-  if (a.state === 'move') { fps *= mk; a.mc += dt * mk * (inp.fluid ? FLUID.moveFps : 1); }
+  if (a.state === 'move') { fps *= mk; a.mc += dt * mk; }
   a.t += dt;
   const step = 1 / fps;
   while (a.t >= step) {
@@ -91,7 +78,7 @@ export function animate(a, dt, inp) {
         if (a.rbOut) { if (a.f < S.hold) a.f = S.hold; if (++a.f >= S.n) fallback(a, inp); }
         else if (a.f < S.hold) a.f++;                              // entrada; luego se queda en el 3
         break;
-      default:                                                     // hurt, dash, attack: una vez
+      default:                                                     // hurt, dash: una vez
         if (++a.f >= S.n) fallback(a, inp);
     }
   }
@@ -99,9 +86,6 @@ export function animate(a, dt, inp) {
   if (a.state === 'idle' && inp.moving) set(a, 'move', 0);
   else if (a.state === 'move' && !inp.moving) { set(a, 'idle', 0); a.wait = 0.4; }
 }
-
-// Paso del ciclo elástico (0..5) según el reloj de caminar
-export const fluidStep = (a) => Math.floor(a.mc) % FLUID.cycle.length;
 
 // Al acabar una animación de una vez: vuelve al Rayo si sigue activo, si no a move/idle
 function fallback(a, inp) {

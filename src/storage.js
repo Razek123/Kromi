@@ -2,7 +2,7 @@
 // y (v2) progreso de Pintor, racha, misiones diarias, vestidor, ajustes, bestiario y récord del Abismo.
 // Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
 // Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
-import { COSTUMES, LEGACY_HAT } from './data/costumes.js';
+import { COSTUMES, LEGACY_HAT, TRAIL_IDS } from './data/costumes.js';
 
 const KEY = 'kromi_save_v1';
 // Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
@@ -38,7 +38,9 @@ const defaults = () => ({
   missions: { day: '', list: [], bonus: false },   // list: { kind, n, prog, claimed }
   // hats/hat: accesorios sueltos de v2 (se conservan tal cual); sets/set: disfraces completos (v3.3).
   // annc: logros de disfraz ya anunciados · fresh: sets nuevos sin ver (punto rojo del Vestidor)
-  cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none', sets: ['none'], set: 'none', annc: [], fresh: [] },
+  // v1.0 · Opción A: sets = aspectos (incluye las Formas Míticas) · trails/trail: Estelas de Luz (equipada: '' = ninguna)
+  // colors/color: gelatinas teñidas retiradas (se conservan tal cual, ya no se leen)
+  cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none', sets: ['none'], set: 'none', annc: [], fresh: [], trails: [], trail: '', freshTrails: [] },
   kills: {},        // bestiario: derrotas por tipo
   abyssBest: 0,     // mejor oleada del Abismo Infinito
   // ---- v3 ----
@@ -66,6 +68,7 @@ const defaults = () => ({
   // lo ya ganado (gelatinas, disfraces, Gemas, vanity) se conserva.
   season: { id: '', xp: 0, premium: false, free: [], prem: [], boost: false },
   vanity: { vip: false, crown: false, trail: false },   // Insignia VIP + Marco Dorado · Corona · Estela Dorada
+  shop: { welcome: false },   // v1.0: Paquete de Bienvenida (oferta única) ya comprado
   rank: { rooms: 0, bosses: 0, waves: 0 },   // contadores de por vida para los Puntos de Rango
   // ---- v3.8 (Maestría e Hitos del Abismo, mastery.js) ----
   mastery: { pradera: 0, jardin: 0, fortaleza: 0 },      // estrellas ganadas por mundo (0–4; ★★★★ = Pesadilla)
@@ -134,6 +137,14 @@ export function loadSave() {
   if (!SET_IDS.includes(save.cos.set)) save.cos.set = 'none';
   save.cos.annc = strs(c.annc).filter((id) => SET_IDS.includes(id));
   save.cos.fresh = strs(c.fresh).filter((id) => SET_IDS.includes(id));
+  // v1.0 · Opción A: Estelas de Luz. La antigua «Estela Arcoíris Dorada» (vanity.trail, Pase 0) pasa a ser
+  // el Prisma Arkaden (equipada, como antes); la gelatina Forja Solar (Lord Monocromo) → aspecto Obsidiana Forja.
+  const firstTrails = !Array.isArray(c.trails);
+  save.cos.trails = strs(c.trails).filter((id) => TRAIL_IDS.includes(id));
+  save.cos.trail = typeof c.trail === 'string' && save.cos.trails.includes(c.trail) ? c.trail : '';
+  save.cos.freshTrails = strs(c.freshTrails).filter((id) => TRAIL_IDS.includes(id));
+  if (firstTrails && raw.vanity?.trail === true && !save.cos.trails.includes('arkaden_prism')) { save.cos.trails.push('arkaden_prism'); save.cos.trail = 'arkaden_prism'; }
+  if (save.cos.colors.includes('forja_solar') && !save.cos.sets.includes('obsidiana_forja')) save.cos.sets.push('obsidiana_forja');
   save.kills = {};
   if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
   save.abyssBest = int(raw.abyssBest, 0, 9999);
@@ -176,6 +187,7 @@ export function loadSave() {
   };
   const va = raw.vanity || {};
   save.vanity = { vip: va.vip === true, crown: va.crown === true, trail: va.trail === true };
+  save.shop = { welcome: raw.shop?.welcome === true };
   if (raw.rank && typeof raw.rank === 'object') save.rank = { rooms: int(raw.rank.rooms, 0, 1e8), bosses: int(raw.rank.bosses, 0, 1e7), waves: int(raw.rank.waves, 0, 1e8) };
   else save.rank = { rooms: save.raids * 4, bosses: (save.boss ? 1 : 0) + (save.reina ? 1 : 0), waves: save.abyssBest };
   // v3.8: Maestría (quien ya venció a un jefe arranca con su ★) e hitos del Abismo (no se cobran
@@ -198,7 +210,7 @@ export function loadSave() {
     }
     if (!save.cos.sets.includes(save.cos.set)) save.cos.set = 'none';
   }
-  if (legacy || firstSets) writeSave();      // deja el guardado migrado
+  if (legacy || firstSets || firstTrails) writeSave();      // deja el guardado migrado
   return save;
 }
 

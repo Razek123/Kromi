@@ -20,6 +20,8 @@ import { makeKromiState, kromiMouth, tiltFor } from './render/kromi.js';
 import { animate, makeAnim, FLUID } from './animator.js';
 import { hasFluid } from './assets.js';
 import { collideProps } from './props.js';
+import { makeTrail, updateTrail, trailBurst, clearTrail, trailColors } from './trails.js';
+import { mythicShotFx, mythicAmbient } from './aspectFx.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
 
 export const player = makeKromiState({
@@ -49,7 +51,9 @@ export function addCrystalShield() {
   if (p.cshield > before) burst(p.x, p.y - p.r, '#BDEFFF', 4, 130, { size: 4, up: 50 });
 }
 const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
-const GOLD_TRAIL = ['#FFD23F', '#FF4D6D', '#FFE680', '#29C5F6', '#FFB13C', '#57D9A3', '#FFFFFF'];
+// v1.0 · Estela de Luz equipada (trails.js, dibujada en main.js antes de las entidades) y su aura mítica
+export const playerTrail = makeTrail();
+const ambient = { acc: 0 };
 const RAM = { fill: 0.6, stun: 1.2, dmg: 10, knock: 520 };
 const MASS_GROW = 0.2;
 // v3.8 — Medidor Prisma: el Rayo ya no depende de tener los 3 colores llenos (eso es munición).
@@ -63,6 +67,7 @@ const RAINBOW_ON_CLEAN = 0.02 * PRISM_RATE, RAINBOW_ON_SWALLOW = 0.35 * PRISM_RA
 export function resetPlayer(x, y) {
   Object.assign(player, { x, y, vx: 0, vy: 0, squash: 0, squashV: 0, stretch: 1, cd: 0, current: null, rainbowReady: false, prism: 0, rbCd: 0, beamWas: false, mass: 0, r: TUNING.kromiR });
   emptyStomach();
+  clearTrail(playerTrail);
   revivePlayer(x, y);
 }
 
@@ -223,18 +228,21 @@ function shoot() {
       const o = (k - 2) * 0.19, c = Math.cos(a + o), sn = Math.sin(a + o);
       fireShot(shot, p.x + c * p.r * 0.9, p.y + sn * p.r * 0.9, c, sn, RAINBOW[(k * 3 + ((p.t * 8) | 0)) % RAINBOW.length]);
     }
-  } else fireShot(shot, p.x + ax * p.r * 0.9, p.y + ay * p.r * 0.9, ax, ay);
+  } else fireShot(shot, p.x + ax * p.r * 0.9, p.y + MOUTH_Y * p.r + ay * p.r * 0.75, ax, ay);
   if (run.triple && !run.evo_electric_rain) {   // Escupitajo Triple: abanico
     const a = Math.atan2(ay, ax);
-    for (const o of [-0.24, 0.24]) fireShot(shot, p.x + Math.cos(a + o) * p.r * 0.9, p.y + Math.sin(a + o) * p.r * 0.9, Math.cos(a + o), Math.sin(a + o));
+    for (const o of [-0.24, 0.24]) fireShot(shot, p.x + Math.cos(a + o) * p.r * 0.9, p.y + MOUTH_Y * p.r + Math.sin(a + o) * p.r * 0.75, Math.cos(a + o), Math.sin(a + o));
   }
+  // v1.0 · Opción A: Kromi se voltea hacia el disparo (el proyectil real nace limpio frente a su boca, en 360°)
+  if (Math.abs(ax) > 0.05) p.facing = ax < 0 ? -1 : 1;
+  mythicShotFx(p, ax, ay);
   sfxShot(shot);
   p.cd = d.cd * perk.shotCd();
   p.vx -= ax * d.recoil; p.vy -= ay * d.recoil;
   p.squashV -= d.kick;        // se estira al escupir
   p.shootFlash = 1;
   p.attackT = 0.18;
-  p.anim.atkQ = true;         // animación de escupir
+  p.anim.atkQ = true;         // cuadro limpio de cachetes inflados + micro-squash (render/kromi.js)
 }
 
 function startDash(mx, my, mag) {
@@ -255,6 +263,7 @@ function startDash(mx, my, mag) {
   if (run.evo_solar_comet) launchComet(p.x + dx * p.r, p.y + dy * p.r, dx, dy);   // Cometa Solar
   for (const c of RAINBOW) burst(p.x, p.y, c, 2, 180, { size: 4 });
   burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 50, life: 0.25 });
+  trailBurst(playerTrail, save.cos.trail, p.x, p.y + p.r * 0.35);   // destello de la Estela de Luz
 }
 
 // v1.0 — Ulti en 2 tiempos: Kromi inhala 140 ms (anticipación, cuadro inhale) y el Rayo sale al terminar,
@@ -278,9 +287,9 @@ function releaseRainbow() {
 }
 
 const MOUTH_PT = { x: 0, y: 0 };
+// Altura de la boca sobre el centro de Kromi (× radio): el disparo sale a la altura de la cara, no del vientre
+const MOUTH_Y = -0.28;
 const ANIM_IN = { beam: false, moving: false, slide: false, speedK: 1, fluid: false };
-// v1.0 — Frenazo: cambio brusco de dirección (el stick apunta contra la velocidad) → brake_skid 120 ms
-const BRAKE = { minSpeed: 0.55, dot: -0.35, cd: 0.35 };
 
 export function updatePlayer(dt, active, time) {
   const p = player;
@@ -316,10 +325,10 @@ export function updatePlayer(dt, active, time) {
     // Impulso fijo + estela arcoíris
     p.dashT -= dt;
     p.vx = p.dashX * DASH.speed; p.vy = p.dashY * DASH.speed;
-    // Estela Arcoíris Dorada (Pase de Temporada 0, Nivel 15 Premium): mismos sellos y partículas, en oro y arcoíris
-    const TR = save.vanity.trail ? GOLD_TRAIL : RAINBOW;
+    // v1.0: los sellos y partículas del Dash toman la paleta de la Estela de Luz equipada (arcoíris sin estela)
+    const TR = trailColors(save.cos.trail) || RAINBOW;
     stamp(p.x + rand(-6, 6), p.y + p.r * 0.4 + rand(-4, 4), rand(6, 10), TR[(p.t * 30 | 0) % TR.length]);
-    emit(p.x, p.y, pick(TR), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4, kind: save.vanity.trail && (p.t * 60 | 0) % 3 === 0 ? 1 : 0 });
+    emit(p.x, p.y, pick(TR), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4, kind: save.cos.trail && (p.t * 60 | 0) % 3 === 0 ? 1 : 0 });
     if (p.ram) ramGoteros(p);
     if (p.dashT <= 0) {
       p.vx *= 0.45; p.vy *= 0.45;
@@ -346,6 +355,10 @@ export function updatePlayer(dt, active, time) {
   p.stretch = damp(p.stretch, 1 + 0.28 * Math.min(1, p.speed / TUNING.speed), 10, dt);
   p.squashV += (-TUNING.squashK * p.squash - TUNING.squashC * p.squashV) * dt;
   p.squash = clamp(p.squash + p.squashV * dt, -TUNING.squashMax, TUNING.squashMax);
+
+  // v1.0 · Estela de Luz (cinta + partículas en pool) y aura de los Aspectos Míticos
+  updateTrail(playerTrail, dt, save.cos.trail, p.x - p.vx * 0.012, p.y + p.r * 0.35 - p.vy * 0.012, p.speed, p.dashT > 0);
+  mythicAmbient(ambient, dt, p.x, p.y - p.r * 0.2, p.r, save.cos.set);
 
   // Deslizamiento: rastro brillante
   if (p.slide && p.speed > 60) {
@@ -454,15 +467,6 @@ export function updatePlayer(dt, active, time) {
   }
   // En el Dash mira hacia donde embiste (la estela del frame queda siempre detrás)
   if (p.dashT > 0 && Math.abs(p.dashX) > 0.15) p.facing = p.dashX > 0 ? 1 : -1;
-  // Frenazo: con velocidad alta, el stick contra el avance (no en Dash ni con el Rayo)
-  p.brakeCd = Math.max(0, (p.brakeCd || 0) - dt);
-  if (active && mag > 0.5 && p.dashT <= 0 && !beam.active && p.brakeCd <= 0 && p.speed > TUNING.speed * p.speedMul * BRAKE.minSpeed
-    && (mx * p.vx + my * p.vy) / (mag * p.speed) < BRAKE.dot) {
-    p.brakeCd = BRAKE.cd;
-    p.anim.brakeQ = true;
-    p.squashV += 5;
-    brakeDust(p);
-  }
   // Máquina de estados de animación (atlas frame-by-frame)
   ANIM_IN.fluid = hasFluid();
   ANIM_IN.beam = beam.active || p.inhaleT > 0;
@@ -474,14 +478,6 @@ export function updatePlayer(dt, active, time) {
   if (beam.active) { kromiMouth(p, MOUTH_PT, time); beam.x = MOUTH_PT.x; beam.y = MOUTH_PT.y; }
   p.lookX = damp(p.lookX, p.aimX, 12, dt);
   p.lookY = damp(p.lookY, p.aimY, 12, dt);
-}
-
-// Polvo y gotas de pintura al frenar (hacia atrás del avance, a ras de suelo)
-function brakeDust(p) {
-  const bx = p.x - (p.vx / (p.speed || 1)) * p.r * 0.2, by = p.y + p.r * 0.62;
-  const col = p.current && p.stomach[p.current] > 0 ? PIGMENTS[p.current].color : COLORS.mint;
-  for (let i = 0; i < 6; i++) emit(bx + rand(-8, 8), by + rand(-3, 3), i % 2 ? '#E8DCC8' : col, { vx: p.vx * 0.35 + rand(-60, 60), vy: rand(-90, -20), grav: 380, life: rand(0.25, 0.45), size: rand(3, 5.5) });
-  stamp(bx, by, rand(5, 8), col);
 }
 
 // Embestida: con el estómago ≥ 60%, el Dash atropella y aturde Goteros (uno por Dash cada vez)

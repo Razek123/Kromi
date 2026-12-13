@@ -6,7 +6,8 @@ import { TAU, rand } from './utils/math.js';
 import { paintSplat } from './world.js';
 import { sparklePath, OUT } from './render/toon.js';
 
-// kind: 0 = gota con contorno, 1 = destello (+), 2 = anillo de impacto, 3 = puff blanco
+// kind: 0 = gota con contorno, 1 = destello (+), 2 = anillo de impacto, 3 = puff blanco,
+//       4 = punto de luz suave sin contorno (halo + núcleo; partículas ambientales de los aspectos míticos)
 const parts = new Pool(LIMITS.particles, () => ({
   x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 2, color: '#ffffff', drag: 4, grav: 0, kind: 0, rot: 0,
 }));
@@ -79,6 +80,14 @@ export function drawParticles(ctx) {
     } else if (p.kind === 3) {
       ctx.globalAlpha = f * 0.8; ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1.6 - f), 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (p.kind === 4) {
+      const a = Math.sin(Math.PI * Math.min(1, f * 1.15));
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = a * 0.3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a * 0.95;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.7, 0, TAU); ctx.fill();
       ctx.globalAlpha = 1;
     } else {
       const r = p.size * (0.4 + 0.6 * f);

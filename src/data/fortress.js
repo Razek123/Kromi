@@ -83,7 +83,7 @@ export const FORT_REST = {
 
 // Recompensas
 export const FORT_REWARDS = {
-  jelly: 'forja_solar',
+  aspect: 'obsidiana_forja',   // v1.0: Aspecto Mítico Obsidiana Forja (antes la gelatina Forja Solar)
   title: 'Arquitecto del Color',
   ending: { title: 'El Renacer de Cromalia',
     txt: 'El martillo de Lord Monocromo se parte en mil astillas de ámbar. Por las grietas de la Fortaleza entra la luz: primero dorada, luego roja, cian… hasta que la obsidiana refleja todos los colores a la vez. Kromi no derrota a la oscuridad: le devuelve la paleta. Cromalia renace, y esta vez el color no tiene dueño.' },

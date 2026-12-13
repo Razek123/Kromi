@@ -10,35 +10,38 @@ export const BILLING_MODE = 'beta_simulated';
 export const isBetaBilling = () => BILLING_MODE === 'beta_simulated';
 
 // Recompensas: { t: tipo, n: cantidad, id }
-//   ess (Esencia) · chest (cofre de Esencia) · gems (Gemas Prisma) · jelly (gelatina del Vestidor)
-//   set (disfraz integral) · vip (Insignia VIP + Marco Dorado en la Run Card) · boost (+10 % XP de Temporada)
-//   crown (Corona de Temporada: sello en el perfil y en la Run Card) · trail (Estela Arcoíris Dorada en el Dash)
+//   ess (Esencia) · chest (cofre de Esencia) · gems (Gemas Prisma) · set (Aspecto del Vestidor)
+//   trail (Estela de Luz, id de TRAILS) · vip (Insignia VIP + Marco Dorado en la Run Card)
+//   boost (+10 % XP de Temporada) · crown (Corona de Temporada: sello en el perfil y en la Run Card)
 const ess = (n) => ({ t: 'ess', n });
 const chest = (n) => ({ t: 'chest', n });
 const gems = (n) => ({ t: 'gems', n });
+const trail = (id) => ({ t: 'trail', id });
+const set = (id) => ({ t: 'set', id });
 
 export const SEASONS = {
   season_0_beta: {
     id: 'season_0_beta', number: 0, title: 'Temporada 0: Beta Fundadores', short: 'BETA FUNDADORES',
-    maxLevel: 15, xpPerLevel: 100, premiumCostGems: 150,
-    // Carril Gratis: Esencia, cofres, 40 Gemas (Nv 5 y 12), Obsidiana Ámbar (5), Galaxia Neón (12), Corona (15)
+    // v1.0 · Opción A: el pase crece a 25 niveles (mismo id: el progreso y lo reclamado se conservan)
+    maxLevel: 25, xpPerLevel: 100, premiumCostGems: 150,
+    // Carril Gratis: Esencia, cofres, 60 Gemas (5, 10, 15, 20) + 30 (25), Cometa Cian (4), Polvo Estelar (12),
+    // Corona de Temporada (25)
     free: [
-      [ess(60)], [chest(100)], [ess(80)], [chest(120)],
-      [gems(20), { t: 'jelly', id: 'obsidiana_ambar' }],
-      [ess(100)], [chest(150)], [ess(120)], [chest(180)], [ess(150)], [chest(200)],
-      [gems(20), { t: 'jelly', id: 'galaxia_neon' }],
-      [ess(180)], [chest(250)],
-      [{ t: 'crown' }],
+      [ess(60)], [chest(100)], [ess(80)], [trail('cyan_comet')], [gems(20), chest(120)],
+      [ess(100)], [chest(150)], [ess(120)], [chest(180)], [gems(20), ess(150)],
+      [chest(200)], [trail('stardust')], [ess(180)], [chest(250)], [gems(20), ess(200)],
+      [chest(260)], [ess(220)], [chest(280)], [ess(240)], [gems(20), chest(300)],
+      [ess(260)], [chest(320)], [ess(280)], [chest(350)], [{ t: 'crown' }, gems(30)],
     ],
-    // Carril Premium (150 Gemas): VIP (1), 150 Gemas recuperables (3, 8, 10, 15), Astro Prisma (8),
-    // +10 % XP de Temporada (10), Campeón Arkaden + Estela Arcoíris Dorada (15)
+    // Carril Premium (150 Gemas, recuperables: 30 + 40 + 40 + 40): VIP (1), Fuego Solar (6), Astro Prisma (8),
+    // +10 % XP (10), Cristal Neón (14), Campeón Arkaden (18), Galaxia Cósmica estela (20),
+    // Aspecto Mítico Galaxia Cósmica + Estela Prisma Arkaden (25)
     prem: [
-      [{ t: 'vip' }], [chest(150)], [gems(30)], [ess(150)], [chest(200)], [ess(200)], [chest(250)],
-      [gems(40), { t: 'set', id: 'astro' }],
-      [ess(250)],
-      [gems(40), { t: 'boost' }],
-      [chest(300)], [ess(300)], [chest(350)], [ess(400)],
-      [gems(40), { t: 'set', id: 'arkaden' }, { t: 'trail' }],
+      [{ t: 'vip' }], [chest(150)], [gems(30)], [ess(150)], [chest(200)],
+      [trail('solar_fire')], [chest(250)], [gems(40), set('astro')], [ess(250)], [gems(40), { t: 'boost' }],
+      [chest(300)], [ess(300)], [chest(350)], [trail('neon_crystal')], [gems(40), ess(400)],
+      [chest(400)], [ess(420)], [set('arkaden')], [chest(450)], [trail('cosmic_galaxy')],
+      [ess(450)], [chest(500)], [ess(500)], [chest(550)], [set('galaxia_cosmica'), trail('arkaden_prism')],
     ],
   },
 };
@@ -55,6 +58,11 @@ export const GEM_PACKS = [
   { id: 'gem_pack_3', name: 'Bolsa Real', gems: 360, price: '$99 MXN', tag: 'Más Popular' },
   { id: 'gem_pack_4', name: 'Cofre Arkaden', gems: 800, price: '$199 MXN', tag: 'Mejor Valor' },
 ];
+
+// v1.0 · Paquete de Bienvenida: oferta destacada de una sola vez (en Beta, simulada a $0)
+export const WELCOME_PACK = { id: 'welcome_pack', name: 'Paquete de Bienvenida', price: '$39 MXN', gems: 150, aspect: 'fresa_glaseada', trail: 'stardust' };
+// Sección «Aspectos Míticos» de la Tienda Prisma (precio en Gemas en data/costumes.js)
+export const SHOP_MYTHICS = ['cristal_helado', 'espectro_neon', 'ambar_solar', 'obsidiana_forja'];
 
 // Teaser del Lanzamiento Oficial (Santuario › selector de Mundos y Ajustes)
 export const EDITION_LABEL = 'Edición Beta · Temporada 0';

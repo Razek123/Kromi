@@ -8,7 +8,7 @@ import { rankInfo } from './ranks.js';
 import { drawKromi, makeKromiState } from './render/kromi.js';
 import { PIGMENTS, COLORS, RAINBOW } from './config.js';
 import { save } from './storage.js';
-import { jellyById, costumeById } from './customization.js';
+import { costumeById } from './customization.js';
 import { CARDS } from './blessings.js';
 import { EVOS } from './evolutions.js';
 import { ENDINGS, ROUTES } from './data/routes.js';
@@ -117,9 +117,9 @@ export async function renderRunCard(snap) {
     if (vi) contain(c, vi, 34, 552, 100, 70);
     toonText(c, 'VIP', 52, 546, 24, '#FFD23F', 'left', 7);
   }
-  const J = jellyById(save.cos.color), C = costumeById(save.cos.set);
+  const C = costumeById(save.cos.set);
   c.font = '800 20px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#E9E3FF';
-  c.fillText(`${J.name}${C.id !== 'none' ? ' · ' + C.name : ''}`, 320, 640);
+  c.fillText(C.name, 320, 640);
 
   // Columna derecha: modo, récord, paleta, cartas, epílogo
   const X = 610;

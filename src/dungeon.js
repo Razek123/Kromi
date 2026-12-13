@@ -19,7 +19,7 @@ import { FORTALEZA, LORD, HAZARDS, FORT_REWARDS } from './data/fortress.js';
 import { startFortress, stopFortress, updateHazards, drawHazardsGround, drawDarkness, spawnSiphons, clearHazards } from './hazards.js';
 import { drawW3Ground, drawW3Fx } from './fortressFoes.js';
 import { drawLordGround, drawLordFx, devLordPhase } from './monocromo.js';
-import { grantJelly } from './customization.js';
+import { grantAspect } from './customization.js';
 import { placeAltars, clearAltars, updateAltars, resolveRest } from './events.js';
 import { resetCombo } from './combo.js';
 import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount, removeZoneEnemies, damageEnemy } from './enemies.js';
@@ -352,7 +352,7 @@ function lordWin(q) {
   save.monocromo = true;
   dungeon.lordNews = [];
   if (!save.trueEnding) { save.trueEnding = true; dungeon.lordNews.push('ending'); }
-  if (grantJelly(FORT_REWARDS.jelly)) dungeon.lordNews.push('jelly');
+  if (grantAspect(FORT_REWARDS.aspect)) dungeon.lordNews.push('aspect');
   if ((dungeon.mastery?.lvl || 1) >= 3 && !save.titles.includes('arquitecto')) { save.titles.push('arquitecto'); dungeon.lordNews.push('title'); }
   masteryStar('fortress');
   writeSave();
@@ -373,7 +373,7 @@ function lordCards() {
   const news = dungeon.lordNews || [];
   dungeon.lordNews = null;
   if (news.includes('title')) showCard({ tag: 'TÍTULO', title: FORT_REWARDS.title, imgFb: '🏛️', txt: 'Venciste a Lord Monocromo en Maestría ★★★. Cromalia ya tiene arquitecto.', btn: '¡A LA ALTURA!' });
-  if (news.includes('jelly')) showCard({ tag: 'GELATINA EXCLUSIVA', title: 'Forja Solar', imgFb: '🔥', txt: 'Obsidiana con vetas de ámbar fundido. Ya está en tu Vestidor.', btn: '¡ME LA PONGO!' });
+  if (news.includes('aspect')) showCard({ tag: 'ASPECTO MÍTICO', title: 'Obsidiana Forja', imgFb: '🔥', txt: 'Kromi de obsidiana con vetas de oro fundido y brasas de forja. Ya está en tu Vestidor.', btn: '¡ME LO PONGO!' });
   if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, imgFb: '🌈', txt: FORT_REWARDS.ending.txt,
     extra: 'Vuelve a leerlo en el Códice › Epílogos. Nuevo: Maestría ★★★★ Pesadilla al conseguir ★★★ en cada mundo.', btn: '¡CROMALIA VIVE!' });
 }

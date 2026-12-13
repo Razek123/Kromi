@@ -4,20 +4,11 @@ import { PIGMENTS, COLORS, OUTLINE_W, TUNING } from '../config.js';
 import { TAU } from '../utils/math.js';
 import { smoothClosed } from './shapes.js';
 import { OUT, floorShadow, glossArc, dropPoints } from './toon.js';
-import { sprites, silhouette, kromiAtlas, costumeAtlas, fluidAtlas, kromiGelSide } from '../assets.js';
+import { silhouette, kromiAtlas, costumeAtlas, fluidAtlas, kromiGelSide, puffFrame } from '../assets.js';
 import { clamp } from '../utils/math.js';
-import { tinted, peekTint, tintWork, shiftHex, PRISM_STEPS } from './tint.js';
-import { makeAnim, FLUID, fluidStep } from '../animator.js';
-import { jellyById, shownColor, shownCostume } from '../customization.js';
-
-// Color y disfraz a mostrar (lo equipado, o la vista previa del Vestidor)
-const PRISM_RATE = 1.1;   // pasos de tono por segundo (vuelta completa ≈ 7 s)
-function jellyFrame(t) {
-  const J = jellyById(shownColor());
-  if (!J.cycle) return { J, a: 0, b: 0, f: 0 };
-  const v = (t * PRISM_RATE) % PRISM_STEPS, a = Math.floor(v);
-  return { J, a, b: (a + 1) % PRISM_STEPS, f: v - a };
-}
+import { makeAnim, FLUID, PUFF_SQUASH } from '../animator.js';
+import { shownCostume, isMythic } from '../customization.js';
+// v1.0 · Opción A: cero tintes en código. Cada aspecto se dibuja 100 % tal cual fue ilustrado.
 
 const N = 18;
 const xs = new Float32Array(N), ys = new Float32Array(N);
@@ -57,9 +48,7 @@ export function tiltFor(angle) {
 }
 
 export function drawKromiShadow(ctx, p) {
-  const lift = p.anim && p.anim.state === 'move' && fluidOf(p) ? FLUID.lift[fluidStep(p.anim)] : 0;
-  const k = 1 - lift * 0.9;
-  floorShadow(ctx, p.x, kromiBaseY(p), p.r * (1.05 + p.squash * 0.9) * k, p.r * 0.28 * k);
+  floorShadow(ctx, p.x, kromiBaseY(p), p.r * (1.05 + p.squash * 0.9), p.r * 0.28);
 }
 
 // Disfraz integral (fila de kromi-costumes-atlas): mismos estados que el Kromi base, menos cuadros.
@@ -80,27 +69,28 @@ function costumeFrame(C, a) {
 }
 const costumeId = (p) => { const id = p.costume ?? shownCostume(); return id && id !== 'none' ? id : null; };
 const activeCostume = (p) => { const id = costumeId(p); return id ? costumeAtlas(id) : null; };
-// Atlas fluido v1.0 del disfraz mostrado (o del Kromi base)
-const fluidOf = (p) => fluidAtlas(costumeId(p) || 'none');
+// Cuadros limpios de boca abierta de la Ulti (kromi-fluid-atlas: inhale/mouth). Las Formas Míticas usan su
+// propia columna rainbow (con la boca medida), así que no pasan por aquí.
+const fluidOf = (p) => { const id = costumeId(p); return id && isMythic(id) ? null : fluidAtlas(id || 'none'); };
 
-// Cuadro del atlas fluido para el estado actual (null → se usa el atlas antiguo)
+// Cuadro de la Ulti con boca limpia (null → cuadros del atlas del aspecto)
 function fluidFrame(F, a) {
-  if (!F || !a) return null;
-  switch (a.state) {
-    case 'rainbow': return a.st < FLUID.inhale && !a.rbOut ? F.inhale[0] : F.mouth[0];
-    case 'move': return F[FLUID.cycle[fluidStep(a)]][0];
-    case 'brake': return F.brake_skid[0];
-    case 'recoil': return F.shot_recoil[0];
-    default: return null;
-  }
+  if (!F || !a || a.state !== 'rainbow') return null;
+  return a.st < FLUID.inhale && !a.rbOut ? F.inhale[0] : F.mouth[0];
+}
+// Disparo sin burbuja: base + 8 disfraces → kromi-shoot-puff-atlas; Formas Míticas → su columna 8 (attack)
+function puffOf(p) {
+  if (p.anim?.state !== 'attack') return null;
+  const id = costumeId(p);
+  return id && isMythic(id) ? null : puffFrame(id || 'none');
 }
 
-// Frame actual: atlas fluido (Ulti, ciclo de movimiento, frenazo, retroceso), luego el disfraz equipado
-// (o en vista previa) y por último el atlas base según p.anim.
+// Frame actual: Ulti con boca limpia, disparo limpio, luego el aspecto equipado (o en vista previa) y por
+// último el atlas base según p.anim.
 export function kromiFrame(p) {
   const A = kromiAtlas;
   if (!A) return null;
-  const fl = fluidFrame(fluidOf(p), p.anim);
+  const fl = fluidFrame(fluidOf(p), p.anim) || puffOf(p);
   if (fl) return fl;
   const C = activeCostume(p);
   if (C) return costumeFrame(C, p.anim);
@@ -116,22 +106,22 @@ function pose(p, t) {
   const R = p.r, a = p.anim;
   if (!A) { P.k = 1; P.sx = P.sy = 1; P.rot = p.tilt || 0; P.x = p.x; P.y = kromiBaseY(p) + R * 0.06; P.lift = 0; return P; }
   const kBase = (R * 2.55) / A.refW;
-  const F = fluidOf(p), fl = fluidFrame(F, a);
-  const C = fl ? null : activeCostume(p);
-  const s = fl || (C ? costumeFrame(C, a) : kromiFrame(p));
+  const F = fluidOf(p), fl = fluidFrame(F, a), pf = fl ? null : puffOf(p);
+  const C = fl || pf ? null : activeCostume(p);
+  const s = fl || pf || (C ? costumeFrame(C, a) : kromiFrame(p));
   let k = kBase;
   if (fl) k *= kromiGelSide ? kromiGelSide / F.refSide : A.idle[0].bw / (F.refSide * 1.3);
+  else if (pf) k *= A.idle[0].bw / pf.refBw;
   else if (C) k *= A.idle[0].bw / C.bw;
   let sq = p.squash + 0.03 * Math.sin(t * 2.6);
-  if ((C && a?.state === 'attack') || a?.state === 'recoil') sq += 0.09 * (p.shootFlash || 0);   // retroceso al escupir
-  let lift = 0;
-  if (fl && a.state === 'move') { const i = fluidStep(a); lift = FLUID.lift[i] * R; sq += FLUID.land[i]; }
+  // Micro-squash al escupir (70–90 ms): se achata y ensancha y vuelve con el muelle de siempre
+  if (a?.state === 'attack' && a.st < PUFF_SQUASH) sq += 0.13 * (1 - a.st / PUFF_SQUASH);
   const st = p.stretch - 1;
   const ax = Math.abs(Math.cos(p.moveAngle)), ay = Math.abs(Math.sin(p.moveAngle));
-  P.s = s; P.k = k; P.lift = lift;
+  P.s = s; P.k = k; P.lift = 0;
   P.sx = (1 + sq) * (1 + st * (ax - 0.6 * ay));
   P.sy = (1 - sq) * (1 + st * (ay - 0.6 * ax));
-  P.x = p.x; P.y = kromiBaseY(p) + R * 0.06 - lift;
+  P.x = p.x; P.y = kromiBaseY(p) + R * 0.06;
   // Micro-vibración con la boca abierta (y en el cuadro de Ulti de los disfraces sin atlas nuevo)
   if (a?.state === 'rainbow' && (fl ? s === F.mouth[0] : C)) { P.x += Math.sin(t * 91) * R * 0.035; P.y += Math.cos(t * 73) * R * 0.025; }
   P.rot = clamp(p.vx / 240, -1, 1) * 0.07 + (p.tilt || 0);   // se inclina hacia donde avanza (+ hacia el Rayo)
@@ -154,13 +144,7 @@ export function drawKromi(ctx, p, t) {
   const blinkOff = p.invuln > 0 && p.hurtT <= 0 && ((p.invuln * 14) | 0) % 2 === 0;
   const A0 = blinkOff ? 0.4 : 1;
   ctx.globalAlpha = A0;
-  const jf = jellyFrame(t);
-  ctx.drawImage(tinted(s, jf.J, jf.a), X, Y, W, H);
-  if (jf.f > 0.02) {   // Prisma: fundido suave entre dos tonos (si el teñido aún no existe y ya se
-    // gastó el presupuesto de este frame, se omite el fundido: nunca dos teñidos nuevos por frame)
-    const b = tintWork < 1 ? tinted(s, jf.J, jf.b) : peekTint(s, jf.J, jf.b);
-    if (b) { ctx.globalAlpha = A0 * jf.f; ctx.drawImage(b, X, Y, W, H); ctx.globalAlpha = A0; }
-  }
+  ctx.drawImage(s.cv, X, Y, W, H);
   if (p.hurtT > 0) { ctx.globalAlpha = p.hurtT * 0.55; ctx.drawImage(silhouette(s, '#FF4D6D'), X, Y, W, H); }
   if (p.current && p.coreFlash > 0) {                    // "trago" de color al absorber
     ctx.globalAlpha = p.coreFlash * 0.3;
@@ -168,19 +152,6 @@ export function drawKromi(ctx, p, t) {
   }
   ctx.globalAlpha = 1;
   ctx.restore();
-  warmTints(p, jf, activeCostume(p));
-}
-
-// Precalentado: si este frame no calculó ningún teñido, prepara uno de los siguientes frames del
-// estado actual (y del idle/move, y del ciclo fluido), para que cambiar de frame nunca cueste un teñido completo.
-function warmTints(p, jf, C) {
-  if (tintWork > 0 || !jf.J || jf.J.hue === null) return;
-  const F = fluidOf(p);
-  if (F) for (const st of FLUID.cycle) { const fr = F[st][0]; if (!peekTint(fr, jf.J, jf.a)) { tinted(fr, jf.J, jf.a); return; } }
-  const src = C || kromiAtlas;
-  for (const st of [p.anim?.state || 'idle', 'idle', 'move']) {
-    for (const fr of src[st] || []) if (!peekTint(fr, jf.J, jf.a)) { tinted(fr, jf.J, jf.a); return; }
-  }
 }
 
 // Kromi procedural (fallback si faltan los sprites; también usado por el logo de respaldo).
@@ -198,14 +169,13 @@ export function drawKromiVector(ctx, p, t) {
 
   dropPoints(xs, ys, N, R, t, 0.035, 0.24);
   smoothClosed(ctx, xs, ys, N);
-  const jf = p.plain ? null : jellyFrame(t);
-  ctx.fillStyle = jf ? shiftHex(COLORS.mint, jf.J, jf.a) : COLORS.mint;
+  ctx.fillStyle = COLORS.mint;
   ctx.fill();
 
   // Interior recortado: sombra cel, núcleo de pigmento, luz interna y burbujas
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = jf ? shiftHex(COLORS.mintDark, jf.J, jf.a) : COLORS.mintDark;
+  ctx.fillStyle = COLORS.mintDark;
   ctx.beginPath();
   ctx.rect(-R * 2, -R * 2, R * 4, R * 4);
   ctx.ellipse(-R * 0.14, -R * 0.2, R * 1.0, R * 0.9, 0, 0, TAU);

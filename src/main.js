@@ -6,9 +6,10 @@ import { input, initInput, updateInput, consumePress, releaseAll, setMovePad } f
 import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
 import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
+import { playerTrail } from './player.js';
+import { drawTrail } from './trails.js';
 import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer, setHurtHook, setSwallowHook } from './player.js';
 import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
-import { tintBudgetReset } from './render/tint.js';
 import { setMusic, setBossPhase2, musicState } from './music.js';
 import { nodes, initPigments, updatePigments, drawCrystal, drawCrystalShadow } from './pigments.js';
 import { enemies, removeZoneEnemies, initWorldEnemies, updateEnemies, drawEnemy, drawEnemyShadow, drawEnemyBars, setKillHandler, spawnEnemy, clearEnemies, damageEnemy, aliveCount } from './enemies.js';
@@ -500,6 +501,8 @@ function render() {
       case 'kromi': drawKromiShadow(ctx, e); break;
     }
   }
+  // 1.5) Estela de Luz equipada (cinta + partículas) bajo las entidades
+  drawTrail(ctx, playerTrail, save.cos.trail);
   // 2) Entidades ordenadas por su Y inferior (2.5D): Kromi pasa por delante/detrás de props y muros
   for (let i = 0; i < drawN; i++) {
     const e = drawList[i];
@@ -589,7 +592,6 @@ function frame(now) {
   lastDt = dt;
   if (raw > 0) fps += (1 / raw - fps) * 0.05;
   if (rotated) { requestAnimationFrame(frame); return; }   // en vertical no se simula ni se dibuja
-  tintBudgetReset();
   syncMusic();
   // Hit-stop: congela la simulación unos ms (el render sigue) para dar peso al impacto
   if (state === 'lobby') {

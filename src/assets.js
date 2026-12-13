@@ -3,6 +3,7 @@
 // Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
 import { DEBUG } from './config.js';
 import { BIOME } from './data/biomes.js';
+import { COSTUMES, portraitFile } from './data/costumes.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
 const MANIFEST = {
@@ -241,52 +242,81 @@ async function loadAtlas(name) {
   }
 }
 
-// Disfraces integrales: una fila del atlas por disfraz, con los 11 cuadros idle×3 · move×3 · dash×2 ·
-// attack · hurt · rainbow (el atlas de Temporada trae además el retrato, cuadro 11). Dos hojas:
-//   kromi-costumes-atlas (npm run slice-kromi-costumes) y season-costumes-atlas (npm run slice-season).
-// Se guarda la imagen y cada disfraz se corta en canvases solo la primera vez que se dibuja
-// (memoria: un disfraz ≈ 1,5 MB, no ocho).
-const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas'];
+// Aspectos integrales: una fila del atlas por aspecto, con los 11 cuadros idle×3 · move×3 · dash×2 ·
+// attack · hurt · rainbow (el atlas de Temporada trae además el retrato, cuadro 11). Tres hojas:
+//   kromi-costumes-atlas (npm run slice-kromi-costumes), season-costumes-atlas (npm run slice-season) y
+//   mythic-forms-atlas (las 6 Formas Míticas, npm run slice-option-a; su rainbow trae la boca medida).
+// v1.0 · Opción A: cero tintes, sin máscaras. Se guarda la imagen y cada aspecto se corta en canvases solo la
+// primera vez que se dibuja (memoria: un aspecto ≈ 1,5 MB, no quince).
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas'];
 let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
   try {
-    // v1.0: máscara de cuerpo paralela (npm run build-masks); sin ella se usa el teñido selectivo por tono
-    const [res, img, mask] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp'), loadImage(BASE + file + '-mask.webp')]);
-    if (!res.ok || !img) throw new Error('atlas de disfraces no disponible');
+    const [res, img] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp')]);
+    if (!res.ok || !img) throw new Error('atlas de aspectos no disponible');
     const meta = await res.json();
     // Cada hoja está dibujada a su propia escala: ancho de cuerpo común = el mayor idle 1 de esa hoja
     // (en los demás la capa o la bufanda tapa los costados y achicaría la medida).
     const bw = Math.max(...Object.values(meta.costumes).map((c) => c.idle[0].bw));
-    cosSheets.push({ meta, img, bw, mask });
+    cosSheets.push({ meta, img, bw });
   } catch (e) {
-    if (DEBUG) console.warn(`[assets] falta ${file}: esos disfraces usan el Kromi base`, e);
+    if (DEBUG) console.warn(`[assets] falta ${file}: esos aspectos usan el Kromi base`, e);
   }
 }
-// id → { idle, move, dash, attack, hurt, rainbow, bw } | null (sin atlas o disfraz desconocido).
-// Los cuadros llevan sel: el teñido del Vestidor solo toca la gelatina, no el disfraz.
+// id → { idle, move, dash, attack, hurt, rainbow, bw } | null (sin atlas o aspecto desconocido).
 export function costumeAtlas(id) {
   if (id in cosCache) return cosCache[id];
   const sh = cosSheets.find((x) => x.meta.costumes?.[id]);
   if (!sh) return null;
   const out = {};
-  for (const [state, frames] of Object.entries(sh.meta.costumes[id])) {
-    out[state] = frames.map((f) => {
-      const cv = canvas(f.w, f.h);
-      cv.getContext('2d').drawImage(sh.img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
-      return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, sel: true,
-        msk: sh.mask && state !== 'portrait' ? { img: sh.mask, x: f.x, y: f.y } : null };
-    });
-  }
+  for (const [state, frames] of Object.entries(sh.meta.costumes[id])) out[state] = cutFrames(sh.img, frames);
   out.bw = sh.bw;
   return (cosCache[id] = out);
 }
+// Miniatura de un aspecto (data URL del idle 1, una sola vez) para el Vestidor, la Tienda y el Pase:
+// las Formas Míticas no tienen retrato aparte. null si su atlas aún no cargó.
+const aspectThumbs = {};
+export function aspectThumb(id) {
+  if (aspectThumbs[id]) return aspectThumbs[id];
+  const f = costumeAtlas(id)?.idle?.[0];
+  if (!f) return null;
+  try { aspectThumbs[id] = f.cv.toDataURL('image/webp', 0.9); } catch { return null; }
+  return aspectThumbs[id];
+}
+// Imagen de un Aspecto para la UI: retrato dibujado (Épicos/Temporada) o el cuadro idle de su Forma Mítica
+export function aspectSrc(id) {
+  const C = COSTUMES.find((c) => c.id === id);
+  if (C?.mythic) return aspectThumb(id) || '';
+  return BASE + portraitFile(id);
+}
+
+// kromi-shoot-puff-atlas: cuadro limpio de disparo (cachetes inflados, sin burbuja) del Kromi base y los 8
+// disfraces. refBw = ancho de gelatina de la hoja (escala igual que el disfraz). null → cuadro attack del atlas.
+let puffSheet = null;
+const puffCache = {};
+async function loadPuff() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'kromi-shoot-puff-atlas.json'), loadImage(BASE + 'kromi-shoot-puff-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('kromi-shoot-puff-atlas no disponible');
+    puffSheet = { meta: await res.json(), img };
+  } catch (e) {
+    puffSheet = null;
+    if (DEBUG) console.warn('[assets] falta kromi-shoot-puff-atlas: el disparo usa el cuadro attack', e);
+  }
+}
+export function puffFrame(id) {
+  if (!puffSheet) return null;
+  if (id in puffCache) return puffCache[id];
+  const f = puffSheet.meta.puff[id];
+  return (puffCache[id] = f ? cutFrames(puffSheet.img, [f], { refBw: puffSheet.meta.refBw })[0] : null);
+}
 
 // ======================= v1.0 — atlases nuevos (npm run slice-v1) =======================
-// kromi-fluid-atlas: por disfraz (none = Kromi base) los cuadros limpios de la Ulti [inhale, mouth] y los 6
-// de movimiento (run_lean, leap_up, air_apex, dive_fall, brake_skid, shot_recoil). Los cuadros de cada
-// disfraz se cortan en canvases la primera vez que se dibujan. mouth lleva mx/my: centro de la boca abierta
-// relativo al pivote (px del atlas) → ancla exacta del Rayo.
+// kromi-fluid-atlas: por disfraz (none = Kromi base) los cuadros limpios de la Ulti [inhale, mouth]. Los cuadros
+// de cada disfraz se cortan en canvases la primera vez que se dibujan. mouth lleva mx/my: centro de la boca
+// abierta relativo al pivote (px del atlas) → ancla exacta del Rayo. (v1.0 · Opción A: el ciclo de movimiento
+// fluido se retiró; Kromi vuelve al ciclo clásico ágil de 11 cuadros.)
 // gelSide: √(área de gelatina) del idle 1 del Kromi base, para medir los cuadros nuevos igual que siempre.
 let fluidSheet = null;
 const fluidCache = {};
@@ -296,36 +326,29 @@ function cutFrames(img, list, extra = {}) {
     const cv = canvas(f.w, f.h);
     cv.getContext('2d').drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
     const o = { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, ...extra };
-    if (extra.mask) { o.msk = { img: extra.mask, x: f.x, y: f.y }; delete o.mask; }
-    if (f.mouthX !== undefined) {
-      o.mx = f.mouthX; o.my = f.mouthY;
-      // la boca abierta (cavidad + vórtice) queda fuera del teñido de la gelatina
-      o.guard = { x: f.anchorX + f.mouthX, y: f.anchorY + f.mouthY, rx: f.bw * 0.3, ry: f.bw * 0.3 };
-    }
+    if (f.mouthX !== undefined) { o.mx = f.mouthX; o.my = f.mouthY; }
     return o;
   });
 }
 async function loadFluid() {
   try {
-    const [res, img, mask] = await Promise.all([fetch(BASE + 'kromi-fluid-atlas.json'), loadImage(BASE + 'kromi-fluid-atlas.webp'), loadImage(BASE + 'kromi-fluid-atlas-mask.webp')]);
+    const [res, img] = await Promise.all([fetch(BASE + 'kromi-fluid-atlas.json'), loadImage(BASE + 'kromi-fluid-atlas.webp')]);
     if (!res.ok || !img) throw new Error('kromi-fluid-atlas no disponible');
-    fluidSheet = { meta: await res.json(), img, mask };
+    fluidSheet = { meta: await res.json(), img };
   } catch (e) {
     fluidSheet = null;
-    if (DEBUG) console.warn('[assets] falta kromi-fluid-atlas: Ulti y movimiento usan los cuadros antiguos', e);
+    if (DEBUG) console.warn('[assets] falta kromi-fluid-atlas: la Ulti usa los cuadros antiguos', e);
   }
 }
 export const hasFluid = () => !!fluidSheet;
-// id de disfraz ('none' = base) → { inhale, mouth, run_lean, …, refSide } | null. sel: teñido selectivo.
+// id de disfraz ('none' = base) → { inhale, mouth, refSide } | null (v1.0 · Opción A: solo la Ulti)
 export function fluidAtlas(id) {
   if (!fluidSheet) return null;
   const key = id || 'none';
   if (key in fluidCache) return fluidCache[key];
   const rows = fluidSheet.meta.rows[key];
-  if (!rows) return (fluidCache[key] = null);
-  const out = { refSide: fluidSheet.meta.refSide };
-  for (const [st, list] of Object.entries(rows)) out[st] = cutFrames(fluidSheet.img, list, { sel: true, mask: fluidSheet.mask });   // tinte selectivo estricto (también en el base)
-  return (fluidCache[key] = out);
+  if (!rows?.inhale || !rows?.mouth) return (fluidCache[key] = null);
+  return (fluidCache[key] = { refSide: fluidSheet.meta.refSide, inhale: cutFrames(fluidSheet.img, rows.inhale), mouth: cutFrames(fluidSheet.img, rows.mouth) });
 }
 // √(área de gelatina menta) del idle 1 del atlas base (una sola lectura de píxeles al cargar)
 function measureGel(f) {
@@ -406,7 +429,7 @@ async function loadW3Props() {
 
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
-  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
+  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadPuff(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
   const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));

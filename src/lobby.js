@@ -5,7 +5,7 @@
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
-import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid } from './assets.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid, aspectSrc } from './assets.js';
 import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
 import { animate } from './animator.js';
 import { OUT, floorShadow } from './render/toon.js';
@@ -15,12 +15,13 @@ import { save, writeSave, resetSave } from './storage.js';
 import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
-import { JELLY, jellyById, costumeById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint } from './customization.js';
-import { COSTUMES, portraitFile } from './data/costumes.js';
+import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
+import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
+import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
+import { mythicAmbient } from './aspectFx.js';
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
 import { openShop, closeShop } from './shop.js';
 import { openCodex } from './codex.js';
-import { PASSIVE_TXT } from './passives.js';
 import { showToast } from './hud.js';
 import { exportCode, checkCode, importCode, copyText } from './backup.js';
 import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
@@ -88,14 +89,17 @@ const SVG = {
   none: `<svg viewBox="-20 -20 40 40"><circle r="13" fill="#fff" stroke="${O}" stroke-width="3.5"/><path d="M-9 9L9-9" stroke="#FF4D6D" stroke-width="4" stroke-linecap="round"/></svg>`,
 };
 const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦' };
+// v1.0 · Íconos ilustrados por categoría (ui-icons/, hoja ui-missions-icons); si faltan, quedan los de siempre
+const MISSION_CAT = { kill: 'mission_combat', brute: 'mission_combat', arena: 'mission_waves', crystal: 'mission_alchemy', essence: 'mission_alchemy', beam: 'mission_alchemy', clean: 'nav_trails' };
+const missionIcon = (k) => (MISSION_CAT[k] ? imgOr(`ui-icons/${MISSION_CAT[k]}.webp`, MISSION_ICON[k] || '★') : MISSION_ICON[k] || '★');
 
 // Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
 const TABS = [
   { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, '🛡') },
-  { id: 'wardrobe', name: 'VESTIDOR', icon: SVG.shirt },
-  { id: 'upgrades', name: 'MEJORAS', icon: SVG.up },
-  { id: 'missions', name: 'MISIONES', icon: SVG.scroll },
-  { id: 'codex', name: 'CÓDICE', icon: SVG.book },
+  { id: 'wardrobe', name: 'VESTIDOR', icon: imgOr('ui-icons/nav_wardrobe.webp', SVG.shirt) },
+  { id: 'upgrades', name: 'MEJORAS', icon: imgOr('ui-icons/nav_upgrades.webp', SVG.up) },
+  { id: 'missions', name: 'MISIONES', icon: imgOr('ui-icons/nav_missions.webp', SVG.scroll) },
+  { id: 'codex', name: 'CÓDICE', icon: imgOr('ui-icons/nav_codex.webp', SVG.book) },
 ];
 
 // ---------- Estado ----------
@@ -103,7 +107,7 @@ const L = {
   open: false, tab: 'home', mode: 'adventure', t: 0,
   kromi: makeKromiState({ r: 58, lookY: 0.2, facing: 1 }),
   z: 0, vz: 0, k: 1, base: 0, stageY: -1, sx: 0, turnT: 5, timerT: 0,
-  wkind: 'color', sel: { color: 'mint', set: 'none' }, fresh: [],
+  wkind: 'set', sel: { set: 'none', trail: '' }, fresh: [], freshT: [], sure: '',
 };
 let hooks = {}, player = null, root = null;
 const el = {};
@@ -151,7 +155,7 @@ function build() {
     </div>
     <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
     <div class="sheet candy wardrobe hidden">
-      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
+      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="set">ASPECTOS</button><button type="button" data-k="trail">${imgOr('ui-icons/nav_trails.webp', '', 'segic')}ESTELAS</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="grid scroll"></div>
       <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
@@ -303,10 +307,10 @@ function setTab(id) {
   el.season.classList.toggle('hidden', id !== 'season');
   if (id === 'season') openSeason();
   if (id === 'wardrobe') {
-    L.sel.color = save.cos.color; L.sel.set = save.cos.set;
-    // Disfraz nuevo por Logro: se abre directo en DISFRACES con su insignia ¡NUEVO! (el punto rojo se apaga)
-    L.fresh = [...save.cos.fresh];
-    if (L.fresh.length) { L.wkind = 'set'; seeCostumes(); refreshLobby(); }
+    L.sel.set = save.cos.set; L.sel.trail = save.cos.trail; L.sure = '';
+    // Aspecto o Estela nuevos: se abre en su pestaña con la insignia ¡NUEVO! (el punto rojo se apaga)
+    L.fresh = [...save.cos.fresh]; L.freshT = [...save.cos.freshTrails];
+    if (L.fresh.length || L.freshT.length) { L.wkind = L.fresh.length ? 'set' : 'trail'; seeCostumes(); refreshLobby(); }
     renderWardrobe();
   }
   if (id === 'missions') renderMissions();
@@ -368,8 +372,8 @@ export function refreshLobby() {
   // Puntos rojos: algo para reclamar o comprar
   el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
   el.tabs.upgrades.classList.toggle('notify', UPGRADE_IDS.some((id) => { const c = nextCost(id); return c !== null && player.essence >= c; }));
-  const affordable = (kind, list) => list.some((it) => !owned(kind, it.id) && !locked(kind, it.id) && it.cost > 0 && player.essence >= it.cost);
-  el.tabs.wardrobe.classList.toggle('notify', affordable('color', JELLY) || affordable('set', COSTUMES) || freshCostumes());
+  const affordable = COSTUMES.some((C) => !owned('set', C.id) && !locked('set', C.id) && C.cost > 0 && player.essence >= C.cost);
+  el.tabs.wardrobe.classList.toggle('notify', affordable || freshCostumes());
   if (L.tab === 'missions') renderMissions();
 }
 
@@ -411,80 +415,95 @@ function play() {
   hooks.onPlay?.(L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
 }
 
-// ---------- Vestidor ----------
+// ---------- Vestidor (v1.0 · Opción A: ASPECTOS agrupados por rareza + ESTELAS DE LUZ) ----------
+const RARITY_ORDER = ['common', 'epic', 'season', 'mythic'];   // Legendario va con los Míticos
+const GEM_IMG = imgOr(SEASON_IMG.gem, '💎');
 function renderWardrobe() {
-  const kind = L.wkind, list = kind === 'color' ? JELLY : COSTUMES;
+  const kind = L.wkind;
   for (const b of el.wardrobe.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.k === kind);
   const grid = el.wardrobe.querySelector('.grid');
-  grid.classList.toggle('sets', kind === 'set');
-  grid.innerHTML = list.map((it) => (kind === 'color' ? colorCard(it) : setCard(it))).join('');
+  grid.classList.add('sets');
+  let html = '';
+  if (kind === 'set') {
+    for (const r of RARITY_ORDER) {
+      const list = COSTUMES.filter((C) => C.rarity === r || (r === 'mythic' && C.rarity === 'legendary'));
+      if (!list.length) continue;
+      const R = RARITY[r];
+      html += `<div class="rh" style="--c:${R.c}"><b>${r === 'mythic' ? 'MÍTICO · LEGENDARIO' : R.name}</b><i></i></div>` + list.map(setCard).join('');
+    }
+  } else {
+    html = `<div class="rh" style="--c:#4CD4FF"><b>ESTELAS DE LUZ</b><i></i></div><p class="wnote">Combina cualquier Estela con cualquier Aspecto. Se luce al correr y estalla al hacer Dash.</p>` + TRAILS.map(trailCard).join('');
+  }
+  grid.innerHTML = html;
   for (const b of grid.querySelectorAll('.item')) b.onclick = () => selectItem(b.dataset.id);
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
-function colorCard(it) {
-  const own = owned('color', it.id), eq = equipped('color', it.id), sl = seasonLock('color', it.id);
-  const lk = !own && locked('color', it.id);
-  const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
-    : own ? '<span class="tag own">TUYO</span>'
-    : sl ? `<span class="tag season">${SVG.lock}NV ${sl.lv}</span>`
-    : lk ? `<span class="tag lock">${SVG.lock}</span>`
-    : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
-  const sub = lk && !sl ? lockHint('color', it.id) : (PASSIVE_TXT[it.id] || 'Sin pasiva');
-  return `<button class="item jelly candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${sl || lk ? 'lk' : ''} ${sl ? 'sn' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="info"><span class="nm">${it.name}</span><span class="sub">${sub}</span></span>${tag}</button>`;
-}
-// Tarjeta de Set Completo: retrato, nombre, ventaja (píldora de 1 línea) y estado
+// Tarjeta de Aspecto: retrato, rareza, nombre, ventaja (píldora) y estado
 function setCard(C) {
-  const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id);
-  const pic = C.id === 'none' ? `<span class="por none">${SVG.none}</span>`
-    : `<span class="por"><img src="${spriteUrl(portraitFile(C.id))}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
-  // centro: estado o requisito legible · derecha: chip compacto (✓, precio, candado o EQUIPAR)
+  const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id), g = gemPrice('set', C.id);
+  const src = C.id === 'none' ? '' : aspectSrc(C.id);
+  const pic = src ? `<span class="por ${C.mythic ? 'myth' : ''}"><img src="${src}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`
+    : '<span class="por none"><i class="mint"></i></span>';
   let st, chip;
   if (eq) { st = '<span class="st eq">EQUIPADO</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
   else if (own) { st = '<span class="st own">TUYO · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else if (g) { st = `<span class="st cost">${C.reward ? 'VENCE A LORD MONOCROMO O ' : ''}COMPRAR CON GEMAS</span>`; chip = `<span class="chip cost gem">${GEM_IMG}<b>${g}</b></span>`; }
   else if (lk && C.season) {
     st = `<span class="st season">TEMPORADA · NIVEL ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
     chip = `<span class="chip lock">${SVG.lock}</span>`;
-  } else if (lk) {
-    const g = C.goal, v = goalProgress(C);
-    st = `<span class="st goal"><span class="gt">${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
+  } else if (lk && C.goal) {
+    const v = goalProgress(C);
+    st = `<span class="st goal"><span class="gt">${v}/${C.goal.n} ${C.goal.label}</span><i style="--f:${(v / C.goal.n).toFixed(3)}"></i></span>`;
     chip = `<span class="chip lock">${SVG.lock}</span>`;
-  } else { st = '<span class="st cost">COMPRAR CON ESENCIA</span>'; chip = `<span class="chip cost">${ESS_IMG}<b>${C.cost}</b></span>`; }
+  } else if (lk) { st = `<span class="st season">${lockHint('set', C.id).toUpperCase()}</span>`; chip = `<span class="chip lock">${SVG.lock}</span>`; }
+  else { st = '<span class="st cost">COMPRAR CON ESENCIA</span>'; chip = `<span class="chip cost">${ESS_IMG}<b>${C.cost}</b></span>`; }
   const isNew = L.fresh.includes(C.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span>${chip}</button>`;
+  const rr = RARITY[C.rarity] || RARITY.common;
+  return `<button class="item set candy r-${C.rarity} ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk && !g ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}" style="--rc:${rr.c}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span>${chip}</button>`;
+}
+// Tarjeta de Estela de Luz: ícono, nombre, descripción y estado
+function trailCard(T) {
+  const own = owned('trail', T.id), eq = equipped('trail', T.id);
+  let st, chip;
+  if (eq) { st = '<span class="st eq">EQUIPADA · TOCA PARA QUITAR</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
+  else if (own) { st = '<span class="st own">TUYA · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else {
+    st = `<span class="st season">${lockHint('trail', T.id).toUpperCase()}${T.pack ? ' · O PAQUETE DE BIENVENIDA' : ''}</span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  }
+  const isNew = L.freshT.includes(T.id) ? '<span class="new">¡NUEVO!</span>' : '';
+  return `<button class="item set trail candy ${L.sel.trail === T.id ? 'sel' : ''} ${own ? 'own' : 'lk sn'}" type="button" data-id="${T.id}" style="--rc:${T.c}"><span class="por tr">${imgOr(trailIcon(T.id), '✦')}</span>${isNew}<span class="info"><span class="nm">${T.name}</span><span class="pill">${T.desc}</span>${st}</span>${chip}</button>`;
 }
 
 function selectItem(id) {
   const kind = L.wkind;
   sfxTap();
+  if (L.sel[kind] !== id) L.sure = '';
   L.sel[kind] = id;
-  setPreview(kind, id);   // Kromi se lo prueba al instante
+  setPreview(kind, id);   // Kromi se lo prueba al instante (la Estela gira alrededor del pedestal)
   hop(false);
-  const c = kind === 'color' ? jellyById(id).swatch : '#FFFFFF';
-  sparkAround(c.startsWith('#') ? c : null, 10);
+  sparkAround(kind === 'trail' ? trailById(id)?.c : null, 10);
   for (const b of el.wardrobe.querySelectorAll('.item')) b.classList.toggle('sel', b.dataset.id === id);
   paintAction();
 }
 
 function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
-  // Pasiva de la gelatina o ventaja del disfraz seleccionado
-  const pas = el.wardrobe.querySelector('.pas');
-  pas.classList.add('hidden');   // v1.0: la pasiva (gelatina) y la ventaja (disfraz) ya van completas en cada tarjeta
-  if (kind === 'color') {
-    pas.querySelector('b').textContent = 'PASIVA';
-    pas.querySelector('span').textContent = (PASSIVE_TXT[id] || '') + (locked('color', id) ? ` · ${lockHint('color', id)}` : '');
-    pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5');
-  } else {
-    const C = costumeById(id);
-    pas.querySelector('b').textContent = 'VENTAJA';
-    pas.querySelector('span').textContent = locked('set', id) ? `${C.perkTxt} · ${C.goal ? 'Logro: ' : ''}${lockHint('set', id)}` : C.perkTxt;
-    pas.style.setProperty('--c', '#FF8A3D');
-  }
+  el.wardrobe.querySelector('.pas').classList.add('hidden');   // la ventaja va completa en cada tarjeta
   btn.className = 'act btn-big candy';
-  if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
-  else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
-  else if (locked(kind, id)) { span.textContent = lockHint(kind, id).toUpperCase(); btn.classList.add('lk'); }
+  if (!id) { span.textContent = kind === 'trail' ? 'SIN ESTELA' : 'EQUIPADO'; btn.classList.add('done'); return; }
+  if (equipped(kind, id)) {
+    span.textContent = kind === 'trail' ? 'QUITAR ESTELA' : 'EQUIPADO';
+    btn.classList.add(kind === 'trail' ? 'equip' : 'done');
+  } else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
+  else if (kind === 'set' && gemPrice('set', id)) {
+    const g = gemPrice('set', id);
+    span.innerHTML = L.sure === id ? `¿COMPRAR? TOCA DE NUEVO · ${GEM_IMG} ${g}` : `COMPRAR ${GEM_IMG} ${g}`;
+    btn.classList.add('buy', 'gem');
+    btn.classList.toggle('sure', L.sure === id);
+    btn.classList.toggle('poor', save.gems < g);
+  } else if (locked(kind, id)) { span.textContent = lockHint(kind, id).toUpperCase(); btn.classList.add('lk'); }
   else {
     const cost = price(kind, id);
     span.innerHTML = `COMPRAR ${ESS_IMG} ${cost}`;
@@ -493,8 +512,28 @@ function paintAction() {
   }
 }
 
+function celebrateBuy(name) {
+  sfxFanfare(true); haptic([15, 30, 15]);
+  hop(true);
+  sparkAround(null, 26);
+  showToast('¡NUEVO ASPECTO!', `${name} equipado`, 2);
+  renderWardrobe(); refreshLobby();
+}
+
 function wardrobeAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act');
+  if (!id) return;
+  const deny = () => { sfxDeny(); btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); };
+  if (kind === 'trail') {
+    if (!owned('trail', id)) { if (seasonLock('trail', id)) { sfxTap(); setTab('season'); } else deny(); return; }
+    const on = !equipped('trail', id);
+    equip('trail', id);
+    setPreview('trail', null);
+    if (on) { sfxFanfare(); haptic(15); hop(true); showToast('✨ ESTELA DE LUZ', `${trailById(id).name} equipada`, 1.8); }
+    else sfxTap();
+    renderWardrobe(); refreshLobby();
+    return;
+  }
   if (equipped(kind, id)) return;
   if (owned(kind, id)) {
     equip(kind, id);
@@ -504,24 +543,25 @@ function wardrobeAction() {
     renderWardrobe(); refreshLobby();
     return;
   }
-  if (seasonLock(kind, id)) { sfxTap(); setTab('season'); return; }   // se reclama en el Pase
-  const r = buy(kind, id, player);
-  if (r === 'ok') {
-    setPreview(kind, null);
-    sfxFanfare(true); haptic([15, 30, 15]);
-    hop(true);
-    sparkAround(null, 26);
-    showToast('¡NUEVO ESTILO!', `${kind === 'color' ? jellyById(id).name : costumeById(id).name} equipado`, 2);
-    renderWardrobe(); refreshLobby();
+  // Formas Míticas con Gemas Prisma: doble toque para confirmar
+  const g = gemPrice('set', id);
+  if (g) {
+    if (save.gems < g) { deny(); showToast('💎 GEMAS PRISMA', `Te faltan ${g - save.gems} Gemas · ábrelas en la Tienda Prisma`, 2.4); return; }
+    if (L.sure !== id) { sfxTap(); L.sure = id; paintAction(); return; }
+    L.sure = '';
+    if (buyWithGems(id) === 'ok') { setPreview(kind, null); celebrateBuy(costumeById(id).name); }
     return;
   }
-  sfxDeny();
-  btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
+  if (seasonLock(kind, id)) { sfxTap(); setTab('season'); return; }   // se reclama en el Pase
+  const C = costumeById(id);
+  if (C.pack === 'welcome') { sfxTap(); setTab('home'); openGems(); return; }   // Paquete de Bienvenida
+  const r = buy(kind, id, player);
+  if (r === 'ok') { setPreview(kind, null); celebrateBuy(C.name); return; }
+  deny();
   if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
   else if (r === 'locked') {
-    const C = kind === 'color' ? jellyById(id) : costumeById(id);
-    if (C.season) { showToast('🔒 ' + C.name.toUpperCase(), lockHint(kind, id) + ' · ábrelo en TEMPORADA', 2.6); return; }
-    showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+    if (C.goal) showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+    else showToast('🔒 ' + C.name.toUpperCase(), lockHint(kind, id), 2.6);
   }
 }
 
@@ -535,7 +575,7 @@ function renderMissions() {
       : done ? `<button class="claim candy" type="button" data-i="${i}"><span>RECLAMAR</span></button>`
       : `<span class="prog">${m.prog}/${m.n}</span>`;
     return `<div class="mis candy ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
-      <span class="mi">${MISSION_ICON[m.kind] || '★'}</span>
+      <span class="mi">${missionIcon(m.kind)}</span>
       <div class="mt"><b>${missionText(m)}</b><span class="bar"><i style="width:${(f * 100).toFixed(1)}%"></i></span>
         <span class="rw">${ESS_IMG}+${r.ess} · <em>+${r.xp} XP</em></span></div>
       ${btn}</div>`;
@@ -768,6 +808,9 @@ function onCanvasTap(e) {
 }
 
 const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1, fluid: false };
+// Vista previa de la Estela de Luz (emisor que orbita el pedestal) y aura del Aspecto Mítico
+const lobbyTrail = makeTrail(), lobbyAura = { acc: 0 };
+let lastTrail = '';
 
 export function updateLobby(dt) {
   if (!L.open) return;
@@ -808,6 +851,12 @@ export function updateLobby(dt) {
   L.turnT -= dt;
   if (L.turnT <= 0) { L.turnT = rand(5, 9); p.facing *= -1; p.squashV -= 4; }
   if (L.tab === 'home') updateSanctuary(dt, stageInfo(l, r));
+  const tr = shownTrail();
+  if (tr !== lastTrail) { lastTrail = tr; clearTrail(lobbyTrail); }
+  const oa = L.t * 2.4, orx = p.r * 1.9, ory = p.r * 0.5;
+  L.trailFront = Math.sin(oa) > 0;   // el emisor pasa por delante de Kromi: la cinta se dibuja encima
+  updateTrail(lobbyTrail, dt, tr, p.x + Math.cos(oa) * orx, L.stageY - p.r * 0.45 + Math.sin(oa) * ory, 2.4 * orx, false);
+  mythicAmbient(lobbyAura, dt, p.x, p.y - L.z - p.r * 0.2, p.r * 1.1, shownCostume());
   updateParticles(dt);
   // Contador de misiones
   if (L.tab === 'missions' && (L.timerT -= dt) <= 0) { L.timerT = 1; paintTimer(); }
@@ -917,9 +966,11 @@ export function drawLobby(ctx) {
   if (L.tab === 'home') drawSanctuary(ctx, stageInfo());
   const zk = 1 - Math.min(0.5, L.z / 220);
   floorShadow(ctx, p.x, base + 2, p.r * (1.0 + p.squash * 0.8) * zk, p.r * 0.24 * zk);
+  if (!L.trailFront) drawTrail(ctx, lobbyTrail, shownTrail());
   const y0 = p.y;
   p.y = y0 - L.z;
   drawKromi(ctx, p, L.t);
   p.y = y0;
+  if (L.trailFront) drawTrail(ctx, lobbyTrail, shownTrail());
   drawParticles(ctx);
 }

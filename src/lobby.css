@@ -778,7 +778,7 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 
 /* ---------- Hoja TEMPORADA ---------- */
 .sheet.season { left: calc(var(--sal) + var(--u) * 86); background: linear-gradient(180deg, #F6F1FF, #FFF6E2); gap: calc(var(--u) * 8); }
-.sheet.season .sh-head > b { margin-right: 0; color: #FFD23F; font-size: calc(var(--u) * 22); }
+.sheet.season .sh-head > b { margin-right: 0; color: #FFD23F; font-size: calc(var(--u) * 22); white-space: nowrap; flex: none; }
 .sheet.season .s-shield { flex: none; width: calc(var(--u) * 34); height: calc(var(--u) * 38); }
 .sheet.season .s-shield img { width: 100%; height: 100%; object-fit: contain; }
 .sheet.season .s-sub { margin-right: auto; font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; letter-spacing: .1em; color: #9B5DE5; background: #EFE6FF; border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 4) calc(var(--u) * 9); white-space: nowrap; }
@@ -1021,3 +1021,57 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 /* las filas toman la altura de su contenido (nunca se encogen ni se montan al hacer scroll) */
 .sheet.wardrobe .grid { grid-auto-rows: max-content; }
 .sheet.wardrobe .grid > .item { height: auto; min-height: 0; flex-shrink: 0; }
+
+/* ---------- v1.0 · Opción A: Vestidor ASPECTOS / ESTELAS (una columna, encabezados por rareza) ---------- */
+.sheet.wardrobe .grid .rh { display: flex; align-items: center; gap: calc(var(--u) * 6); margin-top: calc(var(--u) * 4); }
+.sheet.wardrobe .grid .rh:first-child { margin-top: 0; }
+.sheet.wardrobe .grid .rh b { flex: none; font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: var(--c); border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 9); -webkit-text-stroke: calc(var(--u) * 2.5) var(--out); paint-order: stroke fill; }
+.sheet.wardrobe .grid .rh i { flex: 1; height: calc(var(--u) * 3); border-radius: 9px; background: var(--c); opacity: .45; }
+.sheet.wardrobe .grid .wnote { margin: 0; font: 700 calc(var(--u) * 9.5) / 1.25 system-ui, sans-serif; color: #5E5878; }
+.sheet.wardrobe .item.set { border-left: calc(var(--u) * 6) solid var(--rc, var(--out)); }
+.sheet.wardrobe .item.set .por.none .mint { display: block; width: 70%; height: 62%; border-radius: 50% 50% 44% 44%; background: radial-gradient(circle at 34% 30%, #fff 0 12%, #8FF0C8 13% 40%, #57D9A3 70%); border: calc(var(--u) * 2.5) solid var(--out); }
+.sheet.wardrobe .item.set .por.myth { background: radial-gradient(circle at 50% 40%, #fff, #FFE3EC 55%, #E7DCFF); }
+.sheet.wardrobe .item.set .por.tr { background: radial-gradient(circle at 50% 45%, #3B2D54, #232136); }
+.sheet.wardrobe .item.set .por.tr img { width: 86%; height: 86%; object-fit: contain; }
+.sheet.wardrobe .item.trail.lk .por img { filter: grayscale(.45) brightness(.85); }
+.sheet.wardrobe .item.set .chip.gem { background: #E3F6FF; }
+.sheet.wardrobe .item.set .chip.gem img, .sheet .act.gem img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); vertical-align: middle; }
+.sheet.wardrobe .sh-head .seg .segic { width: calc(var(--u) * 14); height: calc(var(--u) * 14); vertical-align: middle; margin-right: calc(var(--u) * 2); }
+.sheet .act.buy.gem { background: #4CD4FF; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #1E9FD0; }
+.sheet .act.buy.gem.sure { background: #FFD23F; animation: modeBob 0.6s ease-in-out infinite; }
+.sheet .act.buy.gem.poor { background: #C9C3DA; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #A9A2BF; }
+.s-prev { grid-template-columns: 1fr 1fr 1fr; }
+.s-prev .pv.myth { background: radial-gradient(circle at 50% 38%, #E0E8FF, #6A45D8 85%); }
+.s-prev .pv.myth b { color: #fff; -webkit-text-stroke: calc(var(--u) * 2) var(--out); paint-order: stroke fill; }
+.s-prev .pv.myth small { color: #FFD23F; }
+.mis .mi img { width: 82%; height: 82%; object-fit: contain; }
+
+/* ---------- v1.0 · Tienda Prisma: Paquete de Bienvenida + Aspectos Míticos (contenido desplazable) ---------- */
+#gemshop .panel { max-height: calc(100% - var(--u) * 16); }
+#gemshop .gscroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 12); padding: calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 8); touch-action: pan-y; }
+#gemshop .welcome { position: relative; flex: none; display: flex; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 10) calc(var(--u) * 16); border-radius: calc(var(--u) * 18); background: linear-gradient(100deg, #FFE3EC, #FFF3C4 55%, #E3F6FF); color: var(--out); border-width: calc(var(--u) * 3.5) !important; box-shadow: 0 calc(var(--u) * 5) 0 var(--out) !important; cursor: pointer; animation: popIn .45s var(--elastic) both; }
+#gemshop .welcome.hidden { display: none; }
+#gemshop .welcome::before { display: none; }
+#gemshop .welcome .wtag { position: absolute; top: calc(var(--u) * -10); left: calc(var(--u) * 18); font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; letter-spacing: .06em; color: #fff; background: #FF4D6D; border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 8); transform: rotate(-3deg); animation: playPulse 1.4s ease-in-out infinite; }
+#gemshop .wpics { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 4); }
+#gemshop .wasp { width: calc(var(--u) * 64); height: calc(var(--u) * 64); object-fit: contain; animation: modeBob 2.4s ease-in-out infinite; }
+#gemshop .wtr { width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-radius: 50%; background: #232136; display: grid; place-items: center; border: calc(var(--u) * 2.5) solid var(--out); }
+#gemshop .wtr img { width: 86%; height: 86%; object-fit: contain; }
+#gemshop .wgem { display: flex; flex-direction: column; align-items: center; font: 900 calc(var(--u) * 15) / 1 system-ui, sans-serif; color: #7B3CFF; }
+#gemshop .wgem img { width: calc(var(--u) * 26); height: calc(var(--u) * 30); object-fit: contain; }
+#gemshop .winfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 4); text-align: left; }
+#gemshop .winfo b { font: 900 calc(var(--u) * 16) / 1 system-ui, sans-serif; color: #FF4D6D; -webkit-text-stroke: calc(var(--u) * .6) var(--out); }
+#gemshop .winfo small { font: 800 calc(var(--u) * 10.5) / 1.25 system-ui, sans-serif; color: #5E5878; }
+#gemshop .winfo em { font-style: normal; color: var(--out); }
+#gemshop .mhead { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+#gemshop .mhead b { font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #FF5E7E; border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 4) calc(var(--u) * 10); -webkit-text-stroke: calc(var(--u) * 2.5) var(--out); paint-order: stroke fill; }
+#gemshop .mhead i { flex: 1; height: calc(var(--u) * 3); background: #FF5E7E; opacity: .45; border-radius: 9px; }
+#gemshop .myths { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 9); }
+#gemshop .myth { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 14) calc(var(--u) * 6) calc(var(--u) * 9); border-radius: calc(var(--u) * 18); background: radial-gradient(circle at 50% 30%, #fff, #FFE3EC 80%); color: var(--out); cursor: pointer; border-width: calc(var(--u) * 3.5) !important; box-shadow: 0 calc(var(--u) * 5) 0 var(--out) !important; animation: popIn .45s var(--elastic) both; animation-delay: var(--d); }
+#gemshop .myth::before { display: none; }
+#gemshop .myth .ptag { background: var(--rc); }
+#gemshop .myth .pimg img { max-height: calc(var(--u) * 70); max-width: calc(var(--u) * 80); }
+#gemshop .myth .mpill { font: 800 calc(var(--u) * 8.5) / 1.15 system-ui, sans-serif; color: #5E5878; text-align: center; }
+#gemshop .myth.own { background: radial-gradient(circle at 50% 30%, #fff, #DDF7EC 80%); }
+#gemshop .myth .tuyo { font-size: calc(var(--u) * 13); color: #1F7A52; }
+#gemshop .welcome.no, #gemshop .myth.no { animation: shake .35s ease; }

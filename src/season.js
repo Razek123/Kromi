@@ -1,20 +1,19 @@
 // Pestaña TEMPORADA del Santuario (Pase de Batalla). Hoja panorámica a 2 columnas:
 //   izquierda: encabezado de la temporada, nivel y barra de XP, Pase Premium (Gemas) y vista previa de
-//              los disfraces Astro Prisma y Campeón Arkaden;
-//   derecha:   pista horizontal deslizable con los 15 niveles (carril Gratis arriba, Premium abajo) y
+//              Astro Prisma, Campeón Arkaden y el Aspecto Mítico Galaxia Cósmica;
+//   derecha:   pista horizontal deslizable con los 25 niveles (carril Gratis arriba, Premium abajo) y
 //              botón "Reclamar" en cada recompensa lista, con efecto festivo.
 // Todo sale de data/seasons.js: una temporada nueva no toca este archivo.
 import { save } from './storage.js';
 import { CURRENT_SEASON as S, SEASON_BOOST } from './data/seasons.js';
 import { seasonLevel, rewardsAt, isClaimed, canClaim, claimLevel, claimAll, claimableCount, activatePremium, ensureSeason } from './seasonpass.js';
-import { ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG } from './assets.js';
-import { jellyById, costumeById } from './customization.js';
-import { portraitFile } from './data/costumes.js';
+import { ESSENCE_URL, imgOr, SEASON_IMG, aspectSrc } from './assets.js';
+import { costumeById, trailById } from './customization.js';
+import { trailIcon } from './data/costumes.js';
 import { sfxTap, sfxFanfare, sfxDeny } from './audio.js';
 import { haptic } from './fx.js';
 import { showToast } from './hud.js';
 import { RAINBOW } from './config.js';
-import { PASSIVE_TXT } from './passives.js';
 
 let el = null, o = null, sure = false;
 const GEM = (cls = '') => imgOr('season/gem_pack_1.webp', '💎', cls);
@@ -38,8 +37,9 @@ export function buildSeasonSheet(parent, opts) {
           <span class="s-xp"><small>NIVEL DE TEMPORADA</small><span class="s-bar"><i></i></span><em></em></span></div>
         <button class="s-prem btn-big candy" type="button">${imgOr(SEASON_IMG.vip, '🎟')}<span></span></button>
         <div class="s-prev">
-          <div class="pv" data-id="astro"><img src="${spriteUrl(portraitFile('astro'))}" alt="" onerror="this.remove()"><b>Astro Prisma</b><small>Premium · Nv 8</small></div>
-          <div class="pv" data-id="arkaden"><img src="${spriteUrl(portraitFile('arkaden'))}" alt="" onerror="this.remove()"><b>Campeón Arkaden</b><small>Premium · Nv 15</small></div>
+          <div class="pv" data-id="astro"><img src="${aspectSrc('astro')}" alt="" onerror="this.remove()"><b>Astro Prisma</b><small>Premium · Nv 8</small></div>
+          <div class="pv" data-id="arkaden"><img src="${aspectSrc('arkaden')}" alt="" onerror="this.remove()"><b>Campeón Arkaden</b><small>Premium · Nv 18</small></div>
+          <div class="pv myth" data-id="galaxia_cosmica"><img class="gx" alt=""><b>Galaxia Cósmica</b><small>Mítico · Nv 25</small></div>
         </div>
       </div>
       <div class="s-trackwrap">
@@ -89,12 +89,11 @@ function rewardHtml(r) {
     case 'ess': return `<span class="rw"><img src="${ESSENCE_URL}" alt=""><b>${r.n}</b></span>`;
     case 'chest': return `<span class="rw">${imgOr(SEASON_IMG.chest, '🧰')}<b>${r.n}</b></span>`;
     case 'gems': return `<span class="rw gem">${GEM()}<b>${r.n}</b></span>`;
-    case 'jelly': { const J = jellyById(r.id); return `<span class="rw big"><i class="sw" style="background:${J.swatch}"></i><b>${J.name}</b></span>`; }
-    case 'set': { const C = costumeById(r.id); return `<span class="rw big"><img src="${spriteUrl(portraitFile(r.id))}" alt="" onerror="this.remove()"><b>${C.name}</b></span>`; }
+    case 'set': { const C = costumeById(r.id), src = aspectSrc(r.id); return `<span class="rw big">${src ? `<img src="${src}" alt="" onerror="this.remove()">` : ''}<b>${C.name}</b></span>`; }
     case 'vip': return `<span class="rw big">${imgOr(SEASON_IMG.vip, '🎟')}<b>VIP + Marco</b></span>`;
     case 'boost': return `<span class="rw big"><i class="boost">+${Math.round(SEASON_BOOST * 100)}%</i><b>XP Temporada</b></span>`;
     case 'crown': return `<span class="rw big">${imgOr(SEASON_IMG.crown, '👑')}<b>Corona</b></span>`;
-    case 'trail': return `<span class="rw big"><i class="trail"></i><b>Estela Dorada</b></span>`;
+    case 'trail': { const T = trailById(r.id); return `<span class="rw big">${imgOr(trailIcon(r.id), '<i class="trail"></i>')}<b>${T?.name || 'Estela'}</b></span>`; }
     default: return '';
   }
 }
@@ -104,12 +103,11 @@ function rewardInfo(r) {
     case 'ess': return [`${r.n} Esencia`, 'Esencia Cromática para Mejoras, Alquimia y el Vestidor.'];
     case 'chest': return ['Cofre de Temporada', `Se abre al reclamarlo: unas ${r.n} de Esencia (con bonificaciones de tu disfraz).`];
     case 'gems': return [`${r.n} Gemas Prisma`, 'Moneda premium: activa el Pase Premium o úsala en la Tienda Prisma.'];
-    case 'jelly': { const J = jellyById(r.id); return [`Gelatina ${J.name}`, `Nuevo color para Kromi. Pasiva: ${PASSIVE_TXT[r.id] || 'sin pasiva'}.`]; }
-    case 'set': { const C = costumeById(r.id); return [`Disfraz ${C.name}`, `Atuendo exclusivo de Temporada. Ventaja: ${C.perkTxt}.`]; }
+    case 'set': { const C = costumeById(r.id); return [`${C.mythic ? 'Aspecto Mítico' : 'Aspecto'} ${C.name}`, `${C.mythic ? 'Forma Mítica exclusiva del Pase' : 'Atuendo exclusivo de Temporada'}. Ventaja: ${C.perkTxt}.`]; }
     case 'vip': return ['Insignia VIP + Marco Dorado', 'Marco dorado en tu perfil y en tu Tarjeta de Run.'];
     case 'boost': return [`+${Math.round(SEASON_BOOST * 100)} % XP de Temporada`, 'Subes de nivel más rápido el resto de la Temporada.'];
     case 'crown': return ['Corona de Temporada', 'Corona sobre tu nivel en el Santuario y en tu Tarjeta de Run.'];
-    case 'trail': return ['Estela Arcoíris Dorada', 'El Dash de Kromi deja una estela dorada.'];
+    case 'trail': { const T = trailById(r.id); return [`Estela de Luz ${T?.name || ''}`, `${T?.desc || ''}. Combínala con cualquier Aspecto en el Vestidor.`]; }
     default: return ['Recompensa', ''];
   }
 }
@@ -137,7 +135,7 @@ function paintArrows() {
 function cell(lane, lv, reached) {
   const list = rewardsAt(lane, lv), done = isClaimed(lane, lv), ok = canClaim(lane, lv);
   const lockP = lane === 'prem' && !save.season.premium;
-  const cls = ['cell', lane, done ? 'done' : '', ok ? 'ready' : '', !reached ? 'far' : '', lockP ? 'plock' : '', list.some((r) => r.t === 'set' || r.t === 'jelly') ? 'star' : ''].join(' ');
+  const cls = ['cell', lane, done ? 'done' : '', ok ? 'ready' : '', !reached ? 'far' : '', lockP ? 'plock' : '', list.some((r) => r.t === 'set' || r.t === 'trail') ? 'star' : ''].join(' ');
   const st = done ? '<span class="st ok">✓</span>' : ok ? `<button class="claim candy" type="button" data-l="${lane}" data-v="${lv}"><span>RECLAMAR</span></button>`
     : lockP ? '<span class="st lk">🔒</span>' : '';
   return `<div class="${cls}" data-l="${lane}" data-v="${lv}">${list.map(rewardHtml).join('')}${st}</div>`;
@@ -148,6 +146,8 @@ export function renderSeason() {
   if (!el) return;
   ensureSeason();
   const L = seasonLevel();
+  const gx = el.querySelector('.pv .gx');
+  if (gx && !gx.src) { const src = aspectSrc('galaxia_cosmica'); if (src) gx.src = src; }
   el.querySelector('.s-badge b').textContent = L.lv;
   el.querySelector('.s-lvl b').textContent = L.lv;
   el.querySelector('.s-bar i').style.width = (L.frac * 100).toFixed(1) + '%';
