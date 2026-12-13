@@ -946,3 +946,78 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #dev-chip { position: fixed; z-index: 60; left: calc(env(safe-area-inset-left) + var(--u) * 6); bottom: calc(var(--u) * 6); display: flex; gap: calc(var(--u) * 4); }
 #dev-chip button { font: inherit; font-size: calc(var(--u) * 9); font-weight: 800; padding: calc(var(--u) * 4) calc(var(--u) * 6); border-radius: calc(var(--u) * 7); border: calc(var(--u) * 2) solid #232136; background: rgba(255, 184, 46, .92); color: #232136; }
 #dev-chip.hidden { display: none; }
+
+/* ===================== v1.0 — Vestidor proporcionado (horizontal móvil) =====================
+   Panel más ancho donde sobra espacio (sin tapar el pedestal: nunca empieza antes del 42 %), pestañas en la
+   fila del título para ganar altura, DISFRACES en 1 columna (retrato · nombre/ventaja/requisito · chip) y
+   GELATINA en 2 columnas con su pasiva completa. Ningún texto se corta: se parte en líneas. */
+.sheet.wardrobe {
+  left: max(42%, calc(100% - var(--sar) - var(--u) * 10 - min(56vw, 540px)));
+  box-sizing: border-box; overflow-x: hidden; gap: calc(var(--u) * 8);
+  padding: calc(var(--u) * 10) calc(var(--u) * 10) calc(var(--u) * 12);
+}
+.sheet.wardrobe .sh-head { gap: calc(var(--u) * 6); min-width: 0; }
+.sheet.wardrobe .sh-head > b { margin-right: 0; flex: none; font-size: calc(var(--u) * 19); }
+.sheet.wardrobe .sh-head .seg { flex: 1 1 auto; min-width: 0; }
+.sheet.wardrobe .sh-head .seg button { min-width: 0; padding: calc(var(--u) * 6) calc(var(--u) * 2); font-size: calc(var(--u) * 10); letter-spacing: .03em; white-space: nowrap; }
+.sheet.wardrobe .sh-head .bal { flex: none; padding: calc(var(--u) * 3) calc(var(--u) * 7); font-size: calc(var(--u) * 14); }
+.sheet.wardrobe .sh-head .bal img { width: calc(var(--u) * 18); height: calc(var(--u) * 18); }
+.sheet.wardrobe .sh-head .x { flex: none; }
+.sheet.wardrobe .act { padding-top: calc(var(--u) * 6); padding-bottom: calc(var(--u) * 9); font-size: calc(var(--u) * 19); }
+.sheet.wardrobe .item.set .info { gap: calc(var(--u) * 2.5); }
+.sheet.wardrobe .grid {
+  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  box-sizing: border-box; padding: calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 10);
+}
+.sheet.wardrobe .grid > * { min-width: 0; }
+
+/* DISFRACES: 1 columna amplia */
+.sheet.wardrobe .grid.sets { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 6); padding-top: calc(var(--u) * 6); padding-bottom: calc(var(--u) * 6); }
+.sheet.wardrobe .item.set {
+  display: flex; flex-direction: row; align-items: center; gap: calc(var(--u) * 10); width: 100%; box-sizing: border-box;
+  padding: calc(var(--u) * 3) calc(var(--u) * 8) calc(var(--u) * 3) calc(var(--u) * 3);
+}
+.sheet.wardrobe .item.set.sel { transform: none; }
+.sheet.wardrobe .item.set .por { flex: none; width: min(calc(var(--u) * 56), 52px); height: min(calc(var(--u) * 56), 52px); }
+.sheet.wardrobe .item.set .info { flex: 1; min-width: 0; gap: calc(var(--u) * 3.5); }
+.sheet.wardrobe .item.set .nm { font: 900 calc(var(--u) * 13) / 1.1 system-ui, sans-serif; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.sheet.wardrobe .item.set .pill { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; font-size: calc(var(--u) * 9.5); }
+.sheet.wardrobe .item.set .st { font: 900 calc(var(--u) * 9.5) / 1.15 system-ui, sans-serif; white-space: normal; }
+.sheet.wardrobe .item.set .st.season { color: #fff; -webkit-text-stroke: calc(var(--u) * 2) var(--out); paint-order: stroke fill; white-space: normal; font-size: calc(var(--u) * 9); }
+.sheet.wardrobe .item.set .st.cost { color: #6B6585; font-size: calc(var(--u) * 9); }
+.sheet.wardrobe .item.set .st.goal .gt { white-space: normal; }
+.sheet.wardrobe .item.set .chip {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3);
+  min-width: calc(var(--u) * 34); height: calc(var(--u) * 30); padding: 0 calc(var(--u) * 7); box-sizing: border-box;
+  border-radius: 999px; border: calc(var(--u) * 2.5) solid var(--out); background: #fff;
+  font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif; color: var(--out);
+}
+.sheet.wardrobe .item.set .chip svg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+.sheet.wardrobe .item.set .chip img { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+.sheet.wardrobe .item.set .chip.eq { background: #57D9A3; }
+.sheet.wardrobe .item.set .chip.own { background: #DDF7EC; color: #1F7A52; font-size: calc(var(--u) * 9); letter-spacing: .04em; }
+.sheet.wardrobe .item.set .chip.cost { background: #FFE7A0; }
+.sheet.wardrobe .item.set .chip.lock { background: #E4DEF3; color: #6B5A9A; }
+
+/* GELATINA: 2 columnas equilibradas, muestra · nombre + pasiva · etiqueta */
+.sheet.wardrobe .grid:not(.sets) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 7); }
+.sheet.wardrobe .item.jelly {
+  flex-direction: row; justify-content: flex-start; align-items: center; text-align: left; gap: calc(var(--u) * 7);
+  min-height: calc(var(--u) * 58); box-sizing: border-box; padding: calc(var(--u) * 6) calc(var(--u) * 7) calc(var(--u) * 6) calc(var(--u) * 6);
+}
+.sheet.wardrobe .item.jelly.sel { transform: none; }
+.sheet.wardrobe .item.jelly .sw { flex: none; width: calc(var(--u) * 32); height: calc(var(--u) * 30); }
+.sheet.wardrobe .item.jelly .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); }
+.sheet.wardrobe .item.jelly .nm { font: 900 calc(var(--u) * 11) / 1.1 system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; }
+.sheet.wardrobe .item.jelly .sub { font: 700 calc(var(--u) * 8.6) / 1.2 system-ui, sans-serif; color: #5E5878; overflow-wrap: anywhere; }
+.sheet.wardrobe .item.jelly .tag { flex: none; }
+.sheet.wardrobe .item.jelly .tag.season { font-size: calc(var(--u) * 10); }
+.sheet.wardrobe .item.jelly .tag.lock { color: #6B5A9A; }
+.sheet.wardrobe .item.jelly .tag.season svg, .sheet.wardrobe .item.jelly .tag.lock svg { width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
+
+/* Barra lateral: TEMPORADA centrada dentro del marco (botón 5 px más ancho y etiqueta un poco menor) */
+.lb-side { width: calc(var(--u) * 71); }
+.lb-side .tab .nm { font-size: calc(var(--u) * 8); letter-spacing: .02em; white-space: nowrap; }
+/* las filas toman la altura de su contenido (nunca se encogen ni se montan al hacer scroll) */
+.sheet.wardrobe .grid { grid-auto-rows: max-content; }
+.sheet.wardrobe .grid > .item { height: auto; min-height: 0; flex-shrink: 0; }

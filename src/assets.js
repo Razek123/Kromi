@@ -251,13 +251,14 @@ let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
   try {
-    const [res, img] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp')]);
+    // v1.0: máscara de cuerpo paralela (npm run build-masks); sin ella se usa el teñido selectivo por tono
+    const [res, img, mask] = await Promise.all([fetch(BASE + file + '.json'), loadImage(BASE + file + '.webp'), loadImage(BASE + file + '-mask.webp')]);
     if (!res.ok || !img) throw new Error('atlas de disfraces no disponible');
     const meta = await res.json();
     // Cada hoja está dibujada a su propia escala: ancho de cuerpo común = el mayor idle 1 de esa hoja
     // (en los demás la capa o la bufanda tapa los costados y achicaría la medida).
     const bw = Math.max(...Object.values(meta.costumes).map((c) => c.idle[0].bw));
-    cosSheets.push({ meta, img, bw });
+    cosSheets.push({ meta, img, bw, mask });
   } catch (e) {
     if (DEBUG) console.warn(`[assets] falta ${file}: esos disfraces usan el Kromi base`, e);
   }
@@ -273,7 +274,8 @@ export function costumeAtlas(id) {
     out[state] = frames.map((f) => {
       const cv = canvas(f.w, f.h);
       cv.getContext('2d').drawImage(sh.img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
-      return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, sel: true };
+      return { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, sel: true,
+        msk: sh.mask && state !== 'portrait' ? { img: sh.mask, x: f.x, y: f.y } : null };
     });
   }
   out.bw = sh.bw;
@@ -294,6 +296,7 @@ function cutFrames(img, list, extra = {}) {
     const cv = canvas(f.w, f.h);
     cv.getContext('2d').drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
     const o = { cv, w: f.w, h: f.h, aspect: f.w / f.h, ax: f.anchorX, ay: f.anchorY, top: f.top, bw: f.bw, ...extra };
+    if (extra.mask) { o.msk = { img: extra.mask, x: f.x, y: f.y }; delete o.mask; }
     if (f.mouthX !== undefined) {
       o.mx = f.mouthX; o.my = f.mouthY;
       // la boca abierta (cavidad + vórtice) queda fuera del teñido de la gelatina
@@ -304,9 +307,9 @@ function cutFrames(img, list, extra = {}) {
 }
 async function loadFluid() {
   try {
-    const [res, img] = await Promise.all([fetch(BASE + 'kromi-fluid-atlas.json'), loadImage(BASE + 'kromi-fluid-atlas.webp')]);
+    const [res, img, mask] = await Promise.all([fetch(BASE + 'kromi-fluid-atlas.json'), loadImage(BASE + 'kromi-fluid-atlas.webp'), loadImage(BASE + 'kromi-fluid-atlas-mask.webp')]);
     if (!res.ok || !img) throw new Error('kromi-fluid-atlas no disponible');
-    fluidSheet = { meta: await res.json(), img };
+    fluidSheet = { meta: await res.json(), img, mask };
   } catch (e) {
     fluidSheet = null;
     if (DEBUG) console.warn('[assets] falta kromi-fluid-atlas: Ulti y movimiento usan los cuadros antiguos', e);
@@ -321,7 +324,7 @@ export function fluidAtlas(id) {
   const rows = fluidSheet.meta.rows[key];
   if (!rows) return (fluidCache[key] = null);
   const out = { refSide: fluidSheet.meta.refSide };
-  for (const [st, list] of Object.entries(rows)) out[st] = cutFrames(fluidSheet.img, list, { sel: true });   // tinte selectivo estricto (también en el base)
+  for (const [st, list] of Object.entries(rows)) out[st] = cutFrames(fluidSheet.img, list, { sel: true, mask: fluidSheet.mask });   // tinte selectivo estricto (también en el base)
   return (fluidCache[key] = out);
 }
 // √(área de gelatina menta) del idle 1 del atlas base (una sola lectura de píxeles al cargar)

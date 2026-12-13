@@ -1,3 +1,5 @@
+import { recolorMasked } from './jellyMask.js';
+import { jellyPalette } from '../customization.js';
 // Teñido del cuerpo de Kromi por píxel en un canvas aparte (una sola vez por color y sprite).
 // Solo cambia el tono de la gelatina (verdes/cian del sprite); ojos blancos, mejillas, boca y
 // contorno oscuro casi no se tocan. No usa ctx.filter: Safari iOS lo soporta tarde o mal.
@@ -85,6 +87,20 @@ function touch(s, key) {
 }
 export const peekTint = (s, J, step = 0) => (!J || J.hue === null ? s.cv : s.tint?.[J.id + ':' + (J.cycle ? step : 0)] || null);
 
+// Máscara de cuerpo del cuadro (0–255 por píxel), leída una vez del *-mask.webp de su atlas
+function maskBytes(s) {
+  if (s.mb) return s.mb;
+  try {
+    const c = document.createElement('canvas');
+    c.width = s.w; c.height = s.h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(s.msk.img, s.msk.x, s.msk.y, s.w, s.h, 0, 0, s.w, s.h);
+    const d = x.getImageData(0, 0, s.w, s.h).data, mb = new Uint8Array(s.w * s.h);
+    for (let p = 0; p < mb.length; p++) mb[p] = d[p * 4];
+    return (s.mb = mb);
+  } catch { s.msk = null; return null; }   // sin máscara legible: teñido selectivo por tono
+}
+
 // s: entrada de sprites ({ cv, w, h }). J: color del Vestidor. step: paso del Prisma.
 export function tinted(s, J, step = 0) {
   if (!J || J.hue === null) return s.cv;
@@ -101,7 +117,9 @@ export function tinted(s, J, step = 0) {
   x.drawImage(s.cv, 0, 0);
   try {
     const img = x.getImageData(0, 0, s.w, s.h), d = img.data;
-    if (s.sel) tintSel(d, s.w, s.h, J, hue, s.guard || null);
+    const mb = s.msk ? maskBytes(s) : null;
+    if (mb) recolorMasked(d, mb, jellyPalette(J, hue));   // v1.0: máscara de cuerpo precalculada (exacta)
+    else if (s.sel) tintSel(d, s.w, s.h, J, hue, s.guard || null);
     else for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 8) continue;
       const o = shiftPixel(d[i], d[i + 1], d[i + 2], J, hue);

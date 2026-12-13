@@ -21,6 +21,21 @@ export const JELLY = [
 ];
 
 export const jellyById = (id) => JELLY.find((j) => j.id === id) || JELLY[0];
+
+// v1.0 — Paleta de recoloreado por máscara de cuerpo (render/jellyMask.js): tono base, tono de sombra y tono de
+// brillo de la gelatina. La luminancia original de cada píxel se conserva (×light); el tono se elige entre
+// sombra → base → brillo según esa luminancia. hue: tono base (el Prisma lo pasa girando).
+export function jellyPalette(J, hue = J.hue) {
+  const warm = hue < 70 || hue > 300;   // en los cálidos la sombra va hacia el rojo/morado, el brillo hacia el oro
+  return {
+    base: hue,
+    shadow: hue + (warm ? -14 : 12),
+    light: hue + (warm ? 14 : -10),
+    sat: J.sat ?? 1,
+    lMul: J.light ?? 1,
+    squeeze: (J.squeeze ?? 0.45) * 0.5,   // variación de tono del sprite que se conserva (rebotes de luz)
+  };
+}
 export const costumeById = (id) => COSTUMES.find((c) => c.id === id) || COSTUMES[0];
 
 // Vista previa del Vestidor (null = lo equipado)

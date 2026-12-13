@@ -151,8 +151,7 @@ function build() {
     </div>
     <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
     <div class="sheet candy wardrobe hidden">
-      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
-      <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div>
+      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="grid scroll"></div>
       <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
@@ -425,27 +424,34 @@ function renderWardrobe() {
 }
 function colorCard(it) {
   const own = owned('color', it.id), eq = equipped('color', it.id), sl = seasonLock('color', it.id);
+  const lk = !own && locked('color', it.id);
   const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
     : own ? '<span class="tag own">TUYO</span>'
     : sl ? `<span class="tag season">${SVG.lock}NV ${sl.lv}</span>`
+    : lk ? `<span class="tag lock">${SVG.lock}</span>`
     : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
-  return `<button class="item candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${sl ? 'lk sn' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="nm">${it.name}</span>${tag}</button>`;
+  const sub = lk && !sl ? lockHint('color', it.id) : (PASSIVE_TXT[it.id] || 'Sin pasiva');
+  return `<button class="item jelly candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${sl || lk ? 'lk' : ''} ${sl ? 'sn' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="info"><span class="nm">${it.name}</span><span class="sub">${sub}</span></span>${tag}</button>`;
 }
 // Tarjeta de Set Completo: retrato, nombre, ventaja (píldora de 1 línea) y estado
 function setCard(C) {
   const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id);
   const pic = C.id === 'none' ? `<span class="por none">${SVG.none}</span>`
     : `<span class="por"><img src="${spriteUrl(portraitFile(C.id))}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
-  let st;
-  if (eq) st = `<span class="st eq">${SVG.check}EQUIPADO</span>`;
-  else if (own) st = '<span class="st own">TUYO · EQUIPAR</span>';
-  else if (lk && C.season) st = `<span class="st season">${SVG.lock}TEMPORADA · NV ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
-  else if (lk) {
+  // centro: estado o requisito legible · derecha: chip compacto (✓, precio, candado o EQUIPAR)
+  let st, chip;
+  if (eq) { st = '<span class="st eq">EQUIPADO</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
+  else if (own) { st = '<span class="st own">TUYO · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else if (lk && C.season) {
+    st = `<span class="st season">TEMPORADA · NIVEL ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  } else if (lk) {
     const g = C.goal, v = goalProgress(C);
-    st = `<span class="st goal"><span class="gt">${SVG.lock}${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
-  } else st = `<span class="st cost">${ESS_IMG}${C.cost}<small>COMPRAR</small></span>`;
+    st = `<span class="st goal"><span class="gt">${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  } else { st = '<span class="st cost">COMPRAR CON ESENCIA</span>'; chip = `<span class="chip cost">${ESS_IMG}<b>${C.cost}</b></span>`; }
   const isNew = L.fresh.includes(C.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span></button>`;
+  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span>${chip}</button>`;
 }
 
 function selectItem(id) {
@@ -464,7 +470,7 @@ function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
   // Pasiva de la gelatina o ventaja del disfraz seleccionado
   const pas = el.wardrobe.querySelector('.pas');
-  pas.classList.toggle('hidden', kind !== 'color');   // en DISFRACES la ventaja ya va en la píldora de cada tarjeta
+  pas.classList.add('hidden');   // v1.0: la pasiva (gelatina) y la ventaja (disfraz) ya van completas en cada tarjeta
   if (kind === 'color') {
     pas.querySelector('b').textContent = 'PASIVA';
     pas.querySelector('span').textContent = (PASSIVE_TXT[id] || '') + (locked('color', id) ? ` · ${lockHint('color', id)}` : '');
