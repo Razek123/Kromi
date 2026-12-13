@@ -1,12 +1,12 @@
 // Santuario Vivo: compañeros rescatados que acompañan a Kromi alrededor de su pedestal (lado izquierdo
-// de la escena, sin taparlo ni invadir el panel derecho). Rebote suave / flotación, sombra en el piso,
+// de la escena, sin taparlo ni invadir el panel derecho; el Espíritu Prisma flota a su derecha). Rebote suave / flotación, sombra en el piso,
 // y al tocarlos: saltito feliz, partículas de color y globo de diálogo 1,8 s.
 // Cada uno aparece al cumplir su condición; la primera vez se avisa con un toast (save.rescued).
 // Rendimiento: 4 sprites reducidos una sola vez a su tamaño en pantalla; nada se crea por frame.
 // v1.0 — Animados (sanctuary-npcs-atlas): ciclo idle de 5 cuadros respirar → despegue → salto → saludo,
 // y al tocarlos (pointerdown) pasan a «celebrate» con partículas. Sin atlas: el sprite fijo de siempre.
 import { view } from './canvas.js';
-import { NPC_FILES, loadImage, downscale, spriteUrl, npcAtlas } from './assets.js';
+import { NPC_FILES, loadImage, downscale, spriteUrl, npcAtlas, w3Props } from './assets.js';
 import { save, writeSave } from './storage.js';
 import { RAINBOW, OUTLINE_W } from './config.js';
 import { TAU } from './utils/math.js';
@@ -29,16 +29,35 @@ export const NPCS = [
   { id: 'npc_crystal_owl', name: 'Búho de Cristal', h: 80, dx: -128, dy: -92, c: '#BDEFFF', float: true,
     cond: () => save.reina, how: 'Vence a La Reina de Cristal',
     lines: ['Uhuu… sabio color.', 'Veo destellos en ti.', '¡Uhu! El Jardín brilla.', 'Shh… escucha la luz.'] },
+  // Compañero #5 (v1.0): sprites del world3-props-atlas; flota alternando idle y hop con chispas arcoíris
+  { id: 'npc_prism_spirit', name: 'Espíritu Prisma', h: 76, dx: 132, dy: -58, c: '#9BF3E0', float: true, spirit: true,
+    cond: () => save.monocromo || devSpirit, how: 'Vence a Lord Monocromo',
+    cycle: [['breathe', 1.5], ['hop', 0.6], ['breathe', 1.0], ['hop', 0.6]],
+    lines: ['¡El color es libre!', '¡Brillo, brillo!', '¡Gracias por salvarme!', '✦ ¡Arcoíris! ✦'] },
 ];
 
-const S = NPCS.map((n, i) => ({ ...n, i, img: null, cv: null, pr: 0, x: 0, y: 0, hz: 0, vz: 0, sq: 0, sqv: 0, ph: i * 1.7, pop: 1, say: '', sayT: 0, hitW: 0, hitH: 0, at: i * 0.9, celT: 0 }));
+// DEV v1.0: muestra al Espíritu Prisma sin haber vencido a Lord Monocromo (solo esta sesión, no se guarda)
+let devSpirit = false;
+export function devShowSpirit() { devSpirit = true; }
+
+// Cuadros del Espíritu Prisma con los nombres de estado del Santuario (se arma una vez)
+let spiritA = null;
+function spiritAtlas() {
+  if (spiritA) return spiritA;
+  const P = w3Props?.npc_prism_spirit;
+  if (!P?.idle) return null;
+  return (spiritA = { breathe: [P.idle], hop: [P.hop || P.idle], celebrate: [P.celebrate || P.idle] });
+}
+
+const S = NPCS.map((n, i) => ({ ...n, i, cycleT: n.cycle ? n.cycle.reduce((a, c) => a + c[1], 0) : 0, img: null, cv: null, pr: 0, x: 0, y: 0, hz: 0, vz: 0, sq: 0, sqv: 0, ph: i * 1.7, pop: 1, say: '', sayT: 0, hitW: 0, hitH: 0, at: i * 0.9, celT: 0 }));
 // Ciclo idle (s por estado) y salto del cuadro «hop»; celebrate dura CEL s tras el toque
 const CYCLE = [['breathe', 1.7], ['takeoff', 0.16], ['hop', 0.38], ['breathe', 0.5], ['wave', 0.95]];
 const CYCLE_T = CYCLE.reduce((a, c) => a + c[1], 0), HOP = 24, CEL = 1.15;
 function npcPose(n) {
   if (n.celT > 0) return ['celebrate', 0];
-  let t = n.at % CYCLE_T;
-  for (const [st, d] of CYCLE) { if (t < d) return [st, st === 'hop' ? Math.sin((t / d) * Math.PI) : 0]; t -= d; }
+  const cyc = n.cycle || CYCLE, total = n.cycle ? n.cycleT : CYCLE_T;
+  let t = n.at % total;
+  for (const [st, d] of cyc) { if (t < d) return [st, st === 'hop' ? Math.sin((t / d) * Math.PI) : 0]; t -= d; }
   return ['breathe', 0];
 }
 let loading = false;
@@ -47,7 +66,7 @@ let loading = false;
 function ensureImages() {
   if (loading || npcAtlas) return;   // con el atlas animado no hacen falta los sprites fijos
   loading = true;
-  for (const n of S) loadImage(spriteUrl(NPC_FILES[n.id])).then((img) => { n.img = img; n.pr = 0; });
+  for (const n of S) if (NPC_FILES[n.id]) loadImage(spriteUrl(NPC_FILES[n.id])).then((img) => { n.img = img; n.pr = 0; });
 }
 function sprite(n, k) {
   if (!n.img) return null;
@@ -63,7 +82,8 @@ export const rescuedNow = () => S.filter((n) => n.cond());
 
 // Al abrir el Santuario: avisa (una sola vez) de cada compañero nuevo. notify(kicker, msg)
 export function checkRescues(notify) {
-  const fresh = S.filter((n) => n.cond() && !save.rescued.includes(n.id));
+  // (el Espíritu mostrado por el panel DEV no cuenta como rescate: su aviso queda para cuando se gane de verdad)
+  const fresh = S.filter((n) => n.cond() && !save.rescued.includes(n.id) && !(n.spirit && !save.monocromo));
   if (!fresh.length) return;
   for (const n of fresh) { save.rescued.push(n.id); n.pop = 0; }   // entran con un "pop"
   const names = fresh.map((n) => n.name);
@@ -83,6 +103,7 @@ export function updateSanctuary(dt, st) {
     // Posición: a la izquierda del pedestal, sin salirse de la escena
     const half = (n.h * 0.45) * st.k;
     n.x = Math.max(st.l + half + 6, st.x + n.dx * st.k);
+    if (n.dx > 0 && st.r) n.x = Math.min(st.r - half - 6, n.x);   // el Espíritu flota a la derecha del pedestal sin invadir el panel
     n.y = st.base + n.dy * st.k;
     // Salto al tocarlo + muelle de squash
     if (n.hz > 0 || n.vz > 0) { n.vz -= 1500 * dt; n.hz = Math.max(0, n.hz + n.vz * dt); if (n.hz === 0) { if (n.vz < -150) n.sqv += 7; n.vz = 0; } }
@@ -136,7 +157,7 @@ export function drawSanctuary(ctx, st) {
     const H = n.h * k * sc;
     const sh = 1 - Math.min(0.45, lift / (90 * k));
     floorShadow(ctx, n.x, n.y + 2 * k, H * 0.34 * sh, H * 0.08 * sh);
-    const A = npcAtlas?.[n.id];
+    const A = n.spirit ? spiritAtlas() : npcAtlas?.[n.id];
     if (A) { drawAnimated(ctx, n, A, k, sc, lift); continue; }
     const cv = sprite(n, k);
     const sy = 1 + n.sq + (n.float ? 0 : Math.max(0, Math.sin(t * 2.4 + Math.PI / 2)) * 0.03), sx = 1 / Math.sqrt(sy);
@@ -168,7 +189,25 @@ function drawAnimated(ctx, n, A, k, sc, lift) {
   ctx.scale(sx, sy);
   ctx.drawImage(fr.cv, -fr.ax * s, -fr.ay * s, fr.w * s, fr.h * s);
   ctx.restore();
+  if (n.spirit) spiritSparkles(ctx, n, H, up, k);
   if (n.sayT > 0) bubble(ctx, n.x, n.y - up - H - 2, n.say, Math.min(1, n.sayT * 4, (1.8 - n.sayT) * 8));
+}
+
+// Chispas arcoíris que orbitan al Espíritu Prisma (6 estrellitas de 4 puntas, sin partículas nuevas)
+function spiritSparkles(ctx, n, H, up, k) {
+  const cx = n.x, cy = n.y - up - H * 0.5, R = H * 0.62;
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const a = n.at * 1.3 + (i * TAU) / 6, tw = 0.5 + 0.5 * Math.sin(n.at * 5 + i * 1.9);
+    const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R * 0.55, r = (2 + 3.2 * tw) * k;
+    ctx.globalAlpha = 0.35 + 0.6 * tw;
+    ctx.fillStyle = RAINBOW[i % RAINBOW.length];
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x + r * 0.45, y - r * 0.45); ctx.lineTo(x + r * 1.6, y); ctx.lineTo(x + r * 0.45, y + r * 0.45);
+    ctx.lineTo(x, y + r * 1.6); ctx.lineTo(x - r * 0.45, y + r * 0.45); ctx.lineTo(x - r * 1.6, y); ctx.lineTo(x - r * 0.45, y - r * 0.45);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Toque en la escena del Santuario: true si tocó a un compañero (x, y en unidades lógicas)

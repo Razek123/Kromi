@@ -385,9 +385,28 @@ async function loadWorld3() {
   }
 }
 
+// world3-props-atlas (npm run slice-w3-props): Sifón del Vacío, Altar del Prisma Perdido, Barril de Obsidiana
+// y el Compañero #5 (Espíritu Prisma). w3Props[id][estado] = cuadro | null → dibujo procedural.
+export let w3Props = null;   // { void_siphon: { intact: f, damaged: f, shattered: f }, … } | null
+async function loadW3Props() {
+  try {
+    const [res, img] = await Promise.all([fetch(BASE + 'world3-props-atlas.json'), loadImage(BASE + 'world3-props-atlas.webp')]);
+    if (!res.ok || !img) throw new Error('world3-props-atlas no disponible');
+    const meta = await res.json(), out = {};
+    for (const [id, states] of Object.entries(meta.props)) {
+      out[id] = {};
+      for (const [st, f] of Object.entries(states)) out[id][st] = cutFrames(img, [f])[0];
+    }
+    w3Props = out;
+  } catch (e) {
+    w3Props = null;
+    if (DEBUG) console.warn('[assets] falta world3-props-atlas: props del Mundo 3 procedurales', e);
+  }
+}
+
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
-  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadNpcAtlas(), loadWorld3()]);
+  const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
   const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));

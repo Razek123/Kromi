@@ -13,7 +13,7 @@ import { dropCoins } from './loot.js';
 import { burst, splash, sparkles, haptic, hitStop } from './fx.js';
 import { addShake } from './camera.js';
 import { shoutText } from './reactions.js';
-import { sprites } from './assets.js';
+import { sprites, w3Props } from './assets.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { sfxBarrelHit, sfxBarrelBreak, sfxHeal, sfxRefill } from './audio.js';
 import { TAU, rand, pick } from './utils/math.js';
@@ -22,6 +22,7 @@ import { mods } from './blessings.js';
 export const BARREL = { hp: 18, breakT: 0.25, heal: 0.25, essence: 5 };
 export const DROPS = { heart: 0.25, essence: 0.40 };   // el resto (35 %): astillas de pintura
 const WOOD = ['#8A5A35', '#B07A4A', '#5E3B22'];
+const OBSIDIAN = ['#2A2740', '#4A496A', '#FFB82E'];
 const MAX_HEARTS = 8;
 
 export const hearts = [];   // Corazones de Gelatina en el piso: { kind:'heart', x, y, z, vz, t, sortY }
@@ -56,16 +57,21 @@ export function damageBarrel(p, dmg, dirX = 0, dirY = 0) {
   p.hitT = 0.18;
   p.kickX = dirX * 4; p.kickY = dirY * 2;
   if (p.hp <= 0) breakBarrel(p);
-  else { sfxBarrelHit(); burst(p.x, p.y - p.h * 0.5, pick(WOOD), 3, 120, { size: 3, life: 0.25 }); }
+  else { sfxBarrelHit(); burst(p.x, p.y - p.h * 0.5, pick(p.obs ? OBSIDIAN : WOOD), 3, 120, { size: 3, life: 0.25 }); }
 }
 
+// Barril de Obsidiana (solo Mundo 3): el cuadro "smashed" se ve un poco más antes de desvanecerse
+const OBS_BREAK_T = 0.5;
+const breakTime = (p) => (p.obs && w3Props?.obsidian_barrel ? OBS_BREAK_T : BARREL.breakT);
+
 function breakBarrel(p) {
-  p.breakT = BARREL.breakT;
+  p.breakT = p.breakDur = breakTime(p);
   p.colR = 0;           // ya no bloquea ni frena disparos
   const cx = p.x, cy = p.y - p.h * 0.45;
   // Astillas de madera + pintura de colores
-  burst(cx, cy, WOOD[0], 8, 260, { size: 5, life: 0.5 });
-  burst(cx, cy, WOOD[1], 6, 220, { size: 4, life: 0.45 });
+  const chips = p.obs ? OBSIDIAN : WOOD;
+  burst(cx, cy, chips[0], 8, 260, { size: 5, life: 0.5 });
+  burst(cx, cy, chips[1], 6, 220, { size: 4, life: 0.45 });
   for (const c of RAINBOW) burst(cx, cy, c, 2, 200, { size: 4 });
   for (let i = 0; i < 5; i++) {
     const a = rand(0, TAU), d = rand(6, 34);
@@ -142,7 +148,8 @@ function collectHeart(pl, h) {
 export function clearHearts() { hearts.length = 0; }
 
 // Coloca n barriles en la arena (lejos de Kromi, muros y otros props)
-export function spawnArenaBarrels(n) {
+// obsidian: en la Fortaleza (Mundo 3) los barriles son de obsidiana (solo cambia el aspecto)
+export function spawnArenaBarrels(n, obsidian = false) {
   const M = area.wall + 80;
   let placed = 0;
   for (let i = 0; i < 80 && placed < n; i++) {
@@ -154,7 +161,9 @@ export function spawnArenaBarrels(n) {
     for (let j = 0; j < k; j++) {
       const px = x + (j - (k - 1) / 2) * 44 + rand(-5, 5), py = y + (j % 2) * 20;
       if (hitsWall(px, py, 30) || hitsProp(px, py, 26)) continue;
-      props.push(ensure(makeProp('barrel', px, py, rand(0.95, 1.1))));
+      const b = ensure(makeProp('barrel', px, py, rand(0.95, 1.1)));
+      if (obsidian) b.obs = true;
+      props.push(b);
       placed++;
     }
   }
@@ -163,13 +172,36 @@ export function spawnArenaBarrels(n) {
 
 // ---------- Dibujo ----------
 // Barril: tiembla al recibir daño; al romperse cambia al sprite roto con un "pop" y se desvanece
+// Barril de Obsidiana: intacto → agrietado tras el primer golpe → destrozado al romperse (suelta la cura)
+function drawObsidianBarrel(ctx, p) {
+  const B = w3Props?.obsidian_barrel;
+  if (!B?.intact) return false;
+  const broken = p.breakT > 0, dur = p.breakDur || OBS_BREAK_T;
+  const f = broken ? B.smashed || B.cracked : p.hp < BARREL.hp ? B.cracked || B.intact : B.intact;
+  const k = (p.w * 0.95) / B.intact.bw;
+  let ox = 0, sc = 1;
+  if (p.hitT > 0) ox = Math.sin(p.hitT * 90) * 3 * (p.hitT / 0.18) + (p.kickX || 0) * (p.hitT / 0.18);
+  ctx.save();
+  if (broken) {
+    const u = 1 - p.breakT / dur;
+    sc = 1 + 0.15 * Math.sin(Math.min(1, u * 2.5) * Math.PI);
+    ctx.globalAlpha = u < 0.5 ? 1 : 1 - (u - 0.5) / 0.5;
+  }
+  ctx.translate(p.x + ox, p.y);
+  ctx.scale(sc * k, sc * k);
+  ctx.drawImage(f.cv, -f.ax, -f.ay);
+  ctx.restore();
+  return true;
+}
+
 export function drawBarrel(ctx, p) {
+  if (p.obs && drawObsidianBarrel(ctx, p)) return;
   const broken = p.breakT > 0;
   const s = broken ? sprites.barrelBroken || sprites.barrel : sprites.barrel;
   ctx.save();
   let ox = 0, sc = 1;
   if (p.hitT > 0) ox = Math.sin(p.hitT * 90) * 3 * (p.hitT / 0.18) + (p.kickX || 0) * (p.hitT / 0.18);
-  if (broken) { const k = 1 - p.breakT / BARREL.breakT; sc = 1 + 0.18 * Math.sin(Math.min(1, k * 2) * Math.PI); ctx.globalAlpha = Math.min(1, (p.breakT / BARREL.breakT) * 2.2); }
+  if (broken) { const D = p.breakDur || BARREL.breakT, k = 1 - p.breakT / D; sc = 1 + 0.18 * Math.sin(Math.min(1, k * 2) * Math.PI); ctx.globalAlpha = Math.min(1, (p.breakT / D) * 2.2); }
   ctx.translate(p.x + ox, p.y);
   ctx.scale(sc, sc);
   if (s) {

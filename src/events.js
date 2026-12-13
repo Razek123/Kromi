@@ -6,7 +6,7 @@ import { REST_PAIRS, REST_EVENTS, REST } from './data/rooms.js';
 import { OUTLINE_W, RAINBOW } from './config.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
-import { sprites } from './assets.js';
+import { sprites, w3Props } from './assets.js';
 import { player, addRainbowCharge } from './player.js';
 import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS } from './blessings.js';
 import { burst, sparkles, haptic } from './fx.js';
@@ -111,12 +111,56 @@ export function resolveRest(id) {
 }
 
 // ---------- Dibujo ----------
-export function drawAltarShadow(ctx, a) { if (a.on) floorShadow(ctx, a.x, a.y, 44, 13); }
+const PRISM_STATE = { prism_heal: 'purified', obsidian_card: 'cursed_boon' };
+export function drawAltarShadow(ctx, a) {
+  if (!a.on) return;
+  if (a.id in PRISM_STATE && w3Props?.lost_prism_altar) floorShadow(ctx, a.x, a.y + 4, 64, 18);
+  else floorShadow(ctx, a.x, a.y, 44, 13);
+}
+
+// Altar del Prisma Perdido (Fortaleza): ambos altares nacen "corrupted"; el elegido se transforma en
+// "purified" (curación) o "cursed_boon" (Carta Maldita) y se queda un momento a la vista antes de apagarse.
+function drawPrismAltar(ctx, a, E, alpha) {
+  const P = w3Props?.lost_prism_altar;
+  if (!P?.corrupted || !(a.id in PRISM_STATE)) return false;
+  const t = a.t, x = a.x, y = a.y;
+  const f = a.chosen && a.pickT > 0.12 ? P[PRISM_STATE[a.id]] || P.corrupted : P.corrupted;
+  const k = 132 / P.corrupted.bw;
+  const pop = a.chosen ? 1 + 0.12 * Math.sin(Math.min(1, a.pickT * 3) * Math.PI) : 1;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (!picked) {   // anillo en el piso que invita a pisarlo (color del pacto)
+    ctx.globalAlpha = alpha * (0.35 + 0.2 * Math.sin(t * 4));
+    ctx.fillStyle = E.color;
+    ctx.beginPath(); ctx.ellipse(x, y, REST.pickR * 1.15, REST.pickR * 0.42, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
+  ctx.translate(x, y + 6);
+  ctx.scale(k * pop, k * pop);
+  ctx.drawImage(f.cv, -f.ax, -f.ay);
+  ctx.restore();
+  if (!a.chosen) {
+    // ícono del pacto flotando sobre el orbe corrupto para distinguir los dos altares antes de elegir
+    const top = y + 6 - f.ay * k, oy = top - 26 + Math.sin(t * 2.6) * 4;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '26px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(E.icon, x, oy);
+    label(ctx, E, x, oy - 50);
+    ctx.restore();
+  }
+  return true;
+}
 
 export function drawAltar(ctx, a) {
   const E = REST_EVENTS[a.id];
   if (!a.on || !E) return;
-  const alpha = a.chosen ? Math.max(0, 1 - Math.max(0, a.pickT - 0.35) * 2) : Math.max(0, 1 - a.fade * 1.8);
+  const prism = a.id in PRISM_STATE && !!w3Props?.lost_prism_altar;
+  const hold = prism ? 1.1 : 0.35;   // el altar transformado se queda más tiempo a la vista
+  const alpha = a.chosen ? Math.max(0, 1 - Math.max(0, a.pickT - hold) * 2) : Math.max(0, 1 - a.fade * 1.8);
+  if (alpha <= 0) return;
+  if (prism && drawPrismAltar(ctx, a, E, alpha)) return;
   if (alpha <= 0) return;
   const t = a.t, x = a.x, y = a.y, invite = !picked;
   ctx.save();

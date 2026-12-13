@@ -147,7 +147,7 @@ function setupArena() {
   queue.length = 0;
   applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
-  if (!bossFight) spawnArenaBarrels(barrelCount());   // 3–6 barriles por sala
+  if (!bossFight) spawnArenaBarrels(barrelCount(), isFortress());   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, player.y);
@@ -167,7 +167,7 @@ function startIntro() {
   const abyss = dungeon.mode === 'abyss';
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   // Cada sala nueva repone barriles hasta 3–6
-  if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()));
+  if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()), isFortress());
   if (isFortress()) clearHazards();
   if (isFortress() && HAZARDS.siphons.rooms.includes(dungeon.wave)) spawnSiphons(HAZARDS.siphons.perRoom);
   if (type === 'rest') { showBanner(isFortress() ? '💎 ALTAR DEL PRISMA PERDIDO' : '✨ SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }

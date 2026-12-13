@@ -9,7 +9,7 @@
 //  - sifon: Sifón del Vacío, quieto en una esquina (hazards.js aplica su drenaje). Romperlo con una
 //                    Reacción de Alquimia da +12 % de Rayo.
 // Las poses salen de world3-atlas: move (2), telegraph, attack, special, hurt, defeat.
-import { COLORS, PIGMENT_KEYS, OUTLINE_W } from './config.js';
+import { COLORS, PIGMENT_KEYS, OUTLINE_W, RAINBOW } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
 import { area } from './world.js';
 import { collideWalls, hitsWall } from './walls.js';
@@ -21,6 +21,8 @@ import { burst, sparkles, haptic, emit } from './fx.js';
 import { addShake } from './camera.js';
 import { shoutText } from './reactions.js';
 import { OUT, floorShadow } from './render/toon.js';
+import { w3Props } from './assets.js';
+import { enemyDieTime } from './animator.js';
 import { sfxShieldTink, sfxShieldBreak, sfxCharge, sfxBossShot, sfxDash, sfxSlam, sfxRefill } from './audio.js';
 
 const AMBER = '#FFB82E', VOID = '#3A2F5C';
@@ -236,6 +238,8 @@ export function w3Reaction(kind, t) {
 export function w3Killed(t, o) {
   if (t.type !== 'sifon') return;
   burst(t.x, t.y - t.r, VOID, 20, 320, { size: 5.5, life: 0.6 });
+  // el cristal se hace añicos y libera el color que tenía atrapado
+  for (const c of RAINBOW) burst(t.x, t.y - t.r * 1.4, c, 3, 280, { size: 5, life: 0.55 });
   if (o.reaction) {
     player.chargeMul = 1;
     addRainbowCharge(t.T.alchBonus);
@@ -313,10 +317,42 @@ export function drawW3Fx(ctx, time) {
   }
 }
 
+// Sifón del Vacío con sprite (world3-props-atlas): intacto ≥ 50 % PV; dañado < 50 % con microvibración;
+// al destruirse muestra "shattered" con un pop breve y se desvanece. Escala fija del intacto (los 3 estados
+// miden igual). false si no hay atlas → dibujo procedural.
+const SIPHON_DIE = 0.65;
+function drawSiphonSprite(ctx, t, time) {
+  const P = w3Props?.void_siphon;
+  if (!P?.intact) return false;
+  const dead = !t.alive, low = t.hp < t.max * 0.5;
+  const f = dead ? P.shattered || P.damaged : low ? P.damaged || P.intact : P.intact;
+  const k = (t.r * 2.3) / P.intact.bw;
+  let ox = 0, sc = Math.max(0.01, Math.min(1, t.grow * 1.2)) * (1 + 0.08 * t.hit), a = 1;
+  if (dead) {
+    const u = 1 - Math.max(0, t.dieT) / enemyDieTime(t.type);   // 0 → 1
+    if (u >= 1) return true;
+    sc *= 1 + 0.12 * Math.sin(Math.min(1, u * 2.5) * Math.PI);
+    a = u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45;
+  } else if (low) ox = Math.sin(time * 70 + t.x) * 1.4;   // microvibración: el cristal está a punto de ceder
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.translate(t.x + ox, t.y + t.r * 0.6);
+  ctx.scale(sc * k, sc * k);
+  ctx.drawImage(f.cv, -f.ax, -f.ay);
+  if (t.flash > 0 && !dead) {   // destello blanco al recibir el golpe (sin getImageData: un aro aditivo barato)
+    ctx.globalAlpha = Math.min(0.6, t.flash);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(f.cv, -f.ax, -f.ay);
+  }
+  ctx.restore();
+  return true;
+}
+
 // Sifón del Vacío (procedural): pedestal de obsidiana con un vórtice violeta que gira
 export function drawSiphon(ctx, t, time) {
+  if (drawSiphonSprite(ctx, t, time)) return;
   if (!t.alive) {
-    const a = Math.max(0, t.dieT / 0.65);
+    const a = Math.max(0, t.dieT / SIPHON_DIE);
     if (a <= 0) return;
     ctx.globalAlpha = a;
   }

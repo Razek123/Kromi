@@ -12,6 +12,7 @@ import { COSTUMES } from './data/costumes.js';
 import { player, addRainbowCharge } from './player.js';
 import { enemies, damageEnemy } from './enemies.js';
 import { sfxTap } from './audio.js';
+import { devShowSpirit } from './sanctuary.js';
 
 export const devOn = () => LOCAL_DEV;
 
@@ -21,7 +22,7 @@ export function devPanelHtml() {
     <b>🛠 DEV v1.0 · sandbox local (@DevArkaden)</b>
     <div class="row"><button type="button" data-dev="w1">IR AL MUNDO 1</button><button type="button" data-dev="w2">IR AL MUNDO 2</button><button type="button" data-dev="w3">IR AL MUNDO 3</button></div>
     <div class="row"><button type="button" data-dev="lord1">LORD · FASE 1</button><button type="button" data-dev="lord2">LORD · FASE 2</button><button type="button" data-dev="lord3">LORD · FASE 3</button><button type="button" data-dev="lordc">LORD · COLAPSO</button></div>
-    <div class="row"><button type="button" class="alt" data-dev="wardrobe">DESBLOQUEAR DISFRACES Y GELATINAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="wardrobe">DESBLOQUEAR DISFRACES Y GELATINAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button><button type="button" class="alt" data-dev="spirit">VER ESPÍRITU PRISMA</button></div>
   </div>`;
 }
 
@@ -49,6 +50,7 @@ export function bindDevPanel(root, { play, toast, refresh }) {
       writeSave(); refresh();
       toast('DEV', `Vestidor completo: ${JELLY.length} gelatinas y ${COSTUMES.length} disfraces (solo en este navegador).`);
     },
+    spirit: () => { devShowSpirit(); refresh(); toast('DEV', 'Espíritu Prisma (Compañero #5) visible en el Santuario. Tócalo para que celebre.'); },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
   for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(); };

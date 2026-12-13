@@ -12,7 +12,7 @@ export const ALCH_ALL = ['steam', 'storm', 'solar', 'crystal', 'nova', 'acid', '
 const SET_IDS = COSTUMES.map((c) => c.id);
 // Ids de Evoluciones y compañeros (fijos aquí para no importar lógica de juego en el guardado)
 export const EVO_IDS = ['evo_electric_rain', 'evo_solar_comet', 'evo_prism_vortex', 'evo_immortal_heart'];
-export const NPC_IDS = ['npc_brush_elder', 'npc_mini_slimes', 'npc_prism_flower', 'npc_crystal_owl'];
+export const NPC_IDS = ['npc_brush_elder', 'npc_mini_slimes', 'npc_prism_flower', 'npc_crystal_owl', 'npc_prism_spirit'];
 export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
 
 const defaults = () => ({

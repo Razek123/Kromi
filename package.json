@@ -19,6 +19,7 @@
     "slice-rainbow-vfx": "node scripts/slice-rainbow-vfx.mjs",
     "slice-v1": "node scripts/slice-v1-animations-world3.mjs",
     "build-masks": "node scripts/build-body-masks.mjs",
+    "slice-w3-props": "node scripts/slice-world3-props.mjs",
     "seed-beta": "node scripts/seed-beta-testers.mjs",
     "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview",
     "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting"
