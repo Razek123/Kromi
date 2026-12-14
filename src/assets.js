@@ -42,6 +42,10 @@ const MANIFEST = {
   portalTinta: 'portal_tinta.webp',
   crystalProp: 'prop-crystal.webp',
   crystalGround: 'tile-crystal.webp',   // piel de la arena del Jardín de Cristal (world.js)
+  // v1.0 · Campaña Parte 2: emblemas de las Puertas de Ruta y de la Puerta Monumental (roomChoice.js)
+  doorAlchemy: 'adventure/door_alchemy.webp', doorForge: 'adventure/door_forge.webp',
+  doorTreasure: 'adventure/door_treasure.webp', doorElite: 'adventure/door_elite.webp',
+  doorBoss: 'adventure/map_boss_node.webp', doorStage: 'adventure/map_stage_node.webp',
 };
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
@@ -113,6 +117,7 @@ const DISPLAY = {
   pedestal: 280, hatCrown: 110,
   barrelBroken: 80, heart: 40,
   crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
+  doorAlchemy: 96, doorForge: 96, doorTreasure: 96, doorElite: 96, doorBoss: 120, doorStage: 96,
 };
 export const spriteUrl = (file) => BASE + file;
 

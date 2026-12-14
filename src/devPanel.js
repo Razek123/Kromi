@@ -5,6 +5,7 @@
 //  · Desbloquear los 15 Aspectos y las 6 Estelas de Luz para probarlos en el Vestidor y en combate.
 //  · Lord Monocromo directo en Fase 1, 2, 3 o justo antes del Colapso de Color.
 //  · En partida: Ulti instantánea, Lord −15 % y vida llena.
+//  · Campaña Parte 2: los 9 nodos del Mapa abiertos, probar cada geometría de arena y saltar a las Puertas de Ruta.
 import { LOCAL_DEV } from './firebase/localDev.js';
 import { save, writeSave } from './storage.js';
 import { COSTUMES, TRAILS } from './data/costumes.js';
@@ -14,6 +15,9 @@ import { sfxTap } from './audio.js';
 import { devShowSpirit } from './sanctuary.js';
 import { unlockGuide } from './unlockGuide.js';
 import { maybeLobbyTour } from './tutorial.js';
+import { devClearRoom } from './dungeon.js';
+import { stageById, stageMode } from './data/stages.js';
+import { LAYOUTS, LAYOUT_NAMES } from './arenaLayouts.js';
 
 export const devOn = () => LOCAL_DEV;
 
@@ -24,6 +28,8 @@ export function devPanelHtml() {
     <div class="row"><button type="button" data-dev="w1">IR AL MUNDO 1</button><button type="button" data-dev="w2">IR AL MUNDO 2</button><button type="button" data-dev="w3">IR AL MUNDO 3</button></div>
     <div class="row"><button type="button" data-dev="lord1">LORD · FASE 1</button><button type="button" data-dev="lord2">LORD · FASE 2</button><button type="button" data-dev="lord3">LORD · FASE 3</button><button type="button" data-dev="lordc">LORD · COLAPSO</button></div>
     <div class="row"><button type="button" data-dev="tut">PROBAR TUTORIAL</button><button type="button" data-dev="bintro">PROBAR INTRO DE JEFE</button><button type="button" data-dev="uguide">VER EJEMPLO DE DESBLOQUEO</button><button type="button" data-dev="tour">VER RECORRIDO SANTUARIO</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="map9">DESBLOQUEAR LOS 9 NODOS DEL MAPA</button><button type="button" data-dev="doors">SALTAR A PUERTAS DE RUTA</button></div>
+    <div class="row"><b class="lbl">PROBAR GEOMETRÍA DE ARENA:</b>${LAYOUTS.map((l) => `<button type="button" data-dev="lay" data-l="${l}">${LAYOUT_NAMES[l].toUpperCase()}</button>`).join('')}</div>
     <div class="row"><button type="button" class="alt" data-dev="aspects">DESBLOQUEAR 15 ASPECTOS</button><button type="button" class="alt" data-dev="trails">DESBLOQUEAR 6 ESTELAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button><button type="button" class="alt" data-dev="spirit">VER ESPÍRITU PRISMA</button></div>
   </div>`;
 }
@@ -64,9 +70,21 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
     uguide: () => { close?.(); unlockGuide.preview(GUIDE_DEMO[guideI++ % GUIDE_DEMO.length]); },
     tour: () => { close?.(); maybeLobbyTour(true); },
     spirit: () => { devShowSpirit(); refresh(); toast('DEV', 'Espíritu Prisma (Compañero #5) visible en el Santuario. Tócalo para que celebre.'); },
+    map9: () => { save.mapAll = true; writeSave(); refresh(); toast('DEV', 'Los 9 nodos del Mapa de Cromalia están abiertos (solo en este navegador).'); },
+    // Etapa x-2 del mundo del nodo elegido en el mapa, con todas sus salas en la geometría pedida
+    lay: (b) => {
+      const w = (stageById(save.stageSel) || stageById('1-1')).world, S = stageById(`${w}-2`);
+      go(stageMode(S), { stage: S.id, dev: { layout: b.dataset.l } });
+    },
+    // Lanza la etapa 1-1 y despeja la Sala 1 en cuanto empieza: aparecen las 2 Puertas de Ruta
+    doors: () => {
+      const S = stageById(save.stageSel) || stageById('1-1');
+      go(stageMode(S), { stage: S.id });
+      const t0 = Date.now(), iv = setInterval(() => { if (devClearRoom() || Date.now() - t0 > 15000) clearInterval(iv); }, 300);
+    },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
-  for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(); };
+  for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(b); };
 }
 
 // Chip DEV en partida (arriba a la izquierda, bajo la vida: lejos de los sticks y del cartel de sala): visible solo fuera del Santuario
@@ -77,7 +95,7 @@ export function initDevChip(inPlay = () => true) {
   chip = document.createElement('div');
   chip.id = 'dev-chip';
   chip.className = 'hidden';
-  chip.innerHTML = '<button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button>';
+  chip.innerHTML = '<button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button><button type="button" data-c="doors">🚪 PUERTAS</button>';
   chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 78 + env(safe-area-inset-top))';   // bajo la píldora de sala y el combo
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -86,6 +104,7 @@ export function initDevChip(inPlay = () => true) {
     if (!c) return;
     if (c === 'ulti') { player.rbCd = 0; addRainbowCharge(1); }
     if (c === 'hp') player.hp = player.maxHp;
+    if (c === 'doors') devClearRoom();   // despeja la sala: Puertas de Ruta (etapas) o portales
     if (c === 'lord') {
       const l = enemies.find((q) => q.alive && q.type === 'lord_monocromo');
       if (l) { l.invul = false; damageEnemy(l, l.max * 0.15, 0, 1, { quiet: true }); }

@@ -1084,3 +1084,74 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #settings .storyrow { grid-column: 2; grid-row: 3; align-self: center; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); }
 #settings .storyrow .btn-big { font-size: calc(var(--u) * 13); padding-left: calc(var(--u) * 6); padding-right: calc(var(--u) * 6); }
 #settings .retut { background: #29C5F6; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #1A93BC; }
+
+/* ===================== v1.0 Campaña Parte 2 · Mapa Vivo de Cromalia ===================== */
+#worldmap { position: fixed; inset: 0; z-index: 20; background: #2B2140; color: var(--out); overflow: hidden; }
+#worldmap.hidden { display: none; }
+#worldmap button { touch-action: manipulation; }
+.wm-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; }
+.wm-scroll::-webkit-scrollbar { display: none; }
+.wm-map { position: relative; height: 100%; }
+.wm-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.wm-path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wm-path .seg { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.wm-path .base .seg { stroke-width: calc(var(--u) * 7); }
+.wm-path .base .seg.won { stroke: #FFD23F; filter: drop-shadow(0 0 calc(var(--u) * 3) rgba(255, 210, 63, .9)); }
+.wm-path .base .seg.open { stroke: #FFF6D8; stroke-dasharray: calc(var(--u) * 10) calc(var(--u) * 8); opacity: .9; }
+.wm-path .base .seg.lock { stroke: rgba(30, 24, 48, .78); stroke-width: calc(var(--u) * 5); stroke-dasharray: calc(var(--u) * 3) calc(var(--u) * 9); }
+.wm-path .flow .seg { stroke: transparent; stroke-width: calc(var(--u) * 3); }
+.wm-path .flow .seg.won { stroke: #FFFFFF; stroke-dasharray: calc(var(--u) * 3) calc(var(--u) * 22); animation: wmFlow 1.6s linear infinite; }
+@keyframes wmFlow { to { stroke-dashoffset: calc(var(--u) * -50); } }
+.wm-lock { position: absolute; transform: translate(-50%, -50%); font-size: calc(var(--u) * 13); opacity: .85; pointer-events: none; filter: grayscale(.2); }
+.wm-lock.hidden { display: none; }
+.wm-world { position: absolute; top: calc(var(--sat) + var(--u) * 52); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none;
+  font: 900 calc(var(--u) * 15) / 1 system-ui, sans-serif; color: #fff; -webkit-text-stroke: calc(var(--u) * 4) var(--out); paint-order: stroke fill; white-space: nowrap; }
+.wm-world small { font-size: calc(var(--u) * 9); letter-spacing: .14em; color: var(--wc); margin-bottom: calc(var(--u) * 2); -webkit-text-stroke: calc(var(--u) * 3) var(--out); }
+.wm-node { position: absolute; width: calc(var(--u) * 50); height: calc(var(--u) * 50); transform: translate(-50%, -62%); padding: 0; background: none; border: 0; cursor: pointer; }
+.wm-node.boss { width: calc(var(--u) * 62); height: calc(var(--u) * 62); }
+.wm-node .nimg { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 3) 0 rgba(35, 33, 54, .45)); pointer-events: none; }
+.wm-node.boss .nimg { animation: wmPulse 1.8s ease-in-out infinite; }
+@keyframes wmPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); filter: drop-shadow(0 0 calc(var(--u) * 6) rgba(255, 210, 63, .9)); } }
+.wm-node .nid { position: absolute; left: 50%; bottom: calc(var(--u) * -12); transform: translateX(-50%); padding: calc(var(--u) * 2) calc(var(--u) * 7); border-radius: 999px;
+  background: #fff; border: calc(var(--u) * 2.5) solid var(--out); font: 900 calc(var(--u) * 10) / 1 system-ui, sans-serif; color: var(--out); white-space: nowrap; }
+.wm-node.sel .nid { background: var(--wc); color: #fff; -webkit-text-stroke: calc(var(--u) * 2.5) var(--out); paint-order: stroke fill; }
+.wm-node .nst { position: absolute; right: calc(var(--u) * -4); top: calc(var(--u) * -2); font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif; font-style: normal; color: #57D9A3; -webkit-text-stroke: calc(var(--u) * 3) var(--out); paint-order: stroke fill; }
+.wm-node.locked .nimg { filter: grayscale(1) brightness(.55); }
+.wm-node.locked .nid { background: #5C5677; color: #C9C3DA; }
+.wm-node.fresh .nimg { animation: wmFresh .6s ease-in-out 4; }
+@keyframes wmFresh { 50% { transform: scale(1.25); filter: drop-shadow(0 0 calc(var(--u) * 10) #fff); } }
+.wm-node.no { animation: wmNo .32s; }
+@keyframes wmNo { 25% { margin-left: calc(var(--u) * -5); } 75% { margin-left: calc(var(--u) * 5); } }
+.wm-kromi { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wm-top { position: absolute; top: calc(var(--sat) + var(--u) * 8); left: calc(var(--sal) + var(--u) * 10); right: calc(var(--sar) + var(--u) * 10); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.wm-btn { pointer-events: auto; border-radius: 999px; padding: calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 8); background: #fff; color: var(--out);
+  font: 900 calc(var(--u) * 10.5) / 1 system-ui, sans-serif; letter-spacing: .03em; border-width: calc(var(--u) * 3); box-shadow: 0 calc(var(--u) * 4) 0 var(--out); }
+.wm-btn.abyss { background: #3B2D54; color: #fff; }
+.wm-btn:active { transform: translateY(calc(var(--u) * 3)); box-shadow: 0 calc(var(--u) * 1) 0 var(--out); }
+.wm-title { font: 900 calc(var(--u) * 16) / 1 system-ui, sans-serif; color: #fff; letter-spacing: .06em; }
+.wm-card { position: absolute; bottom: calc(var(--sab) + var(--u) * 8); left: calc(var(--sal) + var(--u) * 10); width: calc(var(--u) * 300); max-width: 50vw;
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'main go' 'mast go' 'prep prep'; gap: calc(var(--u) * 4) calc(var(--u) * 10); align-items: center;
+  padding: calc(var(--u) * 8) calc(var(--u) * 10) calc(var(--u) * 10); border-radius: calc(var(--u) * 20); background: #FFF8E8; border-color: var(--out);
+  transition: left .35s var(--elastic), right .35s var(--elastic); }
+.wm-card.right { left: auto; right: calc(var(--sar) + var(--u) * 10); }
+.wm-card::after { content: ''; position: absolute; left: calc(var(--u) * 14); right: calc(var(--u) * 14); top: 0; height: calc(var(--u) * 5); border-radius: 0 0 99px 99px; background: var(--wc); }
+.wc-main { grid-area: main; display: flex; align-items: center; gap: calc(var(--u) * 8); min-width: 0; }
+.wc-ic { flex: none; width: calc(var(--u) * 32); height: calc(var(--u) * 32); display: grid; place-items: center; font-size: calc(var(--u) * 24); }
+.wc-ic img { width: 100%; height: 100%; object-fit: contain; }
+.wc-txt { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+.wc-w { font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; letter-spacing: .1em; color: #8C86A6; }
+.wc-n { font: 900 calc(var(--u) * 13) / 1.05 system-ui, sans-serif; color: var(--out); }
+.wc-i { font: 800 calc(var(--u) * 9) / 1.15 system-ui, sans-serif; color: #5C5677; }
+.wm-card .wc-mast { grid-area: mast; justify-self: start; margin: 0; display: flex; align-items: center; background: rgba(35, 33, 54, .82); border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; padding: calc(var(--u) * 2) calc(var(--u) * 6); gap: calc(var(--u) * 4); }
+.wm-card .wc-mast .mst { padding: calc(var(--u) * 3) calc(var(--u) * 6); font-size: calc(var(--u) * 9); }
+.wm-card .wc-mast .mst.hidden { display: none; }
+.wc-st { font: 800 calc(var(--u) * 7.5) / 1.1 system-ui, sans-serif; color: #fff; max-width: calc(var(--u) * 90); }
+.wc-prep { grid-area: prep; min-height: 0; }   /* Parte 3: píldoras de «Preparación Recomendada» */
+.wm-card .wc-go { grid-area: go; width: auto; padding: calc(var(--u) * 11) calc(var(--u) * 12) calc(var(--u) * 14); font-size: calc(var(--u) * 14);
+  background: #57D9A3; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #2FBF93; animation: wmGo 1.6s ease-in-out infinite; }
+@keyframes wmGo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+body.wmap #lobby { visibility: hidden; }
+/* v1.0 Campaña Parte 2: AVENTURA (Mapa de Cromalia) a lo ancho + Pradera Libre + Abismo */
+.lb-home .modes .mode[data-m="adventure"] { grid-column: span 2; height: calc(var(--u) * 76); }
+.lb-home .modes .mode[data-m="adventure"] b { font-size: calc(var(--u) * 15); }
+.dev-v1 .row .lbl { align-self: center; font-size: calc(var(--u) * 9); letter-spacing: .04em; }

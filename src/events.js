@@ -8,7 +8,8 @@ import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { sprites, w3Props } from './assets.js';
 import { player, addRainbowCharge } from './player.js';
-import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS } from './blessings.js';
+import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS, mods } from './blessings.js';
+import { DOOR_REWARD } from './data/stages.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { addShake } from './camera.js';
 import { shoutText } from './reactions.js';
@@ -85,6 +86,29 @@ export function resolveRest(id) {
     if (!cards.length) cards = rollCards(3, { minRarity: 'epic' });
     addShake(0.4); sfxChest();
     return { offer: cards, roll: { minRarity: 'prism' } };
+  }
+  // v1.0 Campaña Parte 2 · Sala de Forja
+  if (id === 'forge_hp') {
+    player.maxHp += DOOR_REWARD.forgeHp; player.hp = Math.min(player.maxHp, player.hp + DOOR_REWARD.forgeHp);
+    burst(player.x, player.y - player.r, '#FF4D6D', 14, 240, { size: 5, up: 90 });
+    shoutText(player.x, top, `+${DOOR_REWARD.forgeHp} VIDA MÁX.`, '#FFFFFF', '#E0457B');
+    sfxHeal(); sfxFanfare();
+    return {};
+  }
+  if (id === 'forge_heal') {
+    const heal = Math.round(player.maxHp * DOOR_REWARD.forgeHeal);
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    burst(player.x, player.y - player.r, '#4AE3B5', 14, 220, { size: 5, up: 90 });
+    shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
+    sfxHeal();
+    return {};
+  }
+  if (id === 'forge_cd') {
+    mods.forgeCd = Math.min(0.4, mods.forgeCd + DOOR_REWARD.forgeCd);
+    player.dashCd = 0;
+    shoutText(player.x, top, '¡DASH MÁS VELOZ!', '#FFFFFF', '#C27A10');
+    sfxRefill(); sfxFanfare();
+    return {};
   }
   if (id === 'recharge') {
     addRainbowCharge(1);

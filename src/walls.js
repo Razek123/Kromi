@@ -35,6 +35,12 @@ export function removeCollider(r) {
   for (const l of grid.values()) { const j = l.indexOf(r); if (j >= 0) l.splice(j, 1); }
 }
 
+// v1.0 Campaña Parte 2 (arenaLayouts.js): pilar circular (colisión suave, bloquea disparos) y foso
+// (bloquea el paso por tierra; Kromi lo cruza con Dash, los voladores y los disparos pasan por encima).
+export function addCircleCollider(cx, cy, cr) { const r = { x0: cx - cr, y0: cy - cr, x1: cx + cr, y1: cy + cr, c: true, cx, cy, cr }; addRect(r); return r; }
+export function addMoat(x0, y0, x1, y1) { const r = { x0, y0, x1, y1, moat: true }; addRect(r); return r; }
+const overMoat = (obj) => obj.fly || (obj.kind === 'kromi' && obj.dashT > 0);
+
 export function clearWalls() { walls.length = 0; rects.length = 0; grid = new Map(); }
 
 // Tramo horizontal centrado en x con su base (pie) en y.
@@ -87,6 +93,14 @@ export function collideWalls(obj, offY, r) {
         const l = grid.get(gy * 1024 + gx);
         if (!l) continue;
         for (const q of l) {
+          if (q.moat && overMoat(obj)) continue;
+          if (q.c) {   // pilar circular: empujón radial (se desliza alrededor)
+            const dx = obj.x - q.cx, dy = obj.y + offY - q.cy, d = Math.hypot(dx, dy), m = r + q.cr;
+            if (d >= m) continue;
+            hit = true;
+            if (d > 1e-3) { obj.x += (dx / d) * (m - d); obj.y += (dy / d) * (m - d); } else obj.y += m;
+            continue;
+          }
           const px = Math.max(q.x0, Math.min(obj.x, q.x1)), py = Math.max(q.y0, Math.min(obj.y + offY, q.y1));
           const dx = obj.x - px, dy = obj.y + offY - py, d2 = dx * dx + dy * dy;
           if (d2 >= r * r) continue;
@@ -108,12 +122,15 @@ export function collideWalls(obj, offY, r) {
   return true;
 }
 
-export function hitsWall(x, y, r = 0) {
+// shot: un disparo vuela por encima de los fosos (solo lo paran muros y pilares)
+export function hitsWall(x, y, r = 0, shot = false) {
   for (let gy = Math.floor((y - r) / CELL); gy <= Math.floor((y + r) / CELL); gy++) {
     for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) {
       const l = grid.get(gy * 1024 + gx);
       if (!l) continue;
       for (const q of l) {
+        if (q.moat && shot) continue;
+        if (q.c) { if ((x - q.cx) ** 2 + (y - q.cy) ** 2 < (r + q.cr) ** 2) return true; continue; }
         const px = Math.max(q.x0, Math.min(x, q.x1)), py = Math.max(q.y0, Math.min(y, q.y1));
         if ((x - px) ** 2 + (y - py) ** 2 < r * r || (r === 0 && px === x && py === y)) return true;
       }
@@ -129,11 +146,13 @@ export function wallVisible(w, cx, cy) {
 }
 
 export function drawWallShadow(ctx, w) {
+  if (w.shadow) { w.shadow(ctx, w); return; }
   if (w.w > 60) { ctx.fillStyle = 'rgba(28,22,48,0.28)'; ctx.beginPath(); ctx.roundRect(w.x - w.w / 2 + 4, w.y - 4, w.w - 8, 12, 6); ctx.fill(); }
   else floorShadow(ctx, w.x, w.y + 2, w.w * 0.55, 7);
 }
 
 export function drawWall(ctx, w) {
+  if (w.draw) { w.draw(ctx, w); return; }
   const s = sprites.wall;
   const x = w.x - w.w / 2, y = w.y - w.h;
   if (s) ctx.drawImage(s.cv, s.w * w.s0, 0, s.w * (w.s1 - w.s0), s.h, x, y, w.w, w.h);

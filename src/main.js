@@ -18,7 +18,7 @@ import { props, initProps, propVisible, drawProp, drawPropShadow } from './props
 import { walls, wallVisible, drawWall, drawWallShadow, initWorldWalls } from './walls.js';
 import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePortal, bossPortal, riftPortals, activateBossPortal } from './portals.js';
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
-import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl } from './dungeon.js';
+import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl, stagePauseHtml } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
 import { initDevChip } from './devPanel.js';
 import { fort } from './hazards.js';
@@ -34,7 +34,7 @@ import { puzzles, chests, initPuzzles, updatePuzzles, puzzleVisible, chestVisibl
 import { updateCompass, drawCompass } from './compass.js';
 import { initGuide, updateGuide } from './guide.js';
 import { playStory } from './story.js';
-import { initLobby, openLobby, closeLobby, updateLobby, drawLobby, refreshLobby, lobbyOpen } from './lobby.js';
+import { initLobby, openLobby, closeLobby, updateLobby, drawLobby, refreshLobby, lobbyOpen, openMap } from './lobby.js';
 import { addXp, XP, touchStreak, setLevelUpHook } from './progress.js';
 import { ensureToday, track, setMissionHook } from './missions.js';
 import { checkCostumeGoals, countReaction, setCostumeUnlockHook, cosPerk } from './customization.js';
@@ -61,6 +61,7 @@ import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
 import { unlockGuide } from './unlockGuide.js';
 import { tutorialCleanup, maybeLobbyTour, cancelLobbyTour } from './tutorial.js';
 import { gates, drawGate, drawGateShadow } from './routes.js';
+import { doors, drawDoor, drawDoorShadow, treasureChests, drawTChest, drawTChestShadow } from './roomChoice.js';
 import { rebuildOrbs } from './hud.js';
 import { blessShown } from './hud.js';
 import { betaGate } from './ui/betaGateUI.js';
@@ -175,7 +176,11 @@ setComboHook((ev, a, b) => {
   if (big) sparkles(player.x, player.y - player.r, 10, 300);
 });
 setDungeonHooks({
-  toLobby: (openShop) => goLobby(openShop ? 'upgrades' : 'home'),
+  toLobby: (openShop, stage) => {
+    goLobby(openShop ? 'upgrades' : 'home');
+    // Etapa del Mapa de Cromalia: de vuelta al mapa; si se abrió un nodo nuevo, Kromi camina hasta él
+    if (stage && !openShop) openMap({ select: stage.id, walkTo: stage.next || null });
+  },
   event: (name, d) => {
     if (name === 'win') {
       track('arena');
@@ -229,9 +234,9 @@ function openPause() {
   freeze(true);
   setAudioPaused(true);
   const m = dungeon.active ? dungeon.mode : 'adventure';
-  const stats = m === 'abyss' ? `Abismo Infinito · Oleada <b>${dungeon.wave + 1}</b> · Récord <b>${save.abyssBest}</b>`
+  const stats = stagePauseHtml() || (m === 'abyss' ? `Abismo Infinito · Oleada <b>${dungeon.wave + 1}</b> · Récord <b>${save.abyssBest}</b>`
     : m === 'assault' || m === 'garden' || m === 'fortress' ? `${m === 'fortress' ? 'Fortaleza de Obsidiana' : m === 'garden' ? 'Jardín de Cristal' : 'Asalto Rápido'} · Sala <b>${Math.min(ROUTE.length, dungeon.wave + 1)}/${ROUTE.length}</b>${dungeon.mastery?.lvl > 1 ? ` · Maestría <b>${MASTERY_LV[dungeon.mastery.lvl].stars}</b>` : ''}`
-    : m === 'boss' ? 'Jefe: <b>El Tintero Mayor</b>' : '';
+    : m === 'boss' ? 'Jefe: <b>El Tintero Mayor</b>' : '');
   showPause({
     music: save.music, sfx: save.sfx, fragments: save.fragments.length, total: FRAGMENT_TOTAL,
     purified: save.purified.length, rifts: riftPortals().length, stats,
@@ -286,8 +291,10 @@ async function goHome() {
   setAudioPaused(false);
   const c = center();
   await iris(true, c.x, c.y);
+  const st = dungeon.active && dungeon.stage ? dungeon.stage.id : null;
   if (dungeon.active) abortDungeon();
   goLobby('home');
+  if (st) openMap({ select: st });   // abandonar una etapa devuelve al Mapa de Cromalia
   await new Promise((r) => setTimeout(r, 90));
   await iris(false, c.x, c.y);
   homeBusy = false;
@@ -503,6 +510,8 @@ function render() {
       case 'heart': drawHeartShadow(ctx, e); break;
       case 'altar': drawAltarShadow(ctx, e); break;
       case 'gate': drawGateShadow(ctx, e); break;
+      case 'door': drawDoorShadow(ctx, e); break;
+      case 'tchest': drawTChestShadow(ctx, e); break;
       case 'wall': drawWallShadow(ctx, e); break;
       case 'totem': drawTotemShadow(ctx, e); break;
       case 'puzzle': drawPuzzleShadow(ctx, e); break;
@@ -523,6 +532,8 @@ function render() {
       case 'heart': drawHeart(ctx, e); break;
       case 'altar': drawAltar(ctx, e); break;
       case 'gate': drawGate(ctx, e); break;
+      case 'door': drawDoor(ctx, e); break;
+      case 'tchest': drawTChest(ctx, e); break;
       case 'wall': drawWall(ctx, e); break;
       case 'totem': drawTotem(ctx, e, time); break;
       case 'puzzle': drawPuzzle(ctx, e, time); break;
@@ -578,7 +589,12 @@ function buildDrawList() {
   const ci = coins.items;
   for (let i = 0; i < coins.count; i++) if (inView(ci[i].x, ci[i].y, 60)) push(ci[i]);
   for (const h of hearts) if (inView(h.x, h.y, 60)) push(h);
-  if (dungeon.active) { for (const a of altars) if (a.on) push(a); for (const g of gates) if (g.on) push(g); }
+  if (dungeon.active) {
+    for (const a of altars) if (a.on) push(a);
+    for (const g of gates) if (g.on) push(g);
+    for (const d of doors) if (d.on) push(d);
+    for (const c of treasureChests) push(c);
+  }
   if (!player.dead) {
     player.sortY = kromiBaseY(player);
     push(player);
@@ -627,6 +643,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
-if (DEBUG) window.__kromi = { altars, gates, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
+if (DEBUG) window.__kromi = { altars, gates, doors, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
   run, grantCard, dropInk, freshPaintAt, addRainbowCharge, blessShown, musicState, beam, fort };

@@ -45,12 +45,21 @@ export const GUIDES = {
     extra: 'Es mucho más fuerte y queda registrada en el Códice.' }) },
   world_2: { data: () => ({
     tag: '¡NUEVO MUNDO!', title: 'JARDÍN DE CRISTAL', img: ADV_ICON.stage, imgFb: '💎',
-    txt: 'El Mundo 2 ya está abierto en AVENTURA: 7 salas con esquirlas y la Reina de Cristal.',
+    txt: 'El Mundo 2 ya está abierto en el Mapa de Cromalia: avanza al nodo 2-1 hasta la Reina de Cristal.',
     extra: 'Sus salas te regalan dos colores nuevos: Violeta y Esmeralda.' }) },
   world_3: { data: () => ({
     tag: '¡NUEVO MUNDO!', title: 'FORTALEZA DE OBSIDIANA', img: ADV_ICON.boss, imgFb: '🏰',
-    txt: 'El Mundo 3 te espera: Grietas de Ámbar, Sifones del Vacío y Lord Monocromo.',
+    txt: 'El Mundo 3 te espera en el nodo 3-1: Grietas de Ámbar, Sifones del Vacío y Lord Monocromo.',
     extra: 'Rompe los Sifones con Alquimia para cargar el Rayo más rápido.' }) },
+  // v1.0 Campaña Parte 2
+  world_map_intro: { data: () => ({
+    tag: 'MAPA DE CROMALIA', title: '¡TU AVENTURA, NODO A NODO!', img: ADV_ICON.stage, imgFb: '🗺️',
+    txt: 'Avanza etapa por etapa: cada nodo superado abre el siguiente camino.',
+    extra: 'Al final de cada mundo te espera su Jefe en el nodo 👑.' }) },
+  route_doors_intro: { data: () => ({
+    tag: 'PUERTAS DE RUTA', title: '¡ELIGE TU CAMINO!', img: ADV_ICON.doorAlchemy, imgFb: '🚪',
+    txt: 'Camina hacia una puerta: Alquimia, Forja, Tesoro o Élite deciden tu próxima sala y su premio.',
+    extra: 'Antes del final aparece una sola Puerta Monumental.' }) },
   abyss: { data: () => ({
     tag: '¡NUEVO MODO!', title: 'ABISMO INFINITO', img: ADV_ICON.doorElite, imgFb: '🌀',
     txt: 'Salas sin fin que se endurecen en cada ciclo. ¿Hasta dónde llegas?',

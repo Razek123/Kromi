@@ -26,15 +26,15 @@ export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0
 //   prismPts: puntos extra de probabilidad de Prismática · minEpic: cartas Épica o mejor
 //   react: ×daño de Reacciones · ess: ×Esencia · heart: ×corazones de barril
 //   elite: probabilidad de que un enemigo normal salga Élite
-export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0 };
-export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; }
+export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0, forgeCd: 0 };
+export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; mods.forgeCd = 0; }
 
 export function resetRun() { for (const k in run) run[k] = 0; resetMods(); }
 
 // Multiplicadores que leen los sistemas de combate
 export const perk = {
   shotCd: () => rapidMul(run.rapid),
-  dashCd: () => (run.rapid ? 0.7 - 0.1 * (run.rapid - 1) : 1) * (run.evo_solar_comet ? 0.8 : 1),   // Cometa Solar: −20 %
+  dashCd: () => (run.rapid ? 0.7 - 0.1 * (run.rapid - 1) : 1) * (run.evo_solar_comet ? 0.8 : 1) * (1 - mods.forgeCd),   // Cometa Solar: −20 % · Forja
   shotCost: () => costMul(run.stomach2),
   shotSize: () => 1 + 0.4 * run.giant,
   shotDmg: () => (1 + 0.2 * run.giant) * (run.triple > 1 ? 1 + 0.15 * (run.triple - 1) : 1),
@@ -73,6 +73,11 @@ export function rollCards(n = 3, o = {}) {
   let kp = 1;
   const W = (c) => RARITY[rarityOf(c.id)].w * (rarityOf(c.id) === 'prism' ? kp : 1);
   const out = [];
+  // Sala de Alquimia: una carta de la lista preferida garantizada (si queda alguna disponible)
+  if (o.prefer) {
+    const pf = pool.filter((c) => o.prefer.includes(c.id));
+    if (pf.length) { const c = pf[(Math.random() * pf.length) | 0]; out.push(c); pool.splice(pool.indexOf(c), 1); }
+  }
   while (out.length < n && pool.length) {
     kp = 1;
     if (pts > 0) {

@@ -81,6 +81,10 @@ const defaults = () => ({
   monocromo: false,   // Lord Monocromo vencido (Final Verdadero, gelatina Forja Solar, Modo Pesadilla)
   trueEnding: false,  // Final Verdadero «El Renacer de Cromalia» desbloqueado en el Códice
   titles: [],         // títulos ganados ('arquitecto' = Arquitecto del Color, Fortaleza en ★★★)
+  // ---- v1.0 Campaña Parte 2 (Mapa Vivo de Cromalia, data/stages.js) ----
+  stages: [],         // etapas completadas ('1-1' … '3-3'); la siguiente queda abierta
+  stageSel: '1-1',    // nodo donde está Kromi en el mapa
+  mapAll: false,      // panel DEV › los 9 nodos abiertos
 });
 
 export const save = defaults();
@@ -207,6 +211,15 @@ export function loadSave() {
   save.mastery = { pradera: Math.max(int(ma.pradera, 0, 4), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 4), save.reina ? 1 : 0), fortaleza: Math.max(int(ma.fortaleza, 0, 4), save.monocromo ? 1 : 0) };
   const ms = raw.masterySel && typeof raw.masterySel === 'object' ? raw.masterySel : {};
   save.masterySel = { pradera: int(ms.pradera, 1, 4), jardin: int(ms.jardin, 1, 4), fortaleza: int(ms.fortaleza, 1, 4) };
+  // v1.0 Campaña Parte 2: el progreso por mundos se traduce al mapa de 9 etapas (sin tocar Aspectos,
+  // Estelas, Esencia ni Pase). Mundo completo = sus 3 etapas completadas y la primera del siguiente abierta.
+  const STG = ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3', '3-1', '3-2', '3-3'];
+  const stg = new Set(strs(raw.stages).filter((id) => STG.includes(id)));
+  [save.boss, save.reina, save.monocromo].forEach((won, w) => { if (won) for (const k of [1, 2, 3]) stg.add(`${w + 1}-${k}`); });
+  save.stages = STG.filter((id) => stg.has(id));
+  save.mapAll = raw.mapAll === true;
+  const nextOpen = STG.find((id) => !stg.has(id)) || '3-3';
+  save.stageSel = STG.includes(raw.stageSel) && (stg.has(raw.stageSel) || raw.stageSel === nextOpen || save.mapAll) ? raw.stageSel : nextOpen;
   save.abyssMs = Array.isArray(raw.abyssMs) ? [...new Set(raw.abyssMs.filter((n) => [5, 10, 15, 20, 25].includes(n)))] : [];
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };

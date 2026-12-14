@@ -114,7 +114,7 @@ function updateComets(dt) {
     c.t += dt;
     c.x += c.vx * dt; c.y += c.vy * dt;
     const W = area.wall;
-    if (c.t >= COMET.life || c.x < W || c.y < W || c.x > area.w - W || c.y > area.h - W || hitsWall(c.x, c.y + 10, COMET.r * 0.5)) { cometEnd(c); continue; }
+    if (c.t >= COMET.life || c.x < W || c.y < W || c.x > area.w - W || c.y > area.h - W || hitsWall(c.x, c.y + 10, COMET.r * 0.5, true)) { cometEnd(c); continue; }
     if ((c.fireT -= dt) <= 0) { c.fireT = COMET.fireEvery * 2; solarFire(c.x, c.y + 12, 46, 26, 1.8); }
     emit(c.x, c.y, Math.random() < 0.5 ? COLORS.gold : COLORS.orange, { vx: -c.vx * 0.2 + rand(-60, 60), vy: -c.vy * 0.2 + rand(-60, 60), life: 0.35, size: rand(4, 7), drag: 3 });
     for (const t of targets) {
@@ -242,7 +242,7 @@ export function updateProjectiles(dt) {
       damageBarrel(bar, (d.dmg || 10) * p.mul, p.vx / sp, p.vy / sp);
       stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 });
       dead = true;
-    } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6)) {
+    } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6, true)) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
       else if (p.type === 'emerald') dropAcid(p.x, p.y + 12);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
@@ -339,7 +339,7 @@ export function updateInk(dt) {
     b.life -= dt; b.t += dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
     if (Math.random() < 0.35) emit(b.x, b.y, b.kind >= 2 ? (b.kind === 3 ? '#3A2F5C' : AMBER) : b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
-    let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4) || hitsProp(b.x, b.y + 10, 4);
+    let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4, true) || hitsProp(b.x, b.y + 10, 4);
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
       const sr = player.r * 1.35 + b.r;   // el Dash "traga" con un margen generoso
@@ -425,7 +425,7 @@ function beamReach(ox, oy, ca, sa, maxL) {
   const M = area.wall;
   for (let d = REACH_STEP; d <= maxL; d += REACH_STEP) {
     const x = ox + ca * d, y = oy + sa * d;
-    if (x < M || y < M * 0.6 || x > area.w - M || y > area.h - M * 0.6 || hitsWall(x, y + 10, 0)) { beam.blocked = true; return Math.max(REACH_STEP, d - REACH_STEP * 0.5); }
+    if (x < M || y < M * 0.6 || x > area.w - M || y > area.h - M * 0.6 || hitsWall(x, y + 10, 0, true)) { beam.blocked = true; return Math.max(REACH_STEP, d - REACH_STEP * 0.5); }
   }
   beam.blocked = false;
   return maxL;

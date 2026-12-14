@@ -12,6 +12,11 @@ export const ROOM_INFO = {
   rest: { icon: '✨', name: 'Descanso' },
   elite: { icon: '☠', name: 'Élite' },
   boss: { icon: '👑', name: 'Jefe' },
+  // v1.0 Campaña Parte 2: salas de las Puertas de Ruta y Mini-Jefe de etapa
+  alchemy: { icon: '⚗', name: 'Alquimia' },
+  forge: { icon: '⚒', name: 'Forja' },
+  treasure: { icon: '💰', name: 'Tesoro' },
+  miniboss: { icon: '☠', name: 'Mini-Jefe' },
 };
 
 // Oleadas base. Siempre mixtas: presión cercana (Goteros/Brutos) + tiradores (Manchadores) a la vez.
@@ -56,6 +61,10 @@ export const REST_EVENTS = {
   anvil: { name: 'Yunque Prisma', desc: '+1 nivel a una carta', icon: '⚒️', color: '#9B5DE5' },
   recharge: { name: 'Recarga Total', desc: 'Rayo Arcoíris listo', icon: '🌈', color: '#FFD23F' },
   cursed: { name: 'Cofre Maldito', desc: 'Carta Prismática + 2 Brutos', icon: '💀', color: '#FF4D6D', brutes: 2 },
-  ...FORT_REST,   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
+  ...FORT_REST,
+  // v1.0 Campaña Parte 2 · Sala de Forja (roomChoice.js): 2 de estos 3 altares tras despejarla
+  forge_hp: { name: 'Corazón Forjado', desc: '+15 vida máxima', icon: '❤', color: '#FF4D6D', forge: true },
+  forge_heal: { name: 'Brasa Curativa', desc: 'Cura 50 % de vida', icon: '✚', color: '#4AE3B5', forge: true },
+  forge_cd: { name: 'Engranaje Veloz', desc: 'Dash −20 % de recarga', icon: '⚙', color: '#FFD23F', forge: true },   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
 };
 export const REST = { pickR: 62, gap: 250, after: 1.3 };   // radio para elegir, separación de altares, espera

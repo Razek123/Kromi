@@ -21,6 +21,8 @@ import { animateEnemy, makeEnemyAnim, enemyDieTime } from './animator.js';
 import { pas } from './passives.js';
 import { collideProps } from './props.js';
 import { collideWalls, hitsWall } from './walls.js';
+import { steerAround } from './arenaLayouts.js';
+const STEER = { x: 0, y: 0 };
 import { fireInk } from './projectiles.js';
 import { hurtPlayer } from './player.js';
 import { portals } from './portals.js';
@@ -59,6 +61,7 @@ export function spawnEnemy(type, x, y, o = {}) {
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
   }
+  e.fly = type === 'tejedor_cromatico' || type === 'cazador_relampago';   // cruzan los fosos de la arena
   e.dummy = !!o.dummy;   // Sala de Práctica: muñeco quieto que no ataca
   e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
   if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
@@ -244,6 +247,7 @@ export function updateEnemies(dt, pl, mode) {
       tx = (hx / hd) * ws; ty = (hy / hd) * ws;
       e.tell = 0;
     }
+    if (e.aggro && (tx || ty)) { steerAround(e, pl, tx, ty, STEER); tx = STEER.x; ty = STEER.y; }   // pilares y fosos
     stepAttack(e, dt);
     if (e.lunge && e.goT > 0) { e.vx = e.ldx * T.lunge.speed; e.vy = e.ldy * T.lunge.speed; }
     else {

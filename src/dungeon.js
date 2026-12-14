@@ -11,7 +11,10 @@ import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin } from 
 import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
 import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
-import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp } from './rooms.js';
+import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex } from './rooms.js';
+import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
+import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY } from './arenaLayouts.js';
+import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml } from './roomChoice.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
 import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
 import { startBossCine, updateBossCine, cancelBossCine } from './bossIntro.js';
@@ -26,7 +29,7 @@ import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount
 import { saveNodes, loadNodes, clearNodes, spawnCrystal, safeSpot } from './pigments.js';
 import { clearProjectiles } from './projectiles.js';
 import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
-import { player, revivePlayer } from './player.js';
+import { player, revivePlayer, addRainbowCharge } from './player.js';
 import { applyUpgrades } from './upgrades.js';
 import { camera, snapCamera, addShake } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
@@ -90,7 +93,13 @@ function waveDef(i) {
   if (!isFortress()) return roomEnemies(i, isGarden());
   const t = roomType(i);
   if (t === 'boss') return LORD.escort;
-  return t === 'rest' ? {} : FORTALEZA.waves[{ 0: 0, 1: 1, 3: 3, 4: 2, 5: 4 }[i % ROUTE.length]] || FORTALEZA.waves[1];
+  return t === 'rest' || t === 'treasure' ? {} : FORTALEZA.waves[waveIndex(i)] || FORTALEZA.waves[1];
+}
+// Etapa del Mapa de Cromalia: oleada de la sala (2-2 Galería de Espejos: enemigos combinados de 2 mundos)
+function stageWave(i) {
+  const def = waveDef(i), S = dungeon.stage;
+  if (!S?.mixed || roomType(i) === 'treasure') return def;
+  return { ...def, gotero: (def.gotero || 0) + 2, manchador: (def.manchador || 0) + 1, bruto: (def.bruto || 0) + (i > 1 ? 1 : 0) };
 }
 const barrelCount = () => BARRELS_PER_ROOM[0] + ((Math.random() * (BARRELS_PER_ROOM[1] - BARRELS_PER_ROOM[0] + 1)) | 0);
 const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
@@ -122,9 +131,19 @@ function setupArena() {
   resetArena();
   clearWalls();
   // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
-  const cxA = area.w / 2, A = BIOME.arena, cover = garden || fortress ? JARDIN.props.cover : BIOME.props.cover;
-  if (!practice) for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
-  loadProps(bossFight || practice ? [] : A.bushes.map(([x, y, s]) => makeProp(cover, fromEdge(x, area.w), fromEdge(y, area.h), s)));
+  const cxA = area.w / 2, A = BIOME.arena;
+  // v1.0 Campaña Parte 2: etapa del Mapa de Cromalia (plan de salas propio + geometrías de arena)
+  const S = stageById(dungeon.portal?.stage);
+  dungeon.stage = S; dungeon.stageDone = null;
+  setRoomPlan(S ? S.plan : null);
+  dungeon.picks = {}; dungeon.lastDoor = null; dungeon.layouts = {};
+  clearDoors(); clearTreasure(); hideStageMap();
+  if (S) buildLayout(layoutFor(dungeon.portal?.dev?.room || 0), arenaSkin());
+  else {
+    clearLayout();
+    if (!practice) for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
+  }
+  loadProps(bossFight || practice ? [] : arenaBushes());
   clearHearts();
   clearEnemies(); clearNodes(); clearProjectiles(); clearCoins(); clearFx();
   endRunState();          // cada intento es una run nueva: sin bendiciones
@@ -163,19 +182,155 @@ function setupArena() {
   dungeon.allMagnet = false;
 }
 
+// ---------- Etapas (Mapa de Cromalia) ----------
+const arenaSkin = () => (isFortress() ? 'obsidian' : isGarden() ? 'crystal' : 'pradera');
+function arenaBushes() {
+  const A = BIOME.arena, cover = isGarden() || isFortress() ? JARDIN.props.cover : BIOME.props.cover;
+  return A.bushes.map(([x, y, sc]) => [fromEdge(x, area.w), fromEdge(y, area.h), sc]).filter(([x, y]) => !hitsWall(x, y, 70)).map(([x, y, sc]) => makeProp(cover, x, y, sc));
+}
+// Geometría de la sala i: la 1.ª y la del Jefe abiertas; el resto, una de las otras 3 sin repetir seguida
+function layoutFor(i) {
+  const dev = dungeon.portal?.dev?.layout;
+  if (dev) return dev;
+  if (dungeon.layouts[i]) return dungeon.layouts[i];
+  const t = roomType(i);
+  let id = 'open_arena';
+  if (i > 0 && t !== 'boss') {
+    const prev = dungeon.layouts[i - 1];
+    const opts = LAYOUTS.filter((l) => l !== 'open_arena' && l !== prev);
+    id = opts[(Math.random() * opts.length) | 0];
+  }
+  dungeon.layouts[i] = id;
+  return id;
+}
+// Cambio de sala tras cruzar una puerta: la arena se rehace con la geometría nueva (pantalla cubierta)
+function rebuildRoom(i) {
+  player.essence += coinsValue();
+  clearCoins();
+  resetArena();
+  clearWalls();
+  buildLayout(layoutFor(i), arenaSkin());
+  loadProps(arenaBushes());
+  clearHearts(); clearNodes(); clearProjectiles(); clearInkPools();
+  clearAltars(); clearDoors(); clearTreasure();
+  player.x = area.w / 2; player.y = area.h - 160; player.vx = player.vy = 0;
+  player.aimX = 0; player.aimY = -1;
+  snapCamera(player.x, player.y);
+}
+function stageMap(dur) {
+  const S = dungeon.stage;
+  if (S) showStageMap(roomPlan(), dungeon.wave, dungeon.picks, `${S.id} · ${S.name.toUpperCase()}`, dur);
+}
+// Pausa: título + cadena de la etapa
+export function stagePauseHtml() {
+  const S = dungeon.stage;
+  if (!dungeon.active || !S) return '';
+  return `${S.id} · ${S.name} · Sala <b>${Math.min(routeLen(), dungeon.wave + 1)}/${routeLen()}</b><div class="pstage">${stageMapHtml(roomPlan(), dungeon.wave, dungeon.picks)}</div>`;
+}
+// Bifurcación: 2 Puertas de Ruta, o la Puerta Monumental antes de la sala final
+function stageDoors() {
+  const nx = dungeon.wave + 1, plan = roomPlan();
+  dungeon.state = 'doors';
+  if (nx >= plan.length - 1) {
+    placeDoors([], plan[plan.length - 1]);
+    showBanner('🚪 PUERTA MONUMENTAL', plan[plan.length - 1] === 'boss' ? 'Más allá espera el Jefe' : plan[plan.length - 1] === 'miniboss' ? 'Un guardián cierra el paso' : 'La última prueba de la etapa', 1.3);
+    return;
+  }
+  const ids = rollDoors(dungeon.stage.doors, dungeon.lastDoor);
+  placeDoors(ids);
+  showBanner('ELIGE TU CAMINO', 'Camina hacia una de las dos puertas', 1.2);
+  unlockGuide.trigger('route_doors_intro');
+}
+function chooseDoor(id) {
+  const nx = dungeon.wave + 1;
+  if (id !== 'final') {
+    const D = DOORS[id];
+    setPlannedRoom(nx, D.room);
+    dungeon.picks[nx] = id;
+    dungeon.lastDoor = id;
+    if (dungeon.wave === 1 && endingsOn()) dungeon.endRoute = DOOR_ENDING[id];   // Pradera: el Epílogo
+    emitEv('route', id);
+    showBanner(`${D.icon} ${D.name.toUpperCase()}`, D.desc, 1.4);
+  }
+  dungeon.state = 'doorWarp';
+  dungeon.timer = 0.95;
+}
+async function warpRoom() {
+  dungeon.state = 'warping';
+  await transition(() => rebuildRoom(dungeon.wave + 1));
+  if (dungeon.active && dungeon.state === 'warping') nextRoom();
+}
+// Etapa completada: se guarda y se abre la siguiente (el mapa lleva a Kromi caminando hasta ella)
+function stageWin() {
+  const S = dungeon.stage;
+  if (!S) return;
+  const first = !save.stages.includes(S.id);
+  if (first) save.stages.push(S.id);
+  const nxt = STAGE_IDS[stageIndex(S.id) + 1] || null;
+  dungeon.stageDone = { id: S.id, next: first ? nxt : null };
+  writeSave();
+}
+// Recompensa de la sala de puerta recién despejada (Alquimia · Forja · Élite)
+function doorReward() {
+  const t = roomType(dungeon.wave);
+  if (t === 'forge') {
+    const pairs = [['forge_hp', 'forge_heal'], ['forge_hp', 'forge_cd'], ['forge_heal', 'forge_cd']];
+    placeAltars(area.w / 2, safeRowY(), pairs[(Math.random() * pairs.length) | 0]);
+    showBanner('⚒ FORJA', 'Camina hacia un altar', 1.6);
+    dungeon.state = 'rest';
+    return true;
+  }
+  if (t === 'alchemy') {
+    addRainbowCharge(DOOR_REWARD.alchemyCharge);
+    shoutText(player.x, player.y - player.r * 2.3, '+ PODER DE COLOR', '#FFFFFF', '#9B5DE5');
+    const cards = withEvolution(rollCards(3, { prefer: DOOR_REWARD.alchemyCards }));
+    if (cards.length) { offerBlessing(cards, {}, afterRoom); return true; }
+  }
+  if (t === 'elite') {
+    dropCoins(player.x, player.y - 20, DOOR_REWARD.eliteCoins, true, 2);
+    emitEv('room', dungeon.mode);   // más XP de Temporada
+    const cards = withEvolution(rollCards(3, { minRarity: 'epic' }));
+    if (cards.length) { offerBlessing(cards, { minRarity: 'epic' }, afterRoom); return true; }
+  }
+  return false;
+}
+
 function startIntro() {
   dungeon.state = 'intro';
   dungeon.timer = 1.5;
   const n = dungeon.wave + 1, type = roomType(dungeon.wave), cyc = roomCycle(dungeon.wave);
   const abyss = dungeon.mode === 'abyss';
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
+  const S = dungeon.stage;
+  if (S) stageMap(2.5);
   // Cada sala nueva repone barriles hasta 3–6
   if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()), isFortress());
   if (isFortress()) clearHazards();
-  if (isFortress() && HAZARDS.siphons.rooms.includes(dungeon.wave)) spawnSiphons(HAZARDS.siphons.perRoom);
+  const inList = HAZARDS.siphons.rooms.includes(dungeon.wave);
+  if (isFortress() && (S ? type !== 'treasure' && (S.siphons ? dungeon.wave > 0 : inList) : inList)) spawnSiphons(HAZARDS.siphons.perRoom);
+  if (S) {   // salas propias de las etapas
+    if (type === 'treasure') { showBanner(isFortress() ? '💰 TESORO · ALTAR DEL PRISMA PERDIDO' : '💰 SALA DEL TESORO', 'Abre los cofres y elige un altar', 2); return; }
+    if (type === 'miniboss') {
+      const MB = MINI_BOSS[S.world];
+      startBossIntro(S.world === 3 ? { id: 'centinela', intro: FORTALEZA.miniBossIntro } : S.world === 2 ? { id: 'prismato_rey', intro: MB.intro } : BIOME.roomBoss);
+      return;
+    }
+    if (type === 'boss' && S.world === 1) {   // 1-3 Trono del Tintero: El Tintero Mayor en la sala final
+      dungeon.bossFight = true;
+      dungeon.boss = spawnEnemy('tintero', area.w / 2, 330);
+      if (dungeon.boss && dungeon.mastery?.enemy > 1) { dungeon.boss.max = Math.round(dungeon.boss.max * dungeon.mastery.enemy); dungeon.boss.hp = dungeon.boss.max; }
+      if (dungeon.boss) dungeon.boss.grow = 1;
+      bossBar(true);
+      startBossIntro(BIOME.boss);
+      return;
+    }
+    if (type === 'alchemy') { showBanner(`${room} · ⚗ ALQUIMIA`, 'Despéjala: carta de Alquimia garantizada', 1.8); return; }
+    if (type === 'forge') { showBanner(`${room} · ⚒ FORJA`, 'Despéjala: vida, curación o recarga', 1.8); return; }
+    if (type === 'elite') { showBanner(`${room} · ☠ SALA ÉLITE`, 'Enemigos más fuertes · premio raro', 1.8); return; }
+  }
   if (type === 'rest') { showBanner(isFortress() ? '💎 ALTAR DEL PRISMA PERDIDO' : '✨ SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }
   if (type === 'boss') { startBossIntro(roomBoss()); return; }
-  if (type === 'elite' && isFortress()) { startBossIntro({ id: 'centinela', intro: FORTALEZA.miniBossIntro }); return; }
+  if (type === 'elite' && isFortress() && !S) { startBossIntro({ id: 'centinela', intro: FORTALEZA.miniBossIntro }); return; }
   if (type === 'elite') showBanner(`${room} · ☠ MINI-JEFE ÉLITE`, 'Enemigos más fuertes y con escudo', 2);
   else if (type === 'intense') showBanner(`${room} · 🔥 COMBATE INTENSO`, 'Más enemigos y más duros: ¡el Jefe espera!', 2);
   else if (isFortress()) showBanner(`${room} · FORTALEZA DE OBSIDIANA`, dungeon.wave === 1 ? '¡Sifones del Vacío! Rómpelos con Alquimia: +12 % Rayo' : '¡Cuidado con las Grietas de Ámbar!', 1.8);
@@ -202,7 +357,7 @@ function spawnPoint() {
 }
 
 function queueWave() {
-  const def = waveDef(dungeon.wave);
+  const def = stageWave(dungeon.wave);
   const list = [];
   for (const type of FOE_TYPES) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
   list.length = Math.min(list.length, LIMITS.enemies - 3);
@@ -210,7 +365,10 @@ function queueWave() {
     const p = spawnPoint();
     queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite + (roomType(dungeon.wave) === 'intense' ? INTENSE.elite : 0) });
   });
-  if (isFortress() && roomType(dungeon.wave) === 'elite') {   // Sala 5: el Centinela de Cuarzo Negro
+  const S = dungeon.stage, mini = S && roomType(dungeon.wave) === 'miniboss';
+  if (mini && S.world === 1) queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
+  if (mini && S.world === 2) queue.push({ type: MINI_BOSS[2].type, x: area.w / 2, y: area.wall + 200, delay: 0.5, puddle: PUDDLE * 1.8, king: true });
+  if (isFortress() && (S ? mini : roomType(dungeon.wave) === 'elite')) {   // Sala 5: el Centinela de Cuarzo Negro
     queue.push({ type: FORTALEZA.miniBoss, x: area.w / 2, y: area.wall + 200, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true });
   }
   if (isKingWave() && isFortress()) {   // Lord Monocromo baja del trono
@@ -292,7 +450,10 @@ function victory() {
   dropCoins(player.x, player.y - 20, 30, true);
   addShake(0.8);
   haptic([40, 30, 40, 30, 90]);
-  if (!isGarden() && !isFortress()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
+  if (dungeon.stage) {
+    stageWin();
+    if (roomType(dungeon.wave) !== 'boss') showBanner(`¡ETAPA ${dungeon.stage.id} COMPLETADA!`, dungeon.stage.name, 3.2);
+  } else if (!isGarden() && !isFortress()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
   sfxFanfare(true);
   // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
   const end = dungeon.endRoute;
@@ -416,10 +577,11 @@ function lordCards() {
 }
 
 // ---------- Rutas de portal ----------
-const routesOn = () => (dungeon.mode === 'rift' || dungeon.mode === 'assault' || isGarden() || isFortress()) && !dungeon.bossFight;
+const routesOn = () => !dungeon.stage && (dungeon.mode === 'rift' || dungeon.mode === 'assault' || isGarden() || isFortress()) && !dungeon.bossFight;
 const endingsOn = () => dungeon.mode === 'rift' || dungeon.mode === 'assault';   // los Epílogos son de la Pradera
 function afterRoom() {
-  if (routesOn() && ROUTE_AFTER.includes(dungeon.wave)) routeChoice();
+  if (dungeon.stage) stageDoors();
+  else if (routesOn() && ROUTE_AFTER.includes(dungeon.wave)) routeChoice();
   else nextRoom();
 }
 function routeChoice() {
@@ -556,6 +718,7 @@ function bossWin() {
   haptic([60, 40, 60, 40, 160]);
   save.boss = true; save.dash = true;
   masteryStar('boss');
+  stageWin();
   writeSave();
   checkCostumeGoals();   // Rey de Cromalia
   bossBar(false);
@@ -585,7 +748,7 @@ function cleared() {
   const got = player.essence - dungeon.startEss, xp = save.xp - dungeon.xp0;
   const L = dungeon.lobby;
   const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
-  const winTitle = dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
+  const winTitle = dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   if (dungeon.bossFight) {
     player.canDash = true;
@@ -606,7 +769,7 @@ function cleared() {
   showVictory(got, player.essence,
     () => { input.enabled = true; exitToWorld(true, true); },
     () => { input.enabled = true; exitToWorld(true, false); },
-    { title: isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+    { title: dungeon.stage ? winTitle : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
   if (isGarden()) checkUnlocks();   // ¡ECLIPSE! (primera victoria sobre la Reina)
   starCard();
   if (isFortress()) lordCards();
@@ -629,6 +792,14 @@ let practiceHook = null;
 export function setPracticeHook(fn) { practiceHook = fn; }
 export function leavePractice() { if (dungeon.active && dungeon.mode === 'practice' && !dungeon.busy) exitToWorld(false); }
 export { spawnEnemy as spawnArenaEnemy, spawnCrystal as spawnArenaCrystal };
+
+// Panel DEV › "Saltar a Puertas de Ruta": despeja la sala actual (aparecen las puertas o los portales)
+export function devClearRoom() {
+  if (!dungeon.active || dungeon.state !== 'fight') return false;
+  queue.length = 0;
+  for (const e of enemies) if (e.alive && e !== dungeon.boss) damageEnemy(e, 99999, 0, 1, {});
+  return true;
+}
 
 export function enterDungeon(portal, o = {}) {
   if (dungeon.busy || dungeon.active) return;
@@ -653,6 +824,7 @@ function restoreWorld() {
   setArenaSkin('pradera');
   stopFortress();
   dungeon.queen = null; dungeon.foe = null;
+  setRoomPlan(null); clearLayout(); clearDoors(); clearTreasure(); hideStageMap();
   cancelBossCine();
   bossBar(false);
   clearHearts();
@@ -691,7 +863,7 @@ async function exitToWorld(purified, openShop = false) {
       revivePlayer(p.x, p.y + 140);
       player.regen = true;
       snapCamera(player.x, player.y);
-      hooks.toLobby?.(openShop);
+      hooks.toLobby?.(openShop, dungeon.stage ? { id: dungeon.stage.id, ...(dungeon.stageDone || {}) } : null);
     });
     return;
   }
@@ -733,8 +905,8 @@ export function dungeonInfo(out) {
   out.inDungeon = dungeon.active;
   const abyss = dungeon.mode === 'abyss';
   out.wave = dungeon.wave + 1;
-  out.waves = abyss ? '∞' : ROUTE.length;
-  out.room = dungeon.wave % ROUTE.length;      // sala actual dentro de la ruta (0–6)
+  out.waves = abyss ? '∞' : routeLen();
+  out.room = dungeon.wave % routeLen();        // sala actual dentro de la ruta (0–6)
   out.cycle = roomCycle(dungeon.wave);
   out.roomType = roomType(dungeon.wave);
   out.remaining = aliveCount() + queue.length;
@@ -759,6 +931,7 @@ export function updateDungeon(dt) {
   if (isFortress()) updateHazards(dt, st === 'fight' && aliveCount() > 0);   // Grietas, Tinta Drenante, Sifones
   const picked = updateAltars(dt);    // Sala de Descanso: altares (y su desvanecido)
   const gate = updateGates(dt);       // Rutas: portal elegido
+  if (dungeon.stage) { updateTreasure(dt); tickStageMap(dt); }
   switch (st) {
     case 'pre':
       if (dungeon.timer <= 0) {
@@ -784,7 +957,11 @@ export function updateDungeon(dt) {
       break;
     case 'intro':
       if (dungeon.timer <= 0) {
-        if (roomType(dungeon.wave) === 'rest') {
+        if (roomType(dungeon.wave) === 'treasure') {   // Tesoro: cofres de Esencia + Fuente (o Altar del Prisma Perdido)
+          placeTreasure();
+          placeAltars(area.w / 2, safeRowY(), isFortress() ? ['prism_heal', 'obsidian_card'] : ['fountain', 'recharge']);
+          dungeon.state = 'rest';
+        } else if (roomType(dungeon.wave) === 'rest') {
           // Un poco por debajo de Kromi: con la cámara centrada en él, pedestal y cartel quedan a media
           // pantalla, lejos de la ruta y los botones superiores
           const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 40, player.y + 70));
@@ -805,13 +982,23 @@ export function updateDungeon(dt) {
     case 'routeDone':
       if (dungeon.timer <= 0) nextRoom();
       break;
+    case 'doors': {   // Bifurcación de la etapa: Kromi entra caminando a una puerta
+      const dp = updateDoors(dt);
+      if (dp) chooseDoor(dp);
+      break;
+    }
+    case 'doorWarp':
+      updateDoors(dt);
+      if (dungeon.timer <= 0) warpRoom();
+      break;
     case 'restDone':
       if (dungeon.timer <= 0) {
         const res = dungeon.restRes || {};
         dungeon.restRes = null;
-        if (res.offer?.length) offerBlessing(res.offer, res.roll, res.brutes ? () => wakeBrutes(res.brutes) : nextRoom);
+        const go = dungeon.stage ? afterRoom : nextRoom;
+        if (res.offer?.length) offerBlessing(res.offer, res.roll, res.brutes ? () => wakeBrutes(res.brutes) : go);
         else if (res.brutes) wakeBrutes(res.brutes);
-        else nextRoom();
+        else go();
       }
       break;
     case 'fight': {
@@ -859,6 +1046,7 @@ export function updateDungeon(dt) {
     }
     case 'between':
       if (dungeon.timer <= 0) {
+        if (dungeon.stage && dungeon.blessDue && !player.dead) { dungeon.blessDue = false; if (doorReward()) break; dungeon.blessDue = true; }
         const cards = dungeon.blessDue && !player.dead ? withEvolution(rollCards(3)) : [];
         dungeon.blessDue = false;
         if (cards.length) offerBlessing(cards, {}, afterRoom);
@@ -884,7 +1072,7 @@ export function updateDungeon(dt) {
         input.enabled = false;
         const L = dungeon.lobby, m = dungeon.mode;
         showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
-          m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : 'REINTENTAR CALABOZO',
+          dungeon.stage ? `REINTENTAR ETAPA ${dungeon.stage.id}` : m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : 'REINTENTAR CALABOZO',
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
             sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : 'Kromi se derramó en la Arena…',
@@ -900,6 +1088,7 @@ export function updateDungeon(dt) {
 // Capa de suelo: charcos de tinta que anuncian la aparición de un enemigo.
 export function drawDungeonGround(ctx, time) {
   if (!dungeon.active) return;
+  drawLayoutGround(ctx, time);
   if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
   if (dungeon.queen) drawQueenGround(ctx, dungeon.queen, time);
   if (isFortress()) { drawHazardsGround(ctx, time); drawW3Ground(ctx, time); if (dungeon.foe?.type === 'lord_monocromo') drawLordGround(ctx, dungeon.foe, time); }

@@ -4,6 +4,7 @@
 //    hasta limpiarlos disparando encima o pasando con el Dash (Parry).
 //  - Sifones del Vacío: enemigos-objeto quietos en las esquinas (fortressFoes.js). Aquí se aplica su drenaje.
 //  - Oscuridad: la Fase 3 de Lord Monocromo apaga la arena (solo queda luz alrededor de Kromi).
+import { hitsWall } from './walls.js';
 import { HAZARDS, FORT_ENEMIES } from './data/fortress.js';
 import { rand, distToSegment } from './utils/math.js';
 import { area } from './world.js';
@@ -46,7 +47,9 @@ export function spawnSiphons(n = 2) {
   const M = area.wall + 110, pts = [[M, M + 40], [area.w - M, M + 40], [M, area.h - M], [area.w - M, area.h - M]];
   pts.sort(() => Math.random() - 0.5);
   for (let i = 0; i < n; i++) {
-    const [x, y] = pts[i];
+    let [x, y] = pts[i];
+    // Geometrías de arena (arenaLayouts.js): si la esquina está cortada u ocupada, se acerca al centro
+    for (let k = 0; k < 8 && hitsWall(x, y, 46); k++) { x += (area.w / 2 - x) * 0.18; y += (area.h / 2 - y) * 0.18; }
     const e = spawnEnemy('sifon', x, y);
     if (e) { burst(x, y, '#3A2F5C', 16, 220, { size: 5, up: 80 }); sparkles(x, y, 4, 180); }
   }

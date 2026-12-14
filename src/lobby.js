@@ -34,6 +34,8 @@ import { founderBadge, betaLogout } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { beta } from './firebase/betaShared.js';
 import { devPanelHtml, bindDevPanel } from './devPanel.js';
+import { openWorldMap, closeWorldMap } from './worldMap.js';
+import { STAGES, stageById, stageMode } from './data/stages.js';
 import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone, nightmareOpen } from './mastery.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
@@ -43,18 +45,21 @@ const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Obje
 const TOP_H = 52, SIDE_W = 84, HOME_W = 312;
 
 // ---------- Modos de juego ----------
+// v1.0 Campaña Parte 2: AVENTURA abre el Mapa Vivo de Cromalia (9 etapas). Los modos de mundo siguen
+// existiendo (card: false) para el mapa y el panel DEV, pero ya no tienen tarjeta propia.
 const MODES = [
-  { id: 'adventure', name: 'AVENTURA', desc: 'Explora la Pradera', img: 'crystal-cyan.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
-  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Incursión · 7 salas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
-  { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5',
+  { id: 'adventure', name: 'AVENTURA', desc: 'Mapa de Cromalia · 9 etapas', img: 'adventure/map_boss_node.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
+  { id: 'explore', name: 'PRADERA LIBRE', desc: 'Explora y purifica Grietas', img: 'crystal-cyan.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
+  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Incursión · 7 salas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43', card: false },
+  { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5', card: false,
     lock: () => (save.purified.length < 2 ? 'Purifica las 2 Grietas' : '') },
   { id: 'abyss', name: 'ABISMO INFINITO', desc: '', img: 'portal-grieta.webp', c: '#3B2D54',
     lock: () => (!save.boss ? 'Vence al Tintero Mayor' : '') },
   // Mundo 2: incursión de 7 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
-  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
+  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0', card: false,
     lock: () => (!save.boss && !save.tryW2 ? 'Vence a El Tintero Mayor' : '') },
   // v1.0 — Mundo 3: Fortaleza de Obsidiana (se abre al vencer a la Reina, o con el panel DEV en local)
-  { id: 'fortress', name: 'FORTALEZA DE OBSIDIANA', desc: 'Mundo 3 · 7 salas', img: 'season/rank_1_aprendiz.webp', c: '#2B2140',
+  { id: 'fortress', name: 'FORTALEZA DE OBSIDIANA', desc: 'Mundo 3 · 7 salas', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', card: false,
     lock: () => (!save.reina && !save.tryW3 ? 'Vence a La Reina de Cristal' : '') },
 ];
 const modeLock = (m) => m.lock?.() || '';
@@ -62,10 +67,12 @@ const W2_REQ = 'Completa Pradera Prisma derrotando a El Tintero Mayor';
 
 // v3.8 — Próxima Meta: el siguiente objetivo claro, con botón directo al modo que lo cumple
 function nextGoal() {
-  if (save.purified.length < 2) return { tag: 'PRÓXIMA META', txt: 'Purifica las 2 Grietas de la Pradera', sub: `Grietas ${save.purified.length}/2 · abre el combate contra el Jefe`, mode: 'adventure', go: 'EXPLORAR' };
-  if (!save.boss) return { tag: 'PRÓXIMA META · MUNDO 2', txt: W2_REQ, sub: 'Desbloquea el Jardín de Cristal', mode: 'boss', go: 'IR AL JEFE' };
-  if (!save.reina) return { tag: 'PRÓXIMA META', txt: 'Libera el Jardín de Cristal', sub: 'Mundo 2 · 7 salas · vence a la Reina', mode: 'garden', go: 'IR AL JARDÍN' };
-  if (!save.monocromo) return { tag: 'PRÓXIMA META · MUNDO 3', txt: 'Conquista la Fortaleza de Obsidiana', sub: 'Vence a Lord Monocromo: Final Verdadero', mode: 'fortress', go: 'IR A LA FORTALEZA' };
+  // Campaña: la siguiente etapa sin completar del Mapa de Cromalia
+  const S = STAGES.find((x) => !save.stages.includes(x.id));
+  if (S) {
+    const boss = S.plan[S.plan.length - 1] === 'boss';
+    return { tag: `PRÓXIMA META · MUNDO ${S.world}`, txt: `Etapa ${S.id} · ${S.name}`, sub: boss ? `Vence a ${S.boss}` : S.info, mode: 'adventure', stage: S.id, go: 'IR AL MAPA' };
+  }
   const ms = nextMilestone();
   const star = (w, l) => stars(w) < l && { tag: 'MAESTRÍA', txt: `Consigue ${MASTERY_LV[l].stars} en ${MASTERY_WORLDS[w].name}`, sub: `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l].stars} · ${MASTERY_LV[l].txt}`, mode: MASTERY_WORLDS[w].win, lvl: l, go: 'JUGAR' };
   return star('pradera', 2) || star('jardin', 2) || star('fortaleza', 2)
@@ -142,7 +149,7 @@ function build() {
     </nav>
     <div class="lb-home">
       <div class="modes">
-        ${MODES.map((m) => `
+        ${MODES.filter((m) => m.card !== false).map((m) => `
           <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
             <span class="pic"><img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()"></span>
             <b>${m.name}</b><span class="d">${m.desc}</span>
@@ -237,6 +244,7 @@ function build() {
     if (modeLock(m)) { pickMode(G.mode); return; }
     sfxTap();
     if (G.lvl) setLevel(worldOfMode(G.mode), G.lvl);
+    if (G.stage) { L.mode = 'adventure'; refreshLobby(); openMap({ select: G.stage }); return; }
     L.mode = G.mode;
     refreshLobby();
     play();
@@ -280,6 +288,7 @@ export function openLobby(tab = 'home') {
 }
 export function closeLobby() {
   L.open = false;
+  closeWorldMap();
   document.body.classList.remove('lobby');
   clearPreview();
   closeShop();
@@ -339,6 +348,7 @@ export function refreshLobby() {
   if (L.tab === 'season') renderSeason();
   for (const m of MODES) {
     const b = el.modes[m.id], why = modeLock(m);
+    if (!b) continue;
     b.classList.toggle('locked', !!why);
     b.querySelector('.why').textContent = why;
     if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
@@ -348,6 +358,7 @@ export function refreshLobby() {
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
   // Abismo: próximo hito
   const ms = nextMilestone();
+  el.modes.adventure.querySelector('.d').textContent = `Mapa de Cromalia · ${save.stages.length}/9 etapas`;
   if (save.boss) el.modes.abyss.querySelector('.d').textContent = (save.abyssBest ? `Récord ${save.abyssBest}` : 'Oleadas sin fin') + (ms ? ` · Hito ${ms.wave}` : '');
   // Maestría del mundo del modo elegido
   const w = worldOfMode(L.mode);
@@ -366,7 +377,7 @@ export function refreshLobby() {
   el.goal.querySelector('b').textContent = G.txt;
   el.goal.querySelector('.gi span').textContent = G.sub;
   el.goal.querySelector('.go').textContent = G.go + ' ▶';
-  for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
+  for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode || (k === 'adventure' && !el.modes[L.mode]));
   el.playSub.textContent = MODES.find((m) => m.id === L.mode).name + (w && selLevel(w) > 1 ? ' · ' + MASTERY_LV[selLevel(w)].stars : '');
   // Puntos rojos: algo para reclamar o comprar
   el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
@@ -381,14 +392,14 @@ function pickMode(id) {
   if (m.teaser) {
     sfxTap();
     const b = el.modes[id];
-    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
     showToast('🏰 ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
     return;
   }
   if (why) {
     sfxDeny();
     const b = el.modes[id];
-    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
     if (id === 'garden') {   // Mundo 2: requisito claro y atajo directo al combate que lo cumple
       const to = modeLock(MODES.find((m) => m.id === 'boss')) ? 'adventure' : 'boss';
       L.mode = to; refreshLobby();
@@ -402,7 +413,8 @@ function pickMode(id) {
   sfxTap();
   L.mode = id;
   refreshLobby();
-  el.modes[id].animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+  if (id === 'adventure') { haptic(12); hop(true); openMap(); return; }
+  el.modes[id]?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.9,.45,1)' });
 }
 
 function play() {
@@ -410,8 +422,21 @@ function play() {
   sfxTap();
   haptic(12);
   hop(true);
+  if (L.mode === 'adventure') { openMap(); return; }   // AVENTURA: Mapa Vivo de Cromalia
   const p = L.kromi;
-  hooks.onPlay?.(L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
+  hooks.onPlay?.(L.mode === 'explore' ? 'adventure' : L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
+}
+
+// ---------- Mapa Vivo de Cromalia (worldMap.js) ----------
+// o: { select, walkTo } (al volver de una etapa: Kromi camina al nodo recién abierto)
+export function openMap(o = {}) {
+  if (!L.open) return;
+  openWorldMap({
+    ...o,
+    onExplore: (id, at) => { const S = stageById(id); hooks.onPlay?.(stageMode(S), at, { stage: id }); },
+    onAbyss: (at) => hooks.onPlay?.('abyss', at),
+    onClose: () => refreshLobby(),
+  });
 }
 
 // ---------- Vestidor (v1.0 · Opción A: ASPECTOS agrupados por rareza + ESTELAS DE LUZ) ----------
