@@ -35,6 +35,7 @@ export function buildLayout(id, skin) {
   S.skin = PAL[skin] ? skin : 'pradera';
   S.pillars.length = 0; S.channels.length = 0; S.corners.length = 0;
   const W = area.w, H = area.h, M = area.wall, P = PAL[S.skin];
+  if (S.id !== 'chamfered_octagon') frameCorners();
   if (S.id === 'twin_pillars') {
     const cr = 58;
     for (const fx of [0.3, 0.7]) {
@@ -71,6 +72,18 @@ export function buildLayout(id, skin) {
     }
   }
   return S.id;
+}
+// Rincones achaflanados del muro ilustrado (los 3 fondos de arena los traen en las 4 esquinas): colisión
+// escalonada a lo largo de la diagonal para que Kromi no se meta "dentro" del muro dibujado.
+export function frameCorners(L = 96, st = 16) {
+  const W = area.w, H = area.h, M = area.wall;
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const ox = sx > 0 ? M : W - M, oy = sy > 0 ? M : H - M;
+    for (let k = 0; k * st < L; k++) {
+      const ext = L - k * st, y0 = oy + sy * k * st, y1 = oy + sy * (k + 1) * st;
+      addCollider(Math.min(ox, ox + sx * ext), Math.min(y0, y1), Math.max(ox, ox + sx * ext), Math.max(y0, y1));
+    }
+  }
 }
 export function clearLayout() { S.id = 'open_arena'; S.pillars.length = 0; S.channels.length = 0; S.corners.length = 0; }
 
@@ -226,17 +239,20 @@ export function drawLayoutGround(ctx, time) {
   ctx.save();
   if (S.id === 'chamfered_octagon') {
     for (const c of S.corners) {
-      ctx.fillStyle = P.void;
-      ctx.beginPath(); ctx.moveTo(c.ox - c.sx * 60, c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy); ctx.lineTo(c.ox, c.oy + c.sy * (S.L + 10)); ctx.lineTo(c.ox - c.sx * 60, c.oy + c.sy * (S.L + 10)); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(c.ox - c.sx * 60, c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy); ctx.lineTo(c.ox, c.oy + c.sy * (S.L + 10)); ctx.lineTo(c.ox - c.sx * 60, c.oy + c.sy * (S.L + 10)); ctx.closePath();
+      rim(ctx);   // sombra de contacto: la esquina se despega limpia del suelo ilustrado
+      ctx.fillStyle = P.void; ctx.fill();
     }
   } else if (S.id === 'central_bridge') {
     for (const c of S.channels) {
       for (const [a, b] of [[c.y0, c.gy0], [c.gy1, c.y1]]) drawMoat(ctx, c.x - c.w / 2, a, c.w, b - a, P, time);
       // Puente central ancho: tablones (M1), losa de cristal (M2) u obsidiana (M3)
       const bx = c.x - c.w / 2 - 14, bw = c.w + 28, by = c.gy0 - 10, bh = c.gy1 - c.gy0 + 20;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10);
+      rim(ctx);
       ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT;
       ctx.fillStyle = P.bridge;
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
+      ctx.fill(); ctx.stroke();
       ctx.strokeStyle = P.bridgeHi; ctx.lineWidth = 3;
       for (let y = by + 22; y < by + bh - 10; y += 24) { ctx.beginPath(); ctx.moveTo(bx + 8, y); ctx.lineTo(bx + bw - 8, y); ctx.stroke(); }
     }
@@ -244,10 +260,21 @@ export function drawLayoutGround(ctx, time) {
   ctx.restore();
 }
 
+// Halo oscuro translúcido bajo el trazo actual (más barato que shadowBlur en móvil): contraste sobre el piso ilustrado
+function rim(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(20,16,40,0.32)'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 16; ctx.stroke();
+  ctx.strokeStyle = 'rgba(20,16,40,0.22)'; ctx.lineWidth = 28; ctx.stroke();
+  ctx.restore();
+}
+
 function drawMoat(ctx, x, y, w, h, P, t) {
+  ctx.beginPath(); ctx.roundRect(x - 8, y - 6, w + 16, h + 12, 16);
+  rim(ctx);
   ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT;
   ctx.fillStyle = P.bank;
-  ctx.beginPath(); ctx.roundRect(x - 8, y - 6, w + 16, h + 12, 16); ctx.fill(); ctx.stroke();
+  ctx.fill(); ctx.stroke();
   ctx.fillStyle = P.moatDeep;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
   ctx.fillStyle = P.moat;

@@ -50,7 +50,7 @@ export function addCrystalShield() {
   p.cshield = Math.min(CSHIELD_MAX, p.cshield + CSHIELD_GAIN);
   if (p.cshield > before) burst(p.x, p.y - p.r, '#BDEFFF', 4, 130, { size: 4, up: 50 });
 }
-const SLIDE = { speed: 1.3, dashRecharge: 1.5 };
+const SLIDE = { speed: 1.1, dashRecharge: 1.5 };   // Deslizamiento en Pintura Propia: +10 % de velocidad
 // v1.0 · Estela de Luz equipada (trails.js, dibujada en main.js antes de las entidades) y su aura mítica
 export const playerTrail = makeTrail();
 const ambient = { acc: 0 };

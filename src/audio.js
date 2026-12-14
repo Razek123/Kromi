@@ -495,13 +495,39 @@ export function sfxPick() {
   noise({ dur: 0.25, vol: 0.08, type: 'highpass', f0: 4000, f1: 8000 });
 }
 // Barril: golpe de madera (resiste) y crujido + astillas + chapoteo de pintura (se rompe).
-export function sfxBarrelHit() {
+// Rompibles con timbre propio por mundo: madera (M1) · geoda de cristal (M2) · urna de cerámica/piedra (M3)
+export function sfxBarrelHit(skin = 'wood') {
   if (!ready() || !gate('bhit', 0.06)) return;
+  if (skin === 'geode') {   // tintineo vítreo agudo
+    tone({ type: 'sine', f0: 1850, f1: 1700, dur: 0.12, vol: 0.12 });
+    tone({ type: 'triangle', f0: 2760, dur: 0.07, vol: 0.06 });
+    return;
+  }
+  if (skin === 'urn') {     // golpe hueco de cerámica que resuena
+    tone({ type: 'triangle', f0: 340, f1: 320, dur: 0.22, vol: 0.16 });
+    tone({ type: 'sine', f0: 680, dur: 0.16, vol: 0.06 });
+    noise({ dur: 0.03, vol: 0.06, type: 'bandpass', f0: 1500, q: 3 });
+    return;
+  }
   tone({ type: 'triangle', f0: 260, f1: 170, dur: 0.09, vol: 0.18 });
   noise({ dur: 0.05, vol: 0.08, type: 'bandpass', f0: 900, q: 2 });
 }
-export function sfxBarrelBreak() {
+export function sfxBarrelBreak(skin = 'wood') {
   if (!ready() || !gate('bbreak', 0.05)) return;
+  if (skin === 'geode') {   // cristal quebrándose: chasquido + lluvia de esquirlas brillantes
+    noise({ dur: 0.08, vol: 0.18, type: 'highpass', f0: 3200, q: 0.8 });
+    for (let i = 0; i < 6; i++) tone({ type: 'sine', at: 0.02 + i * 0.03, f0: 2200 + ((i * 523) % 1400), dur: 0.09, vol: 0.07 });
+    tone({ type: 'triangle', f0: 1200, f1: 600, dur: 0.25, vol: 0.08 });
+    return;
+  }
+  if (skin === 'urn') {     // cerámica/piedra: crujido grave + campana de barro que resuena
+    tone({ type: 'sine', f0: 140, f1: 70, dur: 0.25, vol: 0.3 });
+    tone({ type: 'triangle', f0: 410, f1: 395, dur: 0.45, vol: 0.12 });
+    tone({ type: 'sine', f0: 823, dur: 0.3, vol: 0.05 });
+    noise({ dur: 0.16, vol: 0.16, type: 'bandpass', f0: 1100, f1: 400, q: 1.6 });
+    for (let i = 0; i < 3; i++) noise({ at: 0.05 + i * 0.05, dur: 0.05, vol: 0.08, type: 'bandpass', f0: 1600 - i * 300, q: 2.5 });
+    return;
+  }
   tone({ type: 'sine', f0: 180, f1: 60, dur: 0.22, vol: 0.32 });
   noise({ dur: 0.22, vol: 0.2, type: 'bandpass', f0: 1800, f1: 500, q: 1.4 });
   for (let i = 0; i < 4; i++) noise({ at: 0.03 + i * 0.035, dur: 0.04, vol: 0.09, type: 'bandpass', f0: 2200 + i * 500, q: 3 });

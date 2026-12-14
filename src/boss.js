@@ -11,7 +11,7 @@ import { collideWalls } from './walls.js';
 import { fireInk, INK_ORB } from './projectiles.js';
 import { dropInk, suckInk } from './inkpools.js';
 import { postureHit } from './posture.js';
-import { shieldUp } from './shield.js';
+import { shieldUp, burstShield } from './shield.js';
 import { shoutText } from './reactions.js';
 import { hurtPlayer } from './player.js';
 import { enemies, spawnEnemy, damageEnemy } from './enemies.js';
@@ -209,7 +209,8 @@ export function updateBoss(e, dt, pl) {
       e.vacK += dt;
       if (!pl.dead && d < 620) { pl.vx -= nx * 260 * dt; pl.vy -= ny * 260 * dt; }
       if (Math.random() < 0.7) { const a = rand(0, TAU), R = rand(160, 420); emit(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.6, Math.random() < 0.5 ? COLORS.ink : '#9B5DE5', { vx: -Math.cos(a) * R * 1.6, vy: -Math.sin(a) * R, life: 0.55, size: 4, drag: 0.5 }); }
-      if (shieldUp() && d < 360) { cutVacuum(e, pl.x, pl.y); break; }   // Escudo Prismático cerca: ¡corte!
+      // Escudo Prismático pegado a la boca (< 220 px): la cúpula detona su pulso y se gasta para cortar la succión
+      if (shieldUp() && d < 220) { burstShield(); cutVacuum(e, pl.x, pl.y); break; }
       if (e.bt <= 0) setState(e, 'recover', 0.5);
       break;
     }

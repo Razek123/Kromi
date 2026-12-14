@@ -1718,3 +1718,9 @@ body.cine #stagemap { display: none; }
 #pause .pcards .pc .pki { width: calc(var(--u) * 20); height: calc(var(--u) * 20); object-fit: contain; }
 #pause .pcards .pc b { font: 800 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: var(--out); }
 #pause .pcards .pc i { font-style: normal; color: #9B5DE5; }
+
+/* Sala Impecable / Lienzo Iluminado: destello dorado breve en el borde */
+#edgeflash { position: fixed; inset: 0; z-index: 29; pointer-events: none; opacity: 0; box-shadow: inset 0 0 calc(var(--u) * 46) calc(var(--u) * 10) var(--ec, #FFD23F); }
+#edgeflash.go { animation: edgeFlash .75s ease-out; }
+@keyframes edgeFlash { 0% { opacity: 0; } 18% { opacity: .85; } 100% { opacity: 0; } }
+.dev-slot { display: contents; }

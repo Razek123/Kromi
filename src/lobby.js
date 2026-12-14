@@ -35,7 +35,7 @@ import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 import { founderBadge, betaLogout } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { beta } from './firebase/betaShared.js';
-import { devPanelHtml, bindDevPanel } from './devPanel.js';
+import { devSlot } from './devHooks.js';
 import { openWorldMap, closeWorldMap } from './worldMap.js';
 import { STAGES, stageById, stageMode } from './data/stages.js';
 import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone, nightmareOpen } from './mastery.js';
@@ -694,7 +694,7 @@ function buildSettings() {
         <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
         <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
       </div>
-      ${devPanelHtml()}
+      <div class="dev-slot"></div>
       <div class="beta-acct"><span>Beta Cerrada · <b class="ba-user"></b></span><button class="beta-out" type="button">Cerrar sesión</button></div>
       <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
     </div>`;
@@ -714,7 +714,7 @@ function buildSettings() {
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
   // Panel DEV v1.0 (solo Sandbox Local)
-  bindDevPanel(set, {
+  devSlot(set, {
     play: (mode, extra) => {
       close();
       L.mode = mode; refreshLobby();
@@ -820,7 +820,8 @@ function sparkAround(color, n) {
   sparkles(p.x, y, 4, 260);
 }
 
-// Compañero Activo: tocarlo en el Santuario lo equipa (tocarlo de nuevo lo deja en casa)
+// Compañero Activo: tocarlo en el Santuario lo equipa; si ya está equipado solo salta y celebra
+// (cambiar o dejarlo en casa se hace en el selector 🐾 de la tarjeta del Mapa)
 function buddyIntro(id) {
   const B = BUDDIES[id];
   if (B) unlockGuide.trigger('active_companion_intro', { name: B.name, img: buddyImg(id) ? spriteUrl(buddyImg(id)) : '', short: B.short });
@@ -828,7 +829,7 @@ function buddyIntro(id) {
 function tapBuddy(id) {
   const B = BUDDIES[id];
   if (!B || !equippable().includes(id)) return;
-  if (buddyEquipped() === id) { equipBuddy(''); showToast('COMPAÑERO', `${B.name} se queda en el Santuario.`, 2); return; }
+  if (buddyEquipped() === id) { sfxJoy(); return; }   // tapSanctuary ya lo hizo saltar/celebrar
   equipBuddy(id);
   showToast('¡COMPAÑERO ACTIVO!', `${B.icon} ${B.name} te acompaña: ${B.short}.`, 2.6);
   sfxJoy();

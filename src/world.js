@@ -6,8 +6,8 @@ import { WORLD, ARENA, COLORS, OUTLINE_W } from './config.js';
 import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/math.js';
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
-import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites, w3Floor } from './assets.js';
-import { BIOME, fromEdge, mapPt } from './data/biomes.js';
+import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites, arenaFloor } from './assets.js';
+import { BIOME, fromEdge, mapPt, FLOOR_FRAME } from './data/biomes.js';
 
 const CH = 256;
 const MAX_CACHE = 48, MAX_REC = 160;
@@ -26,6 +26,8 @@ function makeMap(id, dims) {
     // Pintura reciente de Kromi (Deslizamiento): instante de la última salpicadura propia por celda
     fresh: new Float32Array(Math.ceil(dims.w / FRESH_CELL) * Math.ceil(dims.h / FRESH_CELL)).fill(-99),
     fcols: Math.ceil(dims.w / FRESH_CELL), frows: Math.ceil(dims.h / FRESH_CELL),
+    // Lienzo Iluminado: celdas (40 px) que Kromi ya pintó en esta sala + cuántas van (sin recorrer la rejilla)
+    cover: new Uint8Array(Math.ceil(dims.w / FRESH_CELL) * Math.ceil(dims.h / FRESH_CELL)), covered: 0,
   };
 }
 // Guerra de Pintura: la salpicadura propia cuenta como "fresca" durante FRESH_T segundos
@@ -397,7 +399,11 @@ export function paintSplat(x, y, r, color, type = 0) {
   if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && r >= 8) {
     const R = r * 1.1, c0 = Math.max(0, ((x - R) / FRESH_CELL) | 0), c1 = Math.min(M.fcols - 1, ((x + R) / FRESH_CELL) | 0);
     const r0 = Math.max(0, ((y - R) / FRESH_CELL) | 0), r1 = Math.min(M.frows - 1, ((y + R) / FRESH_CELL) | 0);
-    for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) M.fresh[j * M.fcols + i] = paintNow;
+    for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) {
+      const k = j * M.fcols + i;
+      M.fresh[k] = paintNow;
+      if (!M.cover[k]) { M.cover[k] = 1; M.covered++; }
+    }
   }
   const ext = type ? r + 2 : r * 2;
   const i0 = clamp(Math.floor((x - ext) / CH), 0, M.cols - 1), i1 = clamp(Math.floor((x + ext) / CH), 0, M.cols - 1);
@@ -421,10 +427,12 @@ function buildChunk(i, j) {
   const b = M.bins[j * M.cols + i];
   const deco = b.deco;
   const ground = groundTile();
-  if (obsidianSkin() && w3Floor) {
-    // Mundo 3: suelo ilustrado de basalto y lava estirado a la sala completa (se hornea una vez por chunk)
-    c.fillStyle = '#161426'; c.fillRect(x0, y0, CH, CH);
-    c.drawImage(w3Floor, 0, 0, M.w, M.h);
+  const floor = curFloor();
+  if (floor) {
+    // Arenas de los 3 Mundos: suelo ilustrado con su muro perimetral, calibrado al muro de colisión
+    const R = floorRect();
+    c.fillStyle = FLOOR_BG[arenaSkin]; c.fillRect(x0, y0, CH, CH);
+    c.drawImage(floor, R.x, R.y, R.w, R.h);
   } else if (ground) {
     // Suelo pintado: patrón anclado al origen del mundo (sin costuras entre chunks)
     c.fillStyle = tilePattern(c, ground, groundSize());
@@ -446,7 +454,7 @@ function buildChunk(i, j) {
     }
   }
   for (const rec of b.paint) drawSplat(c, rec);
-  drawBorder(c, x0, y0);
+  if (!floor) drawBorder(c, x0, y0);   // el suelo ilustrado ya trae su muro
   return { cv, ctx: c, last: frameNo };
 }
 
@@ -521,7 +529,20 @@ export function setArenaSkin(id) {
   if (arenaSkin === id) return;
   arenaSkin = id;
   flushCache(maps.arena);
+  arenaFloor(id, () => flushCache(maps.arena));   // empieza a cargar el suelo ilustrado del mundo
 }
+// ---------- Suelo ilustrado (world1/2/3-floor.webp) ----------
+const FLOOR_BG = { pradera: '#2E3B2C', crystal: '#2B2A44', obsidian: '#161426' };
+const curFloor = () => (M.id === 'arena' ? arenaFloor(arenaSkin, () => flushCache(maps.arena)) : null);
+// Rectángulo (en el mundo) donde se estira el fondo: su borde interior ilustrado cae justo en area.wall
+const FR = { x: 0, y: 0, w: 0, h: 0 };
+export function floorRect(m = maps.arena) {
+  const F = FLOOR_FRAME, wl = m.wall;
+  FR.w = (m.w - 2 * wl) / (1 - F.l - F.r); FR.h = (m.h - 2 * wl) / (1 - F.t - F.b);
+  FR.x = wl - F.l * FR.w; FR.y = wl - F.t * FR.h;
+  return FR;
+}
+export const hasArenaFloor = () => !!curFloor();
 export const arenaSkinId = () => arenaSkin;
 
 // ---------- Fuera de los muros (la cámara ya no se detiene en el borde) ----------
@@ -529,6 +550,16 @@ export const arenaSkinId = () => arenaSkin;
 const OUT_CELL = 150;
 let outPat = null, outPatSrc = null;
 function drawOutside(ctx, x0, y0, x1, y1) {
+  const floor = curFloor();
+  if (floor) {   // fuera de la arena ilustrada: el resto de su muro perimetral y luego penumbra lisa
+    const R = floorRect();
+    ctx.fillStyle = FLOOR_BG[arenaSkin]; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.drawImage(floor, R.x, R.y, R.w, R.h);
+    ctx.fillStyle = 'rgba(10,8,20,0.35)';
+    ctx.fillRect(x0, y0, x1 - x0, R.y - y0); ctx.fillRect(x0, R.y + R.h, x1 - x0, y1 - R.y - R.h);
+    ctx.fillRect(x0, R.y, R.x - x0, R.h); ctx.fillRect(R.x + R.w, R.y, x1 - R.x - R.w, R.h);
+    return;
+  }
   const ground = groundTile();
   if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, groundSize()); }
   ctx.fillStyle = (ground && outPat) || (crystalSkin() ? CRYSTAL_FLOOR : COLORS.hedge);
@@ -556,6 +587,13 @@ function drawOutside(ctx, x0, y0, x1, y1) {
   }
 }
 
+// Lienzo Iluminado: fracción aproximada (0..1) del suelo caminable de la arena que Kromi ha pintado.
+// Cuenta celdas de 40 px (contador incremental: O(1) por consulta); el total es el interior entre muros.
+export function paintCoverage() {
+  const m = maps.arena, inner = Math.max(1, Math.floor((m.w - 2 * m.wall) / FRESH_CELL) * Math.floor((m.h - 2 * m.wall) / FRESH_CELL));
+  return Math.min(1, m.covered / inner);
+}
+
 // Cambia de mapa ('world' | 'arena'). Los canvases del mapa anterior se reciclan.
 export function setArea(id) {
   if (M.id === id) return;
@@ -569,6 +607,7 @@ export function resetArena() {
   const m = maps.arena;
   for (const b of m.bins) b.paint.length = 0;
   m.fresh.fill(-99);
+  m.cover.fill(0); m.covered = 0;
   for (const z of m.zones) z.purified = false;
   flushCache(m);
 }

@@ -16,7 +16,7 @@ import { cleanInkAt } from './inkpools.js';
 import { eraseInkNear } from './projectiles.js';
 import { mods } from './blessings.js';
 import { detonateMark, shoutText } from './reactions.js';
-import { postureHit, PST } from './posture.js';
+import { postureHit, PST, shieldReturn } from './posture.js';
 import { burst, sparkles, haptic, hitStop } from './fx.js';
 import { addShake } from './camera.js';
 import { OUT } from './render/toon.js';
@@ -32,6 +32,8 @@ export const shieldCdMax = () => Math.max(SHIELD.minCd, SHIELD.base - shieldLeve
 export const shieldDur = () => SHIELD.dur + (shieldLevel() >= 2 ? 0.25 : 0) + (mods.shieldDur || 0);
 const breakMul = () => (shieldLevel() >= 3 ? 1.5 : 1) * (mods.shieldBreak ? 2 : 1);
 export const shieldUp = () => shield.t > 0;
+// Gasta la cúpula a propósito (p. ej. cortar la Aspiradora del Tintero): estalla en su pulso normal
+export function burstShield() { if (shield.t <= 0) return false; pulse(); return true; }
 
 export function resetShield() { shield.t = 0; shield.cd = 0; shield.pulse = 0; shield.cdMax = shieldCdMax(); }
 
@@ -93,13 +95,16 @@ function pulse() {
   p.invuln = Math.max(p.invuln, 0.6);
   p.squashV += 8;
   const R = SHIELD.pulseR;
+  let bossIn = false, bossOut = false;
   for (const e of enemies) {
     if (!e.alive) continue;
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-    if (d > R + e.r) continue;
-    if (e.pstMax) postureHit(e, PST.shield * breakMul());
+    if (d > R + e.r) { if (e.pstMax) bossOut = true; continue; }
+    if (e.pstMax) { bossIn = true; postureHit(e, PST.shield * breakMul()); }
     damageEnemy(e, SHIELD.dmg, dx / d, dy / d, { knock: e.T.boss ? 0 : SHIELD.knock, color: '#BDEFFF', numColor: '#E6F8FF', noPst: true });
   }
+  // Jefe a distancia (bloqueaste su proyectil desde lejos): el bloqueo vuelve como orbe prismático hacia él
+  if (bossOut && !bossIn) shieldReturn(p.x, p.y - p.r * 0.4, PST.shield * breakMul(), SHIELD.dmg);
   addRainbowCharge(SHIELD.ulti);
   for (const c of RAINBOW) burst(p.x, p.y - p.r * 0.4, c, 4, 380, { size: 5.5, life: 0.5 });
   burst(p.x, p.y - p.r * 0.4, '#ffffff', 1, 0, { kind: 2, size: R * 2, life: 0.4 });

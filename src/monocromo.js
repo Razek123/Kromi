@@ -206,10 +206,10 @@ export function updateLord(e, dt, pl) {
       // Canaliza: absorbe el color de la arena. Si termina, estalla en toda la arena.
       if (Math.random() < 0.8) { const a = rand(0, TAU), R = rand(200, 520); emit(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.7, RAINBOW[(Math.random() * 6) | 0], { vx: -Math.cos(a) * R * 1.4, vy: -Math.sin(a) * R, life: 0.6, size: 4, drag: 0.5 }); }
       if (e.interrupt >= A.collapse.interrupt) {
-        breakPosture(e, Math.max(4, A.collapse.stun || 0));   // interrumpir el Colapso quiebra la Postura al instante
-        shoutText(e.x, e.y - e.r * 3.4, '¡COLAPSO INTERRUMPIDO!', '#FFFFFF', AMBER);
+        // Interrumpir el Colapso quiebra la Postura al instante: breakPosture ya pone el cartel, el sonido de
+        // quiebre, la sacudida y la vibración (un solo efecto de cada uno); aquí solo el estallido de color
+        breakPosture(e, Math.max(4, A.collapse.stun || 0), '¡COLAPSO INTERRUMPIDO!');
         for (const c of RAINBOW) burst(e.x, e.y - e.r, c, 6, 420, { size: 6 });
-        sfxShieldBreak(); addShake(0.8); haptic([40, 30, 80]);
         break;
       }
       if (e.bt <= 0) {

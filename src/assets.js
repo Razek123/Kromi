@@ -2,7 +2,7 @@
 // si una imagen falta o falla, su entrada queda en null y el motor usa el dibujo procedural.
 // Cada sprite se reduce una sola vez a su tamaño real en pantalla (memoria y 60 FPS en móvil).
 import { DEBUG } from './config.js';
-import { BIOME } from './data/biomes.js';
+import { BIOME, ARENA_FLOOR } from './data/biomes.js';
 import { COSTUMES, portraitFile } from './data/costumes.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/sprites/';
@@ -54,9 +54,24 @@ const MANIFEST = {
   geode: 'props/geode_crystal.webp', geodeDmg: 'props/geode_crystal_dmg.webp', geodeBroken: 'props/geode_crystal_broken.webp',
   urn: 'props/urn_obsidian.webp', urnDmg: 'props/urn_obsidian_dmg.webp', urnBroken: 'props/urn_obsidian_broken.webp',
 };
-// Suelo ilustrado de la arena del Mundo 3 (losas de basalto, grietas de lava y rejas): world.js lo hornea en los chunks
-export const W3_FLOOR_URL = import.meta.env.BASE_URL + 'assets/maps/world3-floor.webp';
-export let w3Floor = null;
+// Suelos ilustrados de las arenas (M1 pradera · M2 cristal · M3 lava): world.js los hornea en los chunks.
+// Carga perezosa por mundo: solo vive en memoria el del mundo actual (cada uno ~8 MB decodificado).
+const floorCache = { id: '', cv: null, wait: null };
+let floorPr = 1;
+export function arenaFloor(skin, onReady) {
+  const f = ARENA_FLOOR[skin];
+  if (!f) return null;
+  if (floorCache.id === skin) return floorCache.cv;
+  floorCache.id = skin; floorCache.cv = null;
+  const want = skin;
+  floorCache.wait = loadImage(import.meta.env.BASE_URL + 'assets/maps/' + f).then((img) => {
+    if (floorCache.id !== want) return;
+    floorCache.cv = img ? downscale(img, Math.round(1600 * Math.min(1.5, floorPr))) : null;
+    if (floorCache.cv) onReady?.();
+  });
+  return null;
+}
+export const arenaFloorReady = () => floorCache.wait || Promise.resolve();
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
 // Ilustraciones que se usan en el DOM (cartas, Alquimia, botón de Dash). Si una falta,
@@ -465,9 +480,8 @@ export async function loadAssets(pixelRatio) {
   const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadPuff(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
   const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
-  const floorP = loadImage(W3_FLOOR_URL).then((img) => { w3Floor = img ? downscale(img, Math.round(1600 * Math.min(1.5, pr))) : null; });
+  floorPr = pr;
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
-  await floorP;
   await logoP;
   await atlasP;
   await vfxP;

@@ -15,6 +15,7 @@ import { damageEnemy, nearestEnemy } from './enemies.js';
 import { cleanInkAt } from './inkpools.js';
 import { slowInkNear } from './projectiles.js';
 import { reactionOf, reactionUnlocked } from './alchemy.js';
+import { colorUnlocked } from './palette.js';
 import { burst, sparkles, damageNumber, haptic } from './fx.js';
 import { shoutText } from './reactions.js';
 import { npcAtlas, w3Props, NPC_FILES } from './assets.js';
@@ -49,7 +50,7 @@ export function cycleBuddy() {
 export const buddyImg = (id) => NPC_FILES[id] || '';
 
 // ---------- Estado en combate ----------
-const B = { id: '', x: 0, y: 0, t: 0, flash: 0, pulse: 0, face: 1, at: 0, boost: 1 };
+const B = { id: '', x: 0, y: 0, t: 0, flash: 0, pulse: 0, face: 1, at: 0, boost: 1, sp: 0 };
 const zone = { on: false, x: 0, y: 0, t: 0, c: '#ffffff' };
 const drops = Array.from({ length: 2 }, () => ({ on: false, x: 0, y: 0, e: null, col: 'red', t: 0 }));
 
@@ -77,8 +78,10 @@ export function updateBuddy(dt, combat) {
   // Flota detrás de Kromi (del lado contrario a donde mira), suave, sin chocar con nada
   const side = -(p.facing || 1);
   B.face = p.facing || 1;
+  const ox = B.x, oy = B.y;
   B.x = damp(B.x, p.x + side * (p.r + 34), 5, dt);
   B.y = damp(B.y, p.y - p.r * 0.9, 5, dt);
+  B.sp = damp(B.sp, Math.hypot(B.x - ox, B.y - oy) / Math.max(dt, 1e-4), 8, dt);   // velocidad (anima el vuelo)
   if (zone.on && (zone.t -= dt) <= 0) zone.on = false;
   updateDrops(dt);
   if (p.dead || !combat) return;
@@ -137,9 +140,14 @@ function nthNearest(k) {
 // Color que reacciona con la marca del enemigo (o uno de la paleta si no tiene marca)
 function complement(t) {
   if (t.mark && t.markT > 0) {
-    for (const c of PIGMENT_KEYS) { const k = reactionOf(t.mark, c); if (c !== t.mark && k && reactionUnlocked(k)) return c; }
+    for (const c of PIGMENT_KEYS) { const k = reactionOf(t.mark, c); if (c !== t.mark && k && reactionUnlocked(k) && colorUnlocked(c)) return c; }
   }
-  return PIGMENT_KEYS[(Math.random() * PIGMENT_KEYS.length) | 0];
+  // Solo colores ya desbloqueados y equipados en la Paleta (PIGMENT_KEYS = los 3 equipados)
+  let n = 0;
+  for (const c of PIGMENT_KEYS) if (colorUnlocked(c)) n++;
+  let i = (Math.random() * n) | 0;
+  for (const c of PIGMENT_KEYS) if (colorUnlocked(c) && i-- === 0) return c;
+  return 'red';
 }
 function updateDrops(dt) {
   for (const d of drops) {
@@ -230,6 +238,11 @@ function frame(id, cel) {
   }
   const A = npcAtlas?.[id];
   if (!A?.breathe) return null;
-  F.f = (cel && A.celebrate?.[0]) || A.breathe[0]; F.ref = A.breathe[0];
+  F.ref = A.breathe[0];
+  if (cel && A.celebrate?.[0]) { F.f = A.celebrate[0]; return F; }
+  // Ciclo real de animación: al seguir a Kromi alterna despegue y salto (~7 cuadros/s); quieto respira
+  // y de vez en cuando saluda. Cada estado del atlas tiene un cuadro.
+  if (B.sp > 60) { const k = ((B.at * 7) | 0) % 4; F.f = (k === 1 ? A.takeoff?.[0] : k === 2 ? A.hop?.[0] : k === 3 ? A.takeoff?.[0] : null) || A.breathe[0]; }
+  else { const c = B.at % 6; F.f = (c > 5.2 && A.wave?.[0]) || (c > 2.6 && c < 2.9 && A.hop?.[0]) || A.breathe[0]; }
   return F;
 }

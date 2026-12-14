@@ -11,7 +11,7 @@ import { REINA } from './data/bosses.js';
 import { TAU, rand, clamp, distToSegment } from './utils/math.js';
 import { area } from './world.js';
 import { collideWalls } from './walls.js';
-import { fireInk } from './projectiles.js';
+import { fireInk, INK_ORB } from './projectiles.js';
 import { hurtPlayer } from './player.js';
 import { postureHit } from './posture.js';
 import { shieldUp } from './shield.js';
@@ -100,7 +100,8 @@ function updateExtras(e, dt, pl) {
     if ((m.fan -= dt) <= 0) {   // abanico de 3 esquirlas desde cada reflejo
       m.fan = Q.mirrorFanCd;
       const a0 = Math.atan2(pl.y - m.y, pl.x - m.x);
-      for (let i = -1; i <= 1; i++) { const a = a0 + i * Q.fanSpread; fireInk(m.x + Math.cos(a) * 30, m.y - 50 + Math.sin(a) * 20, Math.cos(a), Math.sin(a), Q.shardSpeed * 0.9, Q.shardDmg, 1); }
+      // La central es un orbe dorado parriable (siempre, aun sin Maestría de Parry): devolverla rompe los espejos
+      for (let i = -1; i <= 1; i++) { const a = a0 + i * Q.fanSpread; fireInk(m.x + Math.cos(a) * 30, m.y - 50 + Math.sin(a) * 20, Math.cos(a), Math.sin(a), Q.shardSpeed * 0.9, Q.shardDmg, i === 0 ? INK_ORB : 1); }
     }
   }
   if (wall.on) {
@@ -111,15 +112,32 @@ function updateExtras(e, dt, pl) {
       const ahead = (pl.x - wall.x) * wall.dir, reach = Q.wallW + pl.r * 0.6;
       // Se atraviesa con el Dash o con el Escudo Prismático; si no, empuja a Kromi hacia la esquina
       if (ahead > -reach && ahead < reach && !(pl.dashT > 0) && !shieldUp()) {
-        pl.x = wall.x + wall.dir * reach;
-        pl.vx = wall.dir * Math.max(Math.abs(pl.vx), Q.wallSpeed);
+        const to = wall.x + wall.dir * reach, edge = wall.dir > 0 ? area.w - area.wall - pl.r : area.wall + pl.r;
         if (!wall.hit && hurtPlayer(Q.wallDmg, wall.dir, 0, 0.6)) wall.hit = true;
+        if ((to - edge) * wall.dir >= 0) {
+          // Kromi quedó contra el muro de la arena: el cristal se quiebra (sin el temblor de empujar contra la pared)
+          pl.x = edge; pl.vx = 0;
+          wall.on = false;
+          burst(wall.x, pl.y, ICE, 18, 280, { size: 5 }); sfxShieldTink(); addShake(0.25);
+        } else {
+          pl.x = to;
+          pl.vx = wall.dir * Math.max(Math.abs(pl.vx), Q.wallSpeed);
+        }
       }
     }
   }
 }
 
 const addsAlive = () => { let n = 0; for (const e of enemies) if (e.alive && e.type === 'prismato') n++; return n; };
+// Muro de Cristal: nace siempre dentro de la arena y con recorrido por delante (si la Reina está pegada a un
+// lado, el muro se lanza hacia el lado abierto en vez de nacer fuera o desaparecer al instante)
+const wallLo = () => area.wall + Q.wallW + 30, wallHi = () => area.w - area.wall - Q.wallW - 30;
+const wallSpawnX = (e) => clamp(e.x + e.ddx * (e.r + 40), wallLo(), wallHi());
+function wallDir(e, pl) {   // al iniciar el aviso: hacia Kromi, salvo que no quede recorrido por ese lado
+  e.ddx = pl.x >= e.x ? 1 : -1;
+  const x = wallSpawnX(e);
+  if ((e.ddx > 0 ? wallHi() - x : x - wallLo()) < 220) e.ddx = -e.ddx;
+}
 function setState(e, s, t) { e.bs = s; e.bt = t; e.tellDur = t; }
 
 function fan(e, nx, ny) {
@@ -236,7 +254,7 @@ export function updateQueen(e, dt, pl) {
       e.cdFan -= dt; e.cdBeam -= dt; e.cdBounce -= dt; e.cdSweep -= dt;
       if (e.p2) { e.cdNova -= dt; e.cdSummon -= dt; e.cdMirror -= dt; e.cdWall -= dt; }
       if (e.p2 && e.cdMirror <= 0 && !mirrorsUp()) { e.cdMirror = Q.mirrorCd; setState(e, 'mirrorTell', 0.9); sfxCharge(false); }
-      else if (e.p2 && e.cdWall <= 0 && !wall.on) { e.cdWall = Q.wallCd; setState(e, 'wallTell', Q.wallTell); sfxCharge(false); e.ddx = pl.x >= e.x ? 1 : -1; }
+      else if (e.p2 && e.cdWall <= 0 && !wall.on) { e.cdWall = Q.wallCd; setState(e, 'wallTell', Q.wallTell); sfxCharge(false); wallDir(e, pl); }
       else if (e.cdBounce <= 0 && d < 900) { e.cdBounce = Q.bounceCd; bounceAim(e, pl); setState(e, 'bounceTell', Q.bounceTell); sfxCharge(false); }
       else if (e.cdSweep <= 0 && d < 760) { e.cdSweep = Q.sweepCd; sweepAim(e, nx, ny); setState(e, 'sweepTell', Q.sweepTell); }
       else if (e.p2 && e.cdSummon <= 0 && addsAlive() < Q.maxAdds) { e.cdSummon = Q.summonCd; summon(e); }
@@ -291,7 +309,7 @@ export function updateQueen(e, dt, pl) {
       break;
     case 'wallTell':
       if (e.bt <= 0) {
-        Object.assign(wall, { on: true, x: clamp(e.x + e.ddx * (e.r + 40), area.wall + 40, area.w - area.wall - 40), dir: e.ddx, hit: false, t: 0 });
+        Object.assign(wall, { on: true, x: wallSpawnX(e), dir: e.ddx, hit: false, t: 0 });
         shoutText(e.x, e.y - e.r * 2.4, '¡MURO DE CRISTAL!', '#FFFFFF', '#5BB8E8');
         sfxShieldBreak(); addShake(0.4);
         e.rec = 'nova'; setState(e, 'recover', 0.5);
@@ -331,9 +349,9 @@ export function drawQueenGround(ctx, e, time) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.strokeStyle = `rgba(183,156,255,${0.18 + 0.3 * k})`; ctx.lineWidth = Q.beamW * 1.2;
-    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y + 40); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y + 40); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y); ctx.stroke();
     ctx.strokeStyle = LILAC; ctx.lineWidth = 4; ctx.setLineDash([16, 10]); ctx.lineDashOffset = -time * 80;
-    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y + 40); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y + 40); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y); ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   }
@@ -349,7 +367,7 @@ export function drawQueenGround(ctx, e, time) {
     ctx.restore();
   }
   if (e.bs === 'wallTell') {   // dónde nacerá el Muro
-    const x = e.x + e.ddx * (e.r + 40);
+    const x = wallSpawnX(e);
     ctx.fillStyle = `rgba(143,227,255,${0.15 + 0.2 * Math.sin(time * 20) ** 2})`;
     ctx.fillRect(x - Q.wallW, area.wall, Q.wallW * 2, area.h - area.wall * 2);
   }

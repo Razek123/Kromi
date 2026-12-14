@@ -190,7 +190,7 @@ function trigger(kind, t) {
   // Mundo 3: la Alquimia rompe el escudo del Escudero/Centinela y el Robo de Paleta de Lord Monocromo
   if (t.type === 'lord_monocromo') lordReaction(kind, t); else if (t.T?.w3) w3Reaction(kind, t);
   postureReaction(x, y, lvl);              // Barra de Postura de los Jefes (más con Nv. 2–3)
-  if (lvl >= 3) masteryBonus(kind, t, x, y, dm);
+  if (lvl >= 3) { masteryBonus(kind, t, x, y, dm); hitStop(0.055, 0.12); }   // ADN Kromi: micro-pausa de impacto (55 ms) al detonar Nv. 3
   onReaction?.(kind, t);
 }
 

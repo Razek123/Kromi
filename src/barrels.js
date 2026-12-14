@@ -65,7 +65,7 @@ export function damageBarrel(p, dmg, dirX = 0, dirY = 0) {
   p.hitT = 0.18;
   p.kickX = dirX * 4; p.kickY = dirY * 2;
   if (p.hp <= 0) breakBarrel(p);
-  else { sfxBarrelHit(); burst(p.x, p.y - p.h * 0.5, pick(chipsOf(p)), 3, 120, { size: 3, life: 0.25 }); if (p.skin === 'urn') burst(p.x, p.y - p.h * 0.45, '#FFB82E', 2, 90, { size: 3, life: 0.35, up: 40 }); }
+  else { sfxBarrelHit(p.skin); burst(p.x, p.y - p.h * 0.5, pick(chipsOf(p)), 3, 120, { size: 3, life: 0.25 }); if (p.skin === 'urn') burst(p.x, p.y - p.h * 0.45, '#FFB82E', 2, 90, { size: 3, life: 0.35, up: 40 }); }
 }
 
 // Barril de Obsidiana (solo Mundo 3): el cuadro "smashed" se ve un poco más antes de desvanecerse
@@ -89,7 +89,7 @@ function breakBarrel(p) {
   }
   addShake(0.15);
   haptic(15);
-  sfxBarrelBreak();
+  sfxBarrelBreak(p.skin);
   reward(p);
 }
 

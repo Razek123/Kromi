@@ -20,7 +20,7 @@ import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePorta
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl, stagePauseHtml } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
-import { initDevChip } from './devPanel.js';
+import { loadDev } from './devHooks.js';
 import { fort } from './hazards.js';
 import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement, setQuietProbe, flushQuiet } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
@@ -393,7 +393,7 @@ initOrientation((blocked) => {
 // Sala de Práctica (tutorial interactivo): primera partida o Ajustes → "Repetir Tutorial"
 const startTutorial = () => startMode('practice', center());
 initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory(), onTutorial: startTutorial });
-initDevChip(() => state === 'play', () => paused || pauseShown());   // menú DEV: solo en Pausa o con ` / F2 (Sandbox Local)
+loadDev([() => state === 'play', () => paused || pauseShown()]);   // menú DEV: solo en Pausa o con ` / F2 (Sandbox Local)
 addEventListener('keydown', (e) => {
   if (isTyping(e) || feedbackOpen()) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }

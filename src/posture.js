@@ -21,6 +21,7 @@ import { cutVacuum } from './boss.js';
 const GOLD = '#FFB82E', GOLD_L = '#FFE08A';
 // Postura máxima por jefe
 export const PST_MAX = { tintero: 100, reina: 120, lord_monocromo: 140 };
+const LONG_STATES = new Set(['intro', 'roar', 'collapse', 'phase', 'transition', 'slamAir']);
 export const PST = {
   stun: 3, crit: 1.45, idle: 2.6, regen: 4,
   shot: 1, other: 1.8, beamK: 0.03,
@@ -44,20 +45,20 @@ export function postureHit(e, amt) {
 }
 
 // Quiebre: aturdido t s (Lord: pose «stunned» del atlas). Cancela cualquier ataque en curso.
-export function breakPosture(e, t = PST.stun) {
+export function breakPosture(e, t = PST.stun, label = '¡POSTURA ROTA!') {
   if (!e?.alive || !e.pstMax) return;
   e.pst = 0; e.pstun = t; e.pstIdle = 0;
   e.invul = false; e.z = 0; e.zv = 0; e.vx *= 0.2; e.vy *= 0.2;
   e.jumps = 0; e.spiralLeft = 0; e.shots = 0; e.spearsLeft = 0; e.ringsLeft = 0; e.dashN = 0; e.lean = 0; e.dazed = true;
   e.bs = 'stunned'; e.bt = t; e.tellDur = t;
   if (e.type === 'lord_monocromo') e.stun = t;
-  shoutText(e.x, e.y - e.r * 2.6, '¡POSTURA ROTA!', '#FFFFFF', GOLD);
+  shoutText(e.x, e.y - e.r * 2.6, label, '#FFFFFF', GOLD);
   showBanner('¡ATURDIDO!', '+45 % de daño · ¡suelta el Rayo Arcoíris!', 1.4);
   burst(e.x, e.y - e.r, GOLD, 22, 380, { size: 6, life: 0.6 });
   burst(e.x, e.y - e.r, '#ffffff', 10, 300, { kind: 1, size: 9, life: 0.5 });
   burst(e.x, e.y - e.r * 0.6, '#ffffff', 1, 0, { kind: 2, size: e.r * 4, life: 0.4 });
   sfxShieldBreak(); sfxSlam();
-  hitStop(0.09); addShake(0.75); haptic([40, 30, 80]);
+  hitStop(0.055); addShake(0.75); haptic([40, 30, 80]);   // micro-pausa de impacto: 55 ms
 }
 
 // enemies.js → damageEnemy (antes de restar vida): Postura por golpe y crítico mientras está aturdido
@@ -93,6 +94,8 @@ export function postureTick(e, dt, pl) {
     if (e.pstun <= 0) recover(e, pl);
     return true;
   }
+  // Regeneración justa: se pausa en el aire, siendo invulnerable o en transiciones largas (no puedes golpearlo)
+  if ((e.z || 0) > 0 || e.invul || LONG_STATES.has(e.bs)) return false;
   e.pstIdle += dt;
   if (e.pstIdle > PST.idle && e.pst < e.pstMax) e.pst = Math.min(e.pstMax, e.pst + PST.regen * dt);
   return false;
@@ -114,7 +117,7 @@ function recover(e, pl) {
 export const postureFrac = (e) => (e?.alive && e.pstMax ? (e.pstun > 0 ? 0 : e.pst / e.pstMax) : null);
 
 // ---------- Parry devuelto: el orbe vuela de vuelta al jefe ----------
-const orbs = Array.from({ length: 4 }, () => ({ on: false, x: 0, y: 0, e: null, gold: false, t: 0 }));
+const orbs = Array.from({ length: 4 }, () => ({ on: false, x: 0, y: 0, e: null, gold: false, t: 0, pst: 0, dmg: 0 }));
 function bossNear(x, y) {
   let best = null, bd = 1e12;
   for (const e of enemies) {
@@ -129,8 +132,18 @@ export function parryReturn(x, y, kind) {
   const e = bossNear(x, y);
   if (!e) return;
   let s = orbs.find((o) => !o.on) || orbs[0];
-  Object.assign(s, { on: true, x, y, e, gold: kind === 2 || kind === 4, t: 0 });
+  Object.assign(s, { on: true, x, y, e, gold: kind === 2 || kind === 4, t: 0, pst: 0, dmg: 0 });
   shoutText(x, y - 40, s.gold ? '¡DEVUELTO!' : '¡REBOTE!', '#FFFFFF', GOLD);
+}
+// Escudo Prismático contra un Jefe fuera del radio del estallido: orbe prismático de rebote dirigido al Jefe
+// que aplica la Postura del escudo (pst ya incluye la Onda de Ruptura de la Forja) y su daño.
+export function shieldReturn(x, y, pst, dmg) {
+  const e = bossNear(x, y);
+  if (!e) return false;
+  const s = orbs.find((o) => !o.on) || orbs[0];
+  Object.assign(s, { on: true, x, y, e, gold: false, prism: true, t: 0, pst, dmg });
+  shoutText(x, y - 40, '¡REBOTE PRISMA!', '#FFFFFF', '#5BB8E8');
+  return true;
 }
 
 export function updatePosture(dt) {
@@ -143,8 +156,9 @@ export function updatePosture(dt) {
     const sp = 950 * dt;
     if (d <= sp + e.r * 0.4) {
       o.on = false;
-      postureHit(e, e.pstMax * (o.gold ? PST.parryGold : PST.parryInk));
-      damageEnemy(e, o.gold ? 40 : 15, dx / d, dy / d, { color: GOLD, numColor: GOLD_L, noPst: true });
+      postureHit(e, o.pst || e.pstMax * (o.gold ? PST.parryGold : PST.parryInk));
+      damageEnemy(e, o.dmg || (o.gold ? 40 : 15), dx / d, dy / d, { color: o.prism ? '#BDEFFF' : GOLD, numColor: o.prism ? '#E6F8FF' : GOLD_L, noPst: true });
+      o.prism = false;
       if (e.type === 'reina') queenParried(e);
       burst(tx, ty, GOLD, o.gold ? 18 : 8, 320, { size: 5, life: 0.5 });
       sparkles(tx, ty, 4, 240);
@@ -152,7 +166,7 @@ export function updatePosture(dt) {
       continue;
     }
     o.x += (dx / d) * sp; o.y += (dy / d) * sp;
-    if (Math.random() < 0.6) burst(o.x, o.y, Math.random() < 0.5 ? GOLD : GOLD_L, 1, 60, { size: 4, life: 0.25 });
+    if (Math.random() < 0.6) burst(o.x, o.y, o.prism ? RAINBOW[(Math.random() * RAINBOW.length) | 0] : Math.random() < 0.5 ? GOLD : GOLD_L, 1, 60, { size: 4, life: 0.25 });
   }
 }
 export function clearPosture() { for (const o of orbs) o.on = false; }
@@ -171,7 +185,7 @@ export function drawPosture(ctx, time) {
     if (!o.on) continue;
     const r = o.gold ? 13 : 9;
     ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU);
-    ctx.fillStyle = o.gold ? GOLD : '#C9A8FF'; ctx.fill();
+    ctx.fillStyle = o.prism ? '#BDEFFF' : o.gold ? GOLD : '#C9A8FF'; ctx.fill();
     ctx.lineWidth = OUTLINE_W * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(o.x - r * 0.3, o.y - r * 0.35, r * 0.3, 0, TAU); ctx.fill();

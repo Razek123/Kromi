@@ -365,6 +365,13 @@ let toastBusy = false;
 let quietProbe = () => false;
 const held = [], heldAchv = [];
 export function setQuietProbe(fn) { quietProbe = fn; }
+// Destello breve en el borde de la pantalla (bonos al terminar la sala)
+let edgeEl = null;
+export function edgeFlash(color = '#FFD23F') {
+  if (!edgeEl) { edgeEl = document.createElement('div'); edgeEl.id = 'edgeflash'; document.body.appendChild(edgeEl); }
+  edgeEl.style.setProperty('--ec', color);
+  edgeEl.classList.remove('go'); void edgeEl.offsetWidth; edgeEl.classList.add('go');
+}
 export function showToast(kicker, msg, dur = 3.5, urgent = false) {
   if (!urgent && kicker && quietProbe()) { held.push({ kicker, msg, dur }); return; }
   toastQ.push({ kicker, msg, dur });

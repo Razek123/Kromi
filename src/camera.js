@@ -58,7 +58,9 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
       }
     }
     camera.zoomT = z;
-    tx = c.x + aimX * view.w * AIM_LEAD / z; ty = c.y + aimY * view.h * AIM_LEAD / z;
+    // Adelanto al apuntar, limitado a la holgura del encuadre: nunca corta el muro ilustrado de la sala
+    const r = camera.room, sx = Math.max(0, (view.w / z - (r.x1 - r.x0)) / 2), sy = Math.max(0, ((view.h - TOP_HUD - BOT) / z - (r.y1 - r.y0)) / 2);
+    tx = c.x + clamp(aimX * view.w * AIM_LEAD / z, -sx, sx); ty = c.y + clamp(aimY * view.h * AIM_LEAD / z, -sy, sy);
     k = 3.2;
   }
   camera.x = damp(camera.x, tx, k, dt);

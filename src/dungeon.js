@@ -7,13 +7,13 @@
 // El estado del mundo (muros, props, enemigos, cristales) se guarda al entrar y se restaura al salir.
 import { TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
 import { TAU, rand, pick } from './utils/math.js';
-import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin } from './world.js';
+import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin, floorRect, paintCoverage } from './world.js';
 import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
 import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
 import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex } from './rooms.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
-import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY } from './arenaLayouts.js';
+import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, frameCorners } from './arenaLayouts.js';
 import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml, ARCH } from './roomChoice.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
 import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
@@ -36,7 +36,7 @@ import { beastName } from './codex.js';
 import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, setBossPair } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
-import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
+import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
 import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
 import { resetShield } from './shield.js';
 import { clearPosture, postureFrac } from './posture.js';
@@ -66,6 +66,7 @@ export const dungeon = {
   active: false,     // Kromi está en la arena
   busy: false,       // transición en curso (sin control)
   state: 'idle',     // pre | intro | fight | between | victory | dying | defeat
+  fightT: 0, roomEss0: null, emblemT: 0,   // ADN Kromi: tiempo de la pelea, Esencia al empezar la sala, pulso del emblema
   portal: null, wave: 0, timer: 0, crystalT: 0, fxT: 0, allMagnet: false, startEss: 0,
   bossFight: false, boss: null,   // combate contra El Tintero Mayor
   mode: 'rift', lobby: false,     // modo de juego y si se lanzó desde el Santuario
@@ -135,7 +136,9 @@ function setupArena() {
   const garden = isGarden(), fortress = isFortress(), practice = dungeon.mode === 'practice';
   setArenaSkin(fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
   setArea('arena');
-  setRoomFrame({ x0: 0, y0: -ARCH.top, x1: area.w, y1: area.h });   // + el margen de los arcos del Muro Norte   // cámara de Sala Completa (estilo Isaac)
+  // Cámara de Sala Completa (estilo Isaac): el suelo ilustrado entero (con su muro) + la cima de los arcos del Muro Norte
+  const FRr = floorRect();
+  setRoomFrame({ x0: FRr.x, y0: Math.min(FRr.y, area.wall + ARCH.base - ARCH.h), x1: FRr.x + FRr.w, y1: FRr.y + FRr.h });
   setBossPair(null);
   resetArena();
   clearWalls();
@@ -150,6 +153,7 @@ function setupArena() {
   if (S) buildLayout(layoutFor(dungeon.portal?.dev?.room || 0), arenaSkin());
   else {
     clearLayout();
+    frameCorners();   // rincones del muro ilustrado
     if (!practice) for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
   }
   loadProps(bossFight || practice ? [] : arenaBushes());
@@ -626,6 +630,53 @@ function chooseRoute(id) {
   dungeon.timer = 1.4;
 }
 
+// ---------- ADN Kromi: bonos al despejar una sala de combate (siempre al terminar: regla de silencio) ----------
+// Lienzo Iluminado: ≥ 55 % del suelo pintado → el emblema central late en dorado: +10 % de Rayo y +8 Esencia.
+// Sala Impecable: sin recibir daño → +15 % de la Esencia ganada en la sala y destello en el borde.
+const CANVAS_GOAL = 0.55, CANVAS_ESS = 8, CANVAS_RAY = 0.1, FLAWLESS = 0.15;
+function roomStart() { dungeon.fightT = 0; dungeon.roomEss0 = player.essence + coinsValue(); }
+function roomBonuses() {
+  if (dungeon.mode === 'practice' || dungeon.roomEss0 == null) return;
+  const lit = paintCoverage() >= CANVAS_GOAL, flawless = player.sinceHurt > dungeon.fightT;
+  const roomEss = Math.max(0, player.essence + coinsValue() - dungeon.roomEss0);
+  dungeon.roomEss0 = null;
+  const parts = [];
+  if (lit) {
+    player.essence += CANVAS_ESS;
+    addRainbowCharge(CANVAS_RAY);
+    dungeon.emblemT = 1.6;
+    const R = floorRect();
+    sparkles(R.x + R.w / 2, R.y + R.h / 2, 8, 260);
+    parts.push(`🎨 Lienzo Iluminado +${CANVAS_ESS} · +10 % Rayo`);
+  }
+  if (flawless && roomEss > 0) {
+    const n = Math.max(1, Math.round(roomEss * FLAWLESS));
+    player.essence += n;
+    parts.push(`💎 Sala Impecable +${n} Esencia`);
+  }
+  if (!parts.length) return;
+  edgeFlash(flawless && !lit ? '#BDEFFF' : '#FFD23F');
+  showToast('✨ BONO DE SALA', parts.join(' · '), 2.8);
+}
+// Pulso dorado del emblema central del suelo ilustrado (anillos que se expanden, mezcla aditiva)
+function drawEmblemPulse(ctx) {
+  dungeon.emblemT = Math.max(0, dungeon.emblemT - 1 / 60);
+  const R = floorRect(), x = R.x + R.w / 2, y = R.y + R.h / 2, k = 1 - dungeon.emblemT / 1.6;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 3; i++) {
+    const f = (k * 1.4 - i * 0.22);
+    if (f <= 0 || f >= 1) continue;
+    ctx.globalAlpha = (1 - f) * 0.75;
+    ctx.strokeStyle = i === 1 ? '#FFFFFF' : '#FFD23F'; ctx.lineWidth = 14 * (1 - f) + 3;
+    ctx.beginPath(); ctx.ellipse(x, y, 60 + f * 260, (60 + f * 260) * 0.62, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = Math.max(0, 0.5 - k * 0.5);
+  ctx.fillStyle = '#FFD23F';
+  ctx.beginPath(); ctx.ellipse(x, y, 150, 95, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
 // ---------- Bendición Prisma ----------
 function nextRoom() {
   // Fortaleza: los Sifones que quedaron en pie se disuelven al cambiar de sala
@@ -994,7 +1045,7 @@ export function updateDungeon(dt) {
           const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 40, player.y + 70));
           placeAltars(area.w / 2, ay, isFortress() ? ['prism_heal', 'obsidian_card'] : null);
           dungeon.state = 'rest';
-        } else { queueWave(); dungeon.state = 'fight'; }
+        } else { queueWave(); dungeon.state = 'fight'; roomStart(); }
       }
       break;
     case 'practice':
@@ -1029,6 +1080,7 @@ export function updateDungeon(dt) {
       }
       break;
     case 'fight': {
+      dungeon.fightT += dt;
       // Aparición con charco de tinta como aviso
       for (let i = queue.length - 1; i >= 0; i--) {
         const q = queue[i];
@@ -1065,6 +1117,7 @@ export function updateDungeon(dt) {
           dungeon.state = 'between';
           dungeon.timer = 1.8;
           dungeon.blessDue = true;
+          roomBonuses();
           showBanner('¡SALA DESPEJADA!', 'Elige una mejora', 1.6);
           sparkles(player.x, player.y, 6, 220);
         }
@@ -1116,6 +1169,7 @@ export function updateDungeon(dt) {
 export function drawDungeonGround(ctx, time) {
   if (!dungeon.active) return;
   drawLayoutGround(ctx, time);
+  if (dungeon.emblemT > 0) drawEmblemPulse(ctx);
   if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
   if (dungeon.queen) drawQueenGround(ctx, dungeon.queen, time);
   if (isFortress()) { drawHazardsGround(ctx, time); drawW3Ground(ctx, time); if (dungeon.foe?.type === 'lord_monocromo') drawLordGround(ctx, dungeon.foe, time); }

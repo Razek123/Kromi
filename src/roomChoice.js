@@ -19,7 +19,8 @@ import { area } from './world.js';
 
 const PICK_R = 66;
 // Arcos del Muro Norte: la base queda dentro de la sala, el arco sube sobre el muro (camera.js encuadra ese margen)
-export const ARCH = { h: 138, base: 62, gap: 250, top: 36 };
+// base: el pie del arco se ancla al borde interior del muro ilustrado (area.wall), compartido por los 3 Mundos
+export const ARCH = { h: 138, base: 36, gap: 250, top: 36 };
 const ARCH_SPR = { alchemy: 'archAlchemy', forge: 'archForge', treasure: 'archTreasure', elite: 'archElite' };
 const FINAL_TAG = { boss: 'JEFE', miniboss: 'MINI-JEFE', intense: 'DESAFÍO' };
 const mk = () => ({ kind: 'door', on: false, id: '', final: '', x: 0, y: 0, t: 0, sortY: 0, chosen: false, fade: 0, pickT: 0, armed: false });

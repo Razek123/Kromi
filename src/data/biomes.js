@@ -99,3 +99,10 @@ export const mapPt = ([x, y]) => [x * mapScale(), y * (BIOME.map.size.h / BIOME.
 
 // Resuelve coordenadas negativas como distancia desde el borde (plantillas de arena)
 export const fromEdge = (v, size) => (v < 0 ? size + v : v);
+
+// Arenas ilustradas (world1/2/3-floor.webp): los 3 fondos comparten encuadre 16:9 y muros perimetrales.
+// Fracción de la imagen que ocupa el muro ilustrado en cada lado (medida sobre los 3 fondos). world.js
+// estira el fondo para que ese borde interior caiga EXACTO sobre la línea de colisión (area.wall), así
+// pared visual y colisión nunca se desfasan; los arcos del Muro Norte se anclan al mismo borde.
+export const FLOOR_FRAME = { l: 0.062, r: 0.062, t: 0.095, b: 0.075 };
+export const ARENA_FLOOR = { pradera: 'world1-floor.webp', crystal: 'world2-floor.webp', obsidian: 'world3-floor.webp' };

@@ -20,6 +20,7 @@
     "slice-v1": "node scripts/slice-v1-animations-world3.mjs",
     "slice-w3-props": "node scripts/slice-world3-props.mjs",
     "slice-isaac": "node scripts/slice-isaac-assets.mjs",
+    "slice-floors": "node scripts/slice-world-floors.mjs",
     "slice-option-a": "node scripts/slice-v1-option-a.mjs",
     "seed-beta": "node scripts/seed-beta-testers.mjs",
     "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview",
