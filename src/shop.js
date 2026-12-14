@@ -1,8 +1,9 @@
 // MEJORAS (DOM + CSS caramelo), con 4 sub-pestañas arriba:
 //  - ESTADÍSTICAS: las 5 mejoras del GDD §8 (se aplican en el acto a Kromi y se guardan).
-//  - ALQUIMIA: fórmulas ilustradas de las Reacciones + mejora permanente (Daño/Radio) con Esencia.
+//  - ALQUIMIA · EVO: todo el sistema en un solo lugar → fórmulas de las Reacciones, Árbol de Maestría
+//    (Nv.1 → Nv.2 → ★Nv.3 por detonaciones, antes en el Códice), mejora permanente (Daño/Radio) con
+//    Esencia y, debajo, las Evoluciones (Cartas Dúo Doradas) con sus 2 requisitos.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
-//  - EVOLUCIONES (x/4): las Cartas Dúo Doradas descubiertas y sus 2 requisitos (antes en el Códice).
 import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade } from './upgrades.js';
 import { ESSENCE_URL, REAC_IMG, DASH_IMG, ADV_ICON, imgOr } from './assets.js';
 import { COLORS } from './config.js';
@@ -13,6 +14,7 @@ import { ALCH_KINDS, ALCH_INFO, REAC_ICON, ALCH_MAX, PARRY_HINT, reactionUnlocke
 import { PAL_INFO, PALETTE_SIZE, colorUnlocked, unlockedColors, equippedColor, toggleColor, activeReactions, applyPalette } from './palette.js';
 import { maybeTutorial } from './unlocks.js';
 import { EVOS, evoFile } from './evolutions.js';
+import { masteryProgress, nextMasteryTxt, MASTERY_GOALS } from './alchemyMastery.js';
 
 const O = COLORS.outline;
 const ICON = {
@@ -39,9 +41,8 @@ export function initShop(playerRef) {
         <div class="ttl toon-text">MEJORAS</div>
         <div class="seg candy">
           <button type="button" data-s="stats">ESTADÍSTICAS</button>
-          <button type="button" data-s="alch">ALQUIMIA</button>
+          <button type="button" data-s="alch">ALQUIMIA · EVO <span class="ec">(0/4)</span></button>
           <button type="button" data-s="pal">PALETA <span class="pc">(3/3)</span></button>
-          <button type="button" data-s="evo">EVOLUCIONES <span class="ec">(0/4)</span></button>
         </div>
         <div class="bal candy"><img src="${ESSENCE_URL}" alt=""><b>0</b></div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
@@ -60,7 +61,6 @@ export function initShop(playerRef) {
       </div>
       <div class="list scroll view-alch hidden"></div>
       <div class="view-pal hidden"></div>
-      <div class="list scroll view-evo hidden"></div>
     </div>`;
   document.body.appendChild(root);
   root.querySelector('.x').onclick = () => { sfxTap(); closeShop(); };
@@ -99,15 +99,16 @@ export function initShop(playerRef) {
 }
 
 function setSub(s) {
+  const toEvo = s === 'evo';   // compatibilidad: «evo» ahora es la sección baja de ALQUIMIA · EVO
+  if (toEvo) s = 'alch';
   sub = s;
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
-  for (const v of ['stats', 'alch', 'pal', 'evo']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
+  for (const v of ['stats', 'alch', 'pal']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
   if (s === 'stats') render();
   else if (s === 'alch') { renderAlch(); maybeTutorial(); }
-  else if (s === 'evo') renderEvo();
   else renderPal();
   const v = root.querySelector('.view-' + s);
-  if (v) v.scrollTop = 0;
+  if (v) v.scrollTop = toEvo ? (v.querySelector('.evohead')?.offsetTop || 0) - 8 : 0;
 }
 function tryBuy(id) {
   const p = getPlayer(), c = cards[id];
@@ -144,7 +145,7 @@ function renderAlch(keepScroll = false) {
   const v = root.querySelector('.view-alch'), y = v.scrollTop;
   const ess = getPlayer().essence;
   const parry = parryUnlocked();
-  let h = `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, '⚡')}</div><div class="t"><b>Dash Cromático</b>
+  let h = MAST_NOTE() + `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, '⚡')}</div><div class="t"><b>Dash Cromático</b>
     <span>Libre desde el inicio · recarga 1,5 s. Rompe barriles y te hace invulnerable un instante.</span>
     <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : '🔒'} Parry «Tragar Tinta»</b>
     <span>${parry ? 'Dashea contra una bola de tinta: te la tragas y cargas el Arcoíris.' : PARRY_HINT}</span></div></div></div>`;
@@ -152,7 +153,7 @@ function renderAlch(keepScroll = false) {
     const I = ALCH_INFO[k], on = reactionUnlocked(k);
     h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], REAC_ICON[k])}${on ? '' : '<em class="pad">🔒</em>'}</div><div class="t">
       <b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b>
-      <span>${on ? I.txt : '🔒 ' + I.hint}</span>`;
+      <span>${on ? I.txt : '🔒 ' + I.hint}</span>${on ? masteryTree(k) : ''}`;
     if (on) for (const st of ['dmg', 'r']) {
       const l = alchLevel(k, st), cost = alchCost(k, st);
       h += `<div class="arow" data-k="${k}" data-s="${st}"><div class="lv"><em>${statText(st, l)}</em>
@@ -162,7 +163,9 @@ function renderAlch(keepScroll = false) {
     }
     h += `</div></div>`;
   }
+  h += evoSection();
   v.innerHTML = h;
+  paintSeg();
   if (keepScroll) v.scrollTop = y;
 }
 
@@ -172,9 +175,9 @@ function flashNote(r) {
   const n = root.querySelector('.view-pal .note');
   if (!n) return;
   n.textContent = !inLobby ? 'Cambia tu paleta en el Santuario, antes de jugar'
-    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta y Esmeralda se ganan en el Jardín de Cristal'
+    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta (Nodo 2-1) y Esmeralda (Nodo 2-2) se ganan en el Jardín de Cristal'
       : save.palette.length >= PALETTE_SIZE ? 'Paleta llena: quita un color para cambiarlo' : 'Necesitas 3 colores equipados')
-    : r === 'locked' ? 'Ese color se gana en el Jardín de Cristal (Mundo 2)' : n.textContent;
+    : r === 'locked' ? 'Ese color se gana en el Jardín de Cristal (Nodos 2-1 y 2-2)' : n.textContent;
   n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
   clearTimeout(noteT);
   noteT = setTimeout(() => renderPal(), 2200);
@@ -209,14 +212,24 @@ function paintSeg() {
   root.querySelector('.seg .ec').textContent = `(${save.evos.length}/${EVOS.length})`;
 }
 
-// EVOLUCIONES: tarjetas de las Cartas Dúo Doradas (2 columnas); bloqueadas muestran solo sus requisitos
-function renderEvo() {
-  root.querySelector('.view-evo').innerHTML = `<div class="count">Evoluciones <b>${save.evos.length}/${EVOS.length}</b> · reúne sus 2 requisitos en una Grieta, Asalto o el Abismo</div>` + EVOS.map((E) => {
+// Árbol de Maestría (Nv.1 → Nv.2 → ★Nv.3) con la barra de detonaciones y el siguiente premio
+function masteryTree(k) {
+  const P = masteryProgress(k);
+  const tiers = [1, 2, 3].map((l) => `<span class="tier ${P.lvl >= l ? 'on' : ''}">${l === 3 ? '★' : ''}Nv.${l}</span>`).join('<i class="lnk"></i>');
+  const pct = P.need ? Math.min(100, (P.have / P.need) * 100) : 100;
+  const bar = P.need ? `<div class="mbar"><i style="width:${pct}%"></i><small>${P.have} / ${P.need} detonaciones</small></div>`
+    : `<div class="mbar max"><i style="width:100%"></i><small>★ ${P.have} detonaciones</small></div>`;
+  return `<div class="mast"><div class="tree">${tiers}</div>${bar}<em class="nx">${nextMasteryTxt(k)}</em></div>`;
+}
+// EVOLUCIONES (sección baja de ALQUIMIA · EVO): Cartas Dúo Doradas; bloqueadas muestran solo sus requisitos
+function evoSection() {
+  return `<div class="evohead"><b>✦ EVOLUCIONES ${save.evos.length}/${EVOS.length}</b><span>Máx. 3 por partida · reúne sus 2 requisitos en la misma run</span></div>` + EVOS.map((E) => {
     const got = save.evos.includes(E.id);
     return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), E.icon)}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
       ${got ? `<span>${E.desc()}</span>` : ''}<i>Requisitos: ${E.req}</i></div></div>`;
   }).join('');
 }
+const MAST_NOTE = () => `<div class="count">Maestría: <b>Nv. 2</b> a las ${MASTERY_GOALS[0]} detonaciones · <b>★Nv. 3</b> a las ${MASTERY_GOALS[1]}</div>`;
 
 // o.sub: sub-pestaña inicial · o.lobby: desde el Santuario (la Paleta solo se cambia ahí)
 export function openShop(onClose, o = {}) {

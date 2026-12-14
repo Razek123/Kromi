@@ -37,17 +37,18 @@ const pool = new Pool(LIMITS.projectiles, () => ({
 }));
 
 
-// tint: color de la gota (Lluvia Eléctrica: gotas arcoíris que encadenan un rayo al impactar)
-export function fireShot(type, x, y, dx, dy, tint = null) {
+// o.zap: la gota encadena un rayo al impactar (Lluvia Eléctrica) · o.mul: multiplicador de daño por gota.
+// La gota SIEMPRE es del color disparado (type): nunca se tiñe de otros colores ni de colores bloqueados.
+export function fireShot(type, x, y, dx, dy, o = null) {
   const d = SHOT[type];
   const p = pool.get();
   if (!p) return;
   p.type = type; p.x = x; p.y = y;
   const sp = d.speed * cosPerk.shotMul();   // + Cyber Arcade
   p.vx = dx * sp; p.vy = dy * sp;
-  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
-  p.lastHit = null; p.trailT = 0; p.color = tint || d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!tint; p.refl = false;
-  burst(x, y, p.color, tint ? 2 : 4, 150, { size: 3.5, life: 0.25 });
+  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg() * (o?.mul || 1);
+  p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!o?.zap; p.refl = false;
+  burst(x, y, p.color, o ? 2 : 4, 150, { size: 3.5, life: 0.25 });
 }
 
 function explode(x, y, mul = 1) {

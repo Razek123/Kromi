@@ -9,26 +9,31 @@
 // Centros de las plataformas circulares medidos sobre la ilustración. Si se cambia la imagen, basta con
 // ajustar estos números (x, y en %).
 export const NODE_POS = {
-  '1-1': [24.4, 82.9], '1-2': [15.6, 58.7], '1-3': [16.6, 34.2],
-  '2-1': [58.0, 73.2], '2-2': [45.5, 46.1], '2-3': [54.7, 32.8],
-  '3-1': [78.8, 82.5], '3-2': [91.0, 70.1], '3-3': [79.7, 47.7],
+  // Mundo 1 · Pradera Prisma: se entra por el claro junto al Arco Arcoíris y se baja hasta el Puente Cristalino
+  '1-1': [17.6, 34.5], '1-2': [15.7, 57.5], '1-3': [24.6, 82.5],
+  // Mundo 2 · Jardín de Cristal: plataforma inferior → central → superior frente al Portón de Obsidiana
+  '2-1': [58.1, 74.5], '2-2': [46.0, 47.2], '2-3': [54.2, 34.0],
+  // Mundo 3 · Fortaleza de Obsidiana: plataforma baja → media → estrado del Trono Monocromo (arriba a la derecha)
+  '3-1': [79.1, 84.5], '3-2': [91.1, 73.8], '3-3': [90.4, 32.0],
 };
-// Curvatura del camino que llega a cada nodo (desplazamiento del punto de control, en % del mapa)
-export const PATH_BEND = {
-  '1-2': [-4, 2], '1-3': [-5, 0], '2-1': [6, -18], '2-2': [-6, 4], '2-3': [-2, -6],
-  '3-1': [4, -16], '3-2': [3, 6], '3-3': [5, -4],
-};
-// Pulido Isaac: tramos que siguen los caminos dibujados del mapa (puntos de paso, en % del mapa) para que la
-// línea punteada nunca se cruce: 1-3 baja por la pradera y cruza el Puente Cristalino hacia 2-1, y 2-3 sale por
-// el Portón de Obsidiana y desciende por el borde de la Fortaleza hasta 3-1. Tienen prioridad sobre PATH_BEND.
+// Curvatura de reserva (solo para tramos sin PATH_VIA; hoy todos siguen el camino dibujado)
+export const PATH_BEND = {};
+// Todos los tramos siguen el camino ilustrado (puntos de paso en % del mapa, Catmull-Rom): sin cruzar
+// agua, bosque ni otros nodos. Calibrado sobre cromalia-overworld.webp con rejilla del 5 %.
 export const PATH_VIA = {
-  '2-1': [[25.5, 40], [29.5, 58], [33.5, 72.5], [39.5, 73.5], [47, 76]],
-  '3-1': [[57.5, 22], [62.5, 14.5], [67.5, 24], [71, 46], [73.5, 66]],
+  '1-2': [[18.6, 39.5], [20.4, 45.5], [20.6, 51], [18.6, 55]],                                  // sendero empedrado en S
+  '1-3': [[12.2, 61.5], [8.2, 67], [6.6, 73], [8.6, 79], [12.6, 84.6], [17, 87.4], [21.2, 86]],   // bucle + puente de madera
+  '2-1': [[28, 79.6], [31.4, 76.2], [34.2, 71.4], [37, 70.2], [40, 73], [43.6, 78.6], [48, 82.6], [52.6, 83], [56.2, 80]], // Puente Cristalino
+  '2-2': [[57.4, 70.4], [55.6, 66], [53.4, 61.6], [50.6, 57.6], [47.8, 52.8]],                  // escaleras de cristal
+  '2-3': [[49.4, 42.4], [52, 37]],                                                               // pasarela alta
+  '3-1': [[57.6, 29.6], [59.5, 23.5], [63.4, 30], [65.4, 40], [66.2, 52], [66.8, 63], [69.4, 70.6], [73.6, 72.8], [76.4, 76.6]], // Portón de Obsidiana → cornisa
+  '3-2': [[82.4, 81.2], [86, 79.6], [88.8, 77]],                                                 // calzada sobre la lava
+  '3-3': [[89.4, 66.4], [86.8, 60.4], [83, 54.6], [80, 47.5], [81.4, 42.4], [84.4, 36], [87.4, 33]], // escalinata al Trono
 };
 // Hitos del camino (etiquetas sobre el mapa)
 export const LANDMARKS = [
   { name: 'Puente Cristalino', x: 37.5, y: 66, c: '#8E7CE0' },
-  { name: 'Portón de Obsidiana', x: 63, y: 34, c: '#FFB82E' },
+  { name: 'Portón de Obsidiana', x: 64.5, y: 17, c: '#FFB82E' },
 ];
 export const MAP_ASPECT = 2560 / 1097;
 

@@ -7,11 +7,12 @@
 // El estado del mundo (muros, props, enemigos, cristales) se guarda al entrar y se restaura al salir.
 import { TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
 import { TAU, rand, pick } from './utils/math.js';
-import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin, floorRect, paintCoverage } from './world.js';
+import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin, floorRect, paintCoverage, resetCoverage } from './world.js';
 import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
 import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
-import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex } from './rooms.js';
+import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex, setAbyssRoute } from './rooms.js';
+import { resetRunXp, takeLevelUp } from './abyssXp.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
 import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, frameCorners } from './arenaLayouts.js';
 import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml, ARCH } from './roomChoice.js';
@@ -135,6 +136,8 @@ function setupArena() {
   const bossFight = !!dungeon.portal?.boss;
   const garden = isGarden(), fortress = isFortress(), practice = dungeon.mode === 'practice';
   setArenaSkin(fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
+  setAbyssRoute(dungeon.mode === 'abyss');   // Abismo: altares cada 3.ª oleada
+  resetRunXp(dungeon.mode === 'abyss');      // XP de Incursión (solo Abismo)
   setArea('arena');
   // Cámara de Sala Completa (estilo Isaac): el suelo ilustrado entero (con su muro) + la cima de los arcos del Muro Norte
   const FRr = floorRect();
@@ -289,6 +292,8 @@ function stageWin() {
   if (col && !save[col]) { save[col] = true; writeSave(); checkUnlocks(); emitEv('color', col); }
   writeSave();
 }
+const CARD_ROOMS = ['alchemy', 'elite', 'miniboss'];
+const ABYSS_SKINS = ['pradera', 'crystal', 'obsidian'];
 // Recompensa de la sala de puerta recién despejada (Alquimia · Forja · Élite)
 function doorReward() {
   const t = roomType(dungeon.wave);
@@ -327,6 +332,7 @@ function startIntro() {
   const abyss = dungeon.mode === 'abyss';
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   const S = dungeon.stage;
+  if (abyss) setArenaSkin(ABYSS_SKINS[cyc % ABYSS_SKINS.length]);   // cada ciclo del Abismo cambia de mundo
   if (S) stageMap(2.5);
   // Cada sala nueva repone barriles hasta 3–6
   if (dungeon.wave > 0 && type !== 'boss') spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()), breakSkin());
@@ -515,10 +521,25 @@ function abyssCleared() {
   if (record) checkCostumeGoals();   // Oleada 10: Serafín Prisma
   dungeon.state = 'between';
   dungeon.timer = 2;
-  dungeon.blessDue = true;
+  dungeon.blessDue = takeLevelUp();   // carta solo si la XP de Incursión subió de nivel
   if (ms) showBanner(`🏆 HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
   else showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · +Vida`, 1.8);
   sfxFanfare(record);
+}
+
+// Abismo: la oleada de altares (3, 6, 9…) también cuenta como superada
+function abyssRestPassed() {
+  const n = dungeon.wave + 1;
+  dungeon.cleared = n;
+  if (n > save.abyssBest) { save.abyssBest = n; writeSave(); checkCostumeGoals(); }
+  emitEv('abyssWave', n);
+  if (n === 3) emitEv('win', 'abyss');
+  const ms = claimMilestone(n);
+  if (ms) {
+    dropCoins(player.x, player.y - 20, Math.ceil(ms.ess / 5), true, 5);
+    emitEv('abyssMilestone', ms);
+    showBanner(`🏆 HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
+  }
 }
 
 // ---------- Jardín de Cristal ----------
@@ -634,7 +655,7 @@ function chooseRoute(id) {
 // Lienzo Iluminado: ≥ 55 % del suelo pintado → el emblema central late en dorado: +10 % de Rayo y +8 Esencia.
 // Sala Impecable: sin recibir daño → +15 % de la Esencia ganada en la sala y destello en el borde.
 const CANVAS_GOAL = 0.55, CANVAS_ESS = 8, CANVAS_RAY = 0.1, FLAWLESS = 0.15;
-function roomStart() { dungeon.fightT = 0; dungeon.roomEss0 = player.essence + coinsValue(); }
+function roomStart() { dungeon.fightT = 0; dungeon.roomEss0 = player.essence + coinsValue(); resetCoverage(); }
 function roomBonuses() {
   if (dungeon.mode === 'practice' || dungeon.roomEss0 == null) return;
   const lit = paintCoverage() >= CANVAS_GOAL, flawless = player.sinceHurt > dungeon.fightT;
@@ -1074,8 +1095,10 @@ export function updateDungeon(dt) {
         const res = dungeon.restRes || {};
         dungeon.restRes = null;
         const go = dungeon.stage ? afterRoom : nextRoom;
+        if (dungeon.mode === 'abyss') abyssRestPassed();   // el altar cuenta como oleada (récord, hito de 15, Arena en la 3)
         if (res.offer?.length) offerBlessing(res.offer, res.roll, res.brutes ? () => wakeBrutes(res.brutes) : go);
         else if (res.brutes) wakeBrutes(res.brutes);
+        else if (dungeon.mode === 'abyss' && !player.dead && takeLevelUp()) offerBlessing(withEvolution(rollCards(3)), {}, go);   // pausa segura tras el altar
         else go();
       }
       break;
@@ -1118,7 +1141,7 @@ export function updateDungeon(dt) {
           dungeon.timer = 1.8;
           dungeon.blessDue = true;
           roomBonuses();
-          showBanner('¡SALA DESPEJADA!', 'Elige una mejora', 1.6);
+          showBanner('¡SALA DESPEJADA!', !dungeon.stage || CARD_ROOMS.includes(roomType(dungeon.wave)) ? 'Elige una mejora' : 'Sigue adelante', 1.6);
           sparkles(player.x, player.y, 6, 220);
         }
       }
@@ -1126,7 +1149,8 @@ export function updateDungeon(dt) {
     }
     case 'between':
       if (dungeon.timer <= 0) {
-        if (dungeon.stage && dungeon.blessDue && !player.dead) { dungeon.blessDue = false; if (doorReward()) break; dungeon.blessDue = true; }
+        // Campaña: cartas solo en Alquimia, Élite y Mini-Jefe (las salas de combate normales no dan carta)
+        if (dungeon.stage && dungeon.blessDue && !player.dead) { dungeon.blessDue = false; if (doorReward()) break; dungeon.blessDue = CARD_ROOMS.includes(roomType(dungeon.wave)); }
         const cards = dungeon.blessDue && !player.dead ? withEvolution(rollCards(3)) : [];
         dungeon.blessDue = false;
         if (cards.length) offerBlessing(cards, {}, afterRoom);

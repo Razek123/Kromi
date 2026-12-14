@@ -1,16 +1,13 @@
 // Códice: Fragmentos de Memoria (historia) + Bestiario (enemigos descubiertos con su sprite y derrotas)
 // + (v3.2) Epílogos: los 3 finales coleccionables de las Rutas de portal (1/3, 2/3, 3/3)
-// + (v3.5) Evoluciones de carta descubiertas (0/4 → 4/4).
-// La Alquimia vive ahora en MEJORAS › ALQUIMIA.
+// El Códice es solo enciclopedia (Fragmentos · Bestiario · Epílogos). La Alquimia (fórmulas, Árbol de
+// Maestría por detonaciones y mejoras con Esencia) y las Evoluciones viven juntas en MEJORAS › ALQUIMIA.
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
 import { spriteThumb, imgOr } from './assets.js';
 import { sfxTap } from './audio.js';
 import { ROUTES, ROUTE_IDS, ENDINGS } from './data/routes.js';
 import { FORT_REWARDS } from './data/fortress.js';
-import { ALCH_KINDS, ALCH_INFO, REAC_ICON, reactionUnlocked } from './alchemy.js';
-import { masteryProgress, nextMasteryTxt, MASTERY_GOALS } from './alchemyMastery.js';
-import { PIGMENTS } from './config.js';
 import { BEAST_GOALS, goalReward, killsOf, goalDone } from './bestiary.js';
 
 const BEASTS = [
@@ -54,7 +51,6 @@ function build() {
           <button type="button" data-t="frag">Fragmentos</button>
           <button type="button" data-t="beast">Bestiario</button>
           <button type="button" data-t="end">Epílogos</button>
-          <button type="button" data-t="alch">Alquimia</button>
         </div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
       </div>
@@ -80,17 +76,6 @@ function render() {
       const got = save.fragments.includes(id);
       return `<div class="frag ${got ? '' : 'lock'}"><div class="n">${i + 1}</div><div class="t"><b>${got ? FRAG_TITLES[id] || 'Fragmento' : '???'}</b>
         <span>${got ? FRAGMENTS[id] : 'Explora la Pradera Prisma: tótems brillantes y Grietas guardan recuerdos.'}</span></div></div>`;
-    }).join('');
-  } else if (tab === 'alch') {
-    body.innerHTML = `<div class="count">Maestría de Alquimia · <b>Nv. 2</b> a las ${MASTERY_GOALS[0]} detonaciones · <b>Nv. 3</b> a las ${MASTERY_GOALS[1]}</div>` + ALCH_KINDS.map((k) => {
-      const I = ALCH_INFO[k], open = reactionUnlocked(k), P = masteryProgress(k);
-      const dots = I.recipe.map((c) => `<span class="dot" style="--c:${PIGMENTS[c].color}"></span>`).join('<em>+</em>');
-      const tiers = [1, 2, 3].map((l) => `<span class="tier ${P.lvl >= l ? 'on' : ''}">${l === 3 ? '★' : ''}Nv.${l}</span>`).join('<i class="lnk"></i>');
-      const pct = P.need ? Math.min(100, (P.have / P.need) * 100) : 100;
-      const bar = P.need ? `<div class="mbar"><i style="width:${pct}%"></i><small>${P.have} / ${P.need}</small></div>` : `<div class="mbar max"><i style="width:100%"></i><small>★ ${P.have} detonaciones</small></div>`;
-      return `<div class="alch ${open ? '' : 'lock'}"><div class="rec"><span class="ic">${REAC_ICON[k]}</span>${dots}</div>
-        <div class="t"><b>${open ? I.name : '??? · ' + I.name}</b><div class="tree">${tiers}</div>${open ? bar : ''}
-        <span>${open ? nextMasteryTxt(k) : I.hint}</span></div></div>`;
     }).join('');
   } else if (tab === 'end') {
     body.innerHTML = `<div class="count">Epílogos <b>${save.endings.length}/${ROUTE_IDS.length}</b> · completa una Grieta o un Asalto eligiendo una Ruta tras la Sala 2</div>` + ROUTE_IDS.map((id) => {
@@ -119,7 +104,7 @@ function render() {
 export function openCodex(onClose, startTab) {
   if (!root) build();
   closeCb = onClose || null;
-  if (startTab) tab = startTab;
+  if (startTab && startTab !== 'alch') tab = startTab;
   render();
   root.classList.remove('hidden');
   document.body.classList.add('modal');

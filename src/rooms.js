@@ -13,7 +13,15 @@ export function setRoomPlan(p) { plan = p ? p.slice() : null; }
 export const roomPlan = () => plan;
 export function setPlannedRoom(i, type) { if (plan && i < plan.length) plan[i] = type; }
 export const routeLen = () => (plan ? plan.length : ROUTE.length);
-export const roomType = (i) => (plan ? (plan[Math.min(i, plan.length - 1)] === '?' ? 'combat' : plan[Math.min(i, plan.length - 1)]) : ROUTE[i % ROUTE.length]);
+// Abismo: altares (Descanso) exactamente cada 3.ª oleada (3, 6, 9…); el resto sigue la ruta sin su Descanso
+let abyssRoute = false;
+export function setAbyssRoute(on) { abyssRoute = on; }
+function abyssType(i) {
+  if ((i + 1) % 3 === 0) return 'rest';
+  const t = ROUTE[i % ROUTE.length];
+  return t === 'rest' ? 'combat' : t;
+}
+export const roomType = (i) => (plan ? (plan[Math.min(i, plan.length - 1)] === '?' ? 'combat' : plan[Math.min(i, plan.length - 1)]) : abyssRoute ? abyssType(i) : ROUTE[i % ROUTE.length]);
 export const roomCycle = (i) => (plan ? 0 : Math.floor(i / ROUTE.length));
 export const isLastRoom = (i) => i >= routeLen() - 1;
 // Índice de oleada (WAVES / FORTALEZA.waves) de la sala i

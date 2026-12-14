@@ -73,7 +73,8 @@ import { tutorialCleanup, maybeLobbyTour, cancelLobbyTour } from './tutorial.js'
 import { gates, drawGate, drawGateShadow } from './routes.js';
 import { doors, drawDoor, drawDoorShadow, treasureChests, drawTChest, drawTChestShadow } from './roomChoice.js';
 import { rebuildOrbs } from './hud.js';
-import { blessShown } from './hud.js';
+import { blessShown, runXpBar, runXpPop } from './hud.js';
+import { runXp, addRunXp, killXp, runXpFrac } from './abyssXp.js';
 import { betaGate } from './ui/betaGateUI.js';
 import { openFeedback, feedbackOpen } from './ui/feedbackUI.js';
 import { isTyping } from './input.js';
@@ -128,6 +129,7 @@ setKillHandler((e) => {
   xpCarry += (XP[e.type] || 0) * mul;
   const xp = Math.floor(xpCarry); xpCarry -= xp;
   addXp(xp);
+  if (dungeon.active && dungeon.mode === 'abyss' && addRunXp(killXp(e))) { runXpPop(); showToast('⬆ ¡NIVEL ' + runXp.lv + '!', 'Elige una carta al terminar la oleada', 1.8); }
   track('kill');
   if (e.type === 'bruto') track('brute');
 });
@@ -607,6 +609,7 @@ function render() {
     hudInfo.shopOk = canShop();
     hudInfo.shield = shieldUnlocked() && dungeon.active && dungeon.mode !== 'practice' ? shield : null;
     updateHud(player, playTime, fps, lastDt, hudInfo);
+    runXpBar(runXp.on && dungeon.active, runXpFrac(), runXp.lv);
     // Primera vez que aparece la Barra de Postura de un jefe (tras su entrada cinematográfica)
     if (hudInfo.bossPst != null && !dungeon.cine && !dungeon.busy && !player.dead && !unlockGuide.seen('boss_posture_intro')) unlockGuide.trigger('boss_posture_intro');
   }

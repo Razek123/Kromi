@@ -214,6 +214,10 @@ function selectPigment(type) {
   if (player.stomach[type] > 0) { player.current = type; player.squashV += 3; player.coreFlash = 1; }
 }
 
+// Lluvia Eléctrica: cada gota del abanico hace ~62 % del disparo base (premia acercarse y cubrir área sin derretir jefes)
+export const FAN_DMG = 0.62;
+const FAN = { zap: true, mul: FAN_DMG };
+
 function shoot() {
   const p = player, cm = perk.shotCost();
   let type = p.current;
@@ -229,11 +233,11 @@ function shoot() {
     const a = Math.atan2(ay, ax) + rand(-d.spread, d.spread);
     ax = Math.cos(a); ay = Math.sin(a);
   }
-  if (run.evo_electric_rain) {   // Lluvia Eléctrica: 5 gotas arcoíris en abanico que encadenan rayos
+  if (run.evo_electric_rain) {   // Lluvia Eléctrica: abanico de 5 gotas del color ACTIVO (player.current) que encadenan rayos
     const a = Math.atan2(ay, ax);
     for (let k = 0; k < 5; k++) {
       const o = (k - 2) * 0.19, c = Math.cos(a + o), sn = Math.sin(a + o);
-      fireShot(shot, p.x + c * p.r * 0.9, p.y + sn * p.r * 0.9, c, sn, RAINBOW[(k * 3 + ((p.t * 8) | 0)) % RAINBOW.length]);
+      fireShot(shot, p.x + c * p.r * 0.9, p.y + MOUTH_Y * p.r + sn * p.r * 0.75, c, sn, FAN);
     }
   } else fireShot(shot, p.x + ax * p.r * 0.9, p.y + MOUTH_Y * p.r + ay * p.r * 0.75, ax, ay);
   if (run.triple && !run.evo_electric_rain) {   // Escupitajo Triple: abanico

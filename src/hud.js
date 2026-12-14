@@ -11,7 +11,7 @@ import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
 import { ROOM_INFO } from './rooms.js';
 import { RARITY, rarityOf } from './blessings.js';
-import { isEvo } from './evolutions.js';
+import { isEvo, runEvoCount, MAX_RUN_EVOS } from './evolutions.js';
 import { openShareCard } from './sharecard.js';
 
 // Arco de colores sobre el stick de disparo: desplazamiento (en --u) desde su centro, de derecha a izquierda.
@@ -58,6 +58,7 @@ export function initHud() {
   const root = document.getElementById('hud');
   root.innerHTML = `
     <div id="hp" class="candy"><span class="ico">${ICONS.heart}</span><span class="bar"><span class="dmg"></span><span class="fill"></span><span class="sheen"></span></span><span class="num"><b>0</b><i>/0</i></span><span class="cshield"><i></i></span></div>
+    <div id="runxp" aria-hidden="true"><span class="bar"><i></i></span><b>Nv 1</b></div>
     <div id="hudsub"><span id="roompill" class="hidden"><b class="rn">SALA 1/7</b><span class="rt">COMBATE</span><span class="left">${ICONS.drop}<b>× 0</b></span></span><div id="combo" class="hidden"><div class="x toon-text">x<b>0</b></div><div class="lbl toon-text">COMBO</div><div class="tm"><i></i></div></div></div>
     <div id="pigs">
       ${orbsHtml()}
@@ -106,6 +107,7 @@ export function initHud() {
   el.comboN = el.combo.querySelector('.x b');
   el.comboLbl = el.combo.querySelector('.lbl');
   el.hpDmg = el.hp.querySelector('.dmg');
+  el.runxp = root.querySelector('#runxp'); el.runxpLv = el.runxp.querySelector('b'); el.hudRoot = root;
   el.hpNum = el.hp.querySelector('.num b');
   el.hpMax = el.hp.querySelector('.num i');
   el.wave = root.querySelector('#roompill');
@@ -342,7 +344,7 @@ export function showPause(o) {
   setAutoBtn(autoOn);
   P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
   // Cartas activas de la run, claras y con nombre (en el HUD solo queda un contador compacto)
-  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length}</small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
+  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length} · <em class="evn">EVOLUCIONES ${runEvoCount()}/${MAX_RUN_EVOS}</em></small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -500,6 +502,15 @@ function pop(node) {
 
 let fpsT = 0, bossGhost = 1, hpDelay = 1, hpHold = 0, essT = 0, essShow = false, essGainN = 0;
 // info: { inDungeon, wave, waves, remaining, nearPortal }
+// Barra de XP de Incursión (solo Abismo): delgada, bajo la vida
+export function runXpBar(on, frac = 0, lv = 1) {
+  toggle(el.hudRoot, 'xpon', on, 'xpon');
+  if (!on) return;
+  setVar(el.runxp, '--xp', Math.min(1, frac).toFixed(3), 'xpv');
+  if (last.xpLv !== lv) { last.xpLv = lv; el.runxpLv.textContent = 'Nv ' + lv; }
+}
+export function runXpPop() { el.runxp.classList.remove('up'); void el.runxp.offsetWidth; el.runxp.classList.add('up'); }
+
 export function updateHud(player, playTime, fps, dt, info) {
   // Vida
   const hp = Math.max(0, player.hp / player.maxHp).toFixed(3);
@@ -711,6 +722,7 @@ export function showBlessings(cards, lv, onPick, o = {}) {
         <span class="nm">${c.name}</span>
         <span class="ds">${c.desc()}</span>
         <span class="req">${c.req}</span>
+        <span class="evn">Evoluciones ${runEvoCount()}/${MAX_RUN_EVOS} → ${runEvoCount() + 1}/${MAX_RUN_EVOS}</span>
         <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
       </button>`;
       const n = lv(c.id) + 1, rar = rarityOf(c.id);

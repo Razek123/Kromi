@@ -10,7 +10,7 @@ export const EVOS = [
   { id: 'evo_electric_rain', name: 'Lluvia Eléctrica', icon: '⛈️', c: '#29C5F6',
     req: 'Escupitajo Triple Nv 2+ · Tormenta desbloqueada',
     ok: () => run.triple >= 2 && reactionUnlocked('storm'),
-    desc: () => 'Disparas 5 gotas arcoíris en abanico: cada impacto encadena un rayo a un enemigo cercano' },
+    desc: () => 'Disparas un abanico de 5 gotas de tu color activo (62 % de daño cada una): cada impacto encadena un rayo a un enemigo cercano' },
   { id: 'evo_solar_comet', name: 'Cometa Solar', icon: '☄️', c: '#FF9F43',
     req: 'Dash Explosivo Nv 2+ · Solar desbloqueada',
     ok: () => run.dashBoom >= 2 && reactionUnlocked('solar'),
@@ -29,8 +29,15 @@ export const evoById = (id) => EVOS.find((e) => e.id === id);
 export const isEvo = (id) => typeof id === 'string' && id.startsWith('evo_');
 export const evoFile = (id) => `extras/${id}.webp`;
 
-// Evolución disponible ahora (requisitos cumplidos y aún no tomada en esta run), o null
+// Tope de Evoluciones Doradas activas por partida: al llegar a 3/3 el selector deja de ofrecer Evoluciones
+// (las cartas normales y sus subidas de nivel siguen saliendo igual).
+export const MAX_RUN_EVOS = 3;
+export const runEvoCount = () => EVOS.reduce((n, e) => n + (run[e.id] ? 1 : 0), 0);
+export const evoCapReached = () => runEvoCount() >= MAX_RUN_EVOS;
+
+// Evolución disponible ahora (requisitos cumplidos, aún no tomada en esta run y bajo el tope 3/3), o null
 export function readyEvo() {
+  if (evoCapReached()) return null;
   for (const e of EVOS) if (!run[e.id] && e.ok()) return e;
   return null;
 }

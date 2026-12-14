@@ -34,7 +34,49 @@ function makeMap(id, dims) {
 const FRESH_CELL = 40;
 export const FRESH_T = 6;
 let paintNow = 0;            // reloj del juego (lo avanza main.js)
-export function tickPaint(dt) { paintNow += dt; }
+export function tickPaint(dt) { paintNow += dt; fadeTick(dt); }
+
+// Desvanecimiento de la pintura propia en la arena: cada mancha vive PAINT_LIFE s y se apaga en los últimos
+// PAINT_FADE s (en 5 escalones de opacidad) → en combates largos el suelo no se satura y los proyectiles
+// enemigos siempre se leen. La pintura está horneada en los chunks: solo se rehornean los chunks que tienen
+// manchas cruzando un escalón (comprobación cada 0,25 s y como mucho 2 chunks por cuadro → 60 FPS).
+// El deslizamiento usa FRESH_T (6 s < vida visible) y Lienzo Iluminado usa la cobertura ACUMULADA de la
+// pelea (M.cover), que el desvanecimiento no borra.
+export const PAINT_LIFE = 13.5, PAINT_FADE = 2.5;
+const FADE_STEPS = 5;
+const fadeQ = [];
+let fadeAcc = 0;
+function paintAlpha(rec) {
+  if (!rec.fade) return 1;
+  const left = PAINT_LIFE - (paintNow - rec.t);
+  return left >= PAINT_FADE ? 1 : left <= 0 ? 0 : Math.ceil((left / PAINT_FADE) * FADE_STEPS) / FADE_STEPS;
+}
+function fadeTick(dt) {
+  const m = maps.arena;
+  if (fadeQ.length) {   // rehorneo repartido entre cuadros
+    for (let n = 0; n < 2 && fadeQ.length; n++) {
+      const key = fadeQ.shift(), ch = m.cache.get(key);
+      if (!ch) continue;
+      m.cache.delete(key); freeCanvases.push(ch.cv);   // se reconstruye al dibujarse (getChunk)
+    }
+  }
+  fadeAcc += dt;
+  if (fadeAcc < 0.25 || M !== m) return;
+  fadeAcc = 0;
+  for (const key of m.cache.keys()) {
+    const list = m.bins[key].paint;
+    let dirty = false, dead = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (!r.fade) continue;
+      const age = paintNow - r.t;
+      if (age >= PAINT_LIFE) dead++;
+      if (age >= PAINT_LIFE - PAINT_FADE && paintAlpha(r) !== r.a) dirty = true;
+    }
+    if (dead) { for (let i = list.length - 1; i >= 0; i--) if (list[i].fade && paintNow - list[i].t >= PAINT_LIFE) list.splice(i, 1); }
+    if (dirty && !fadeQ.includes(key)) fadeQ.push(key);
+  }
+}
 export function freshPaintAt(x, y) {
   const i = (x / FRESH_CELL) | 0, j = (y / FRESH_CELL) | 0;
   if (i < 0 || j < 0 || i >= M.fcols || j >= M.frows) return false;
@@ -354,6 +396,12 @@ function drawBorder(c, x0, y0) {
 const sx = new Float32Array(12), sy = new Float32Array(12);
 
 function drawSplat(c, rec) {
+  const a = paintAlpha(rec);
+  rec.a = a;
+  if (a <= 0) return;
+  if (a < 1) { c.globalAlpha = a; drawSplatRaw(c, rec); c.globalAlpha = 1; } else drawSplatRaw(c, rec);
+}
+function drawSplatRaw(c, rec) {
   const { x, y, r, color } = rec;
   const dark = shade(color, -0.2), light = shade(color, 0.5);
   if (rec.type === 1) { // gota del rastro
@@ -394,7 +442,8 @@ export function setPaintHook(fn) { paintHook = fn; }
 export function paintSplat(x, y, r, color, type = 0) {
   if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark) r *= cosPerk.paintMul();   // + Pintor Maestro
   if (paintHook && type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && zoneAt(x, y)) paintHook();
-  const rec = { x, y, r, color, type, seed: (Math.random() * 2147483647) | 0, t: paintNow };
+  const own = color !== COLORS.ink && color !== COLORS.inkDark;
+  const rec = { x, y, r, color, type, seed: (Math.random() * 2147483647) | 0, t: paintNow, fade: own && M.id === 'arena', a: 1 };
   // Charcos propios (no gotas de rastro ni tinta enemiga) → pintura fresca para deslizarse
   if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && r >= 8) {
     const R = r * 1.1, c0 = Math.max(0, ((x - R) / FRESH_CELL) | 0), c1 = Math.min(M.fcols - 1, ((x + R) / FRESH_CELL) | 0);
@@ -589,6 +638,8 @@ function drawOutside(ctx, x0, y0, x1, y1) {
 
 // Lienzo Iluminado: fracción aproximada (0..1) del suelo caminable de la arena que Kromi ha pintado.
 // Cuenta celdas de 40 px (contador incremental: O(1) por consulta); el total es el interior entre muros.
+// Lienzo Iluminado cuenta solo las celdas pintadas en la pelea actual (dungeon.roomStart)
+export function resetCoverage() { const m = maps.arena; m.cover.fill(0); m.covered = 0; }
 export function paintCoverage() {
   const m = maps.arena, inner = Math.max(1, Math.floor((m.w - 2 * m.wall) / FRESH_CELL) * Math.floor((m.h - 2 * m.wall) / FRESH_CELL));
   return Math.min(1, m.covered / inner);
@@ -609,6 +660,7 @@ export function resetArena() {
   m.fresh.fill(-99);
   m.cover.fill(0); m.covered = 0;
   for (const z of m.zones) z.purified = false;
+  fadeQ.length = 0;
   flushCache(m);
 }
 

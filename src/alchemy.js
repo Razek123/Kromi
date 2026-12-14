@@ -15,18 +15,18 @@ const DMG_STEP = 0.15, R_STEP = 0.1;
 
 export const ALCH_INFO = {
   steam: { name: 'Vapor', recipe: ['cyan', 'red'], txt: 'Explosión amplia de doble daño que empuja a todos lejos.', hint: 'Libre desde el inicio' },
-  storm: { name: 'Tormenta', recipe: ['cyan', 'gold'], txt: 'Rayo que encadena daño hasta 3 enemigos y los frena.', hint: 'Se desbloquea al sellar la Grieta 1 o superar una Sala 4 (Élite)' },
-  solar: { name: 'Solar', recipe: ['red', 'gold'], txt: 'Charco dorado hirviendo que quema 4 s a quien lo pise.', hint: 'Se desbloquea al vencer al Tintero Mayor' },
-  crystal: { name: 'Cristalización', recipe: ['cyan', 'violet'], txt: 'Congela 2 s al enemigo y a los que estén pegados a él.', hint: 'Llega con el Violeta (Sala 2 del Jardín de Cristal)' },
-  nova: { name: 'Supernova', recipe: ['red', 'violet'], txt: 'Vórtice que atrae a los enemigos cercanos y luego explota.', hint: 'Llega con el Violeta (Sala 2 del Jardín de Cristal)' },
-  acid: { name: 'Ácido', recipe: ['gold', 'emerald'], txt: 'Nube tóxica 4 s que corroe y derrite escudos.', hint: 'Llega con la Esmeralda (Sala 4 del Jardín de Cristal)' },
-  eclipse: { name: 'Eclipse', recipe: ['violet', 'emerald'], txt: 'Daño masivo al objetivo y su entorno, y cura a Kromi.', hint: 'Se desbloquea al vencer a la Reina de Cristal' },
+  storm: { name: 'Tormenta', recipe: ['cyan', 'gold'], txt: 'Rayo que encadena daño hasta 3 enemigos y los frena.', hint: 'Se desbloquea al superar tu primera sala Élite (puerta ☠) o sellar una Grieta' },
+  solar: { name: 'Solar', recipe: ['red', 'gold'], txt: 'Charco dorado hirviendo que quema 4 s a quien lo pise.', hint: 'Se desbloquea al vencer al Tintero Mayor (Nodo 1-3)' },
+  crystal: { name: 'Cristalización', recipe: ['cyan', 'violet'], txt: 'Congela 2 s al enemigo y a los que estén pegados a él.', hint: 'Se desbloquea con el Violeta (Nodo 2-1 · Puente de Cuarzo)' },
+  nova: { name: 'Supernova', recipe: ['red', 'violet'], txt: 'Vórtice que atrae a los enemigos cercanos y luego explota.', hint: 'Se desbloquea con el Violeta (Nodo 2-1 · Puente de Cuarzo)' },
+  acid: { name: 'Ácido', recipe: ['gold', 'emerald'], txt: 'Nube tóxica 4 s que corroe y derrite escudos.', hint: 'Se desbloquea con la Esmeralda (Nodo 2-2 · Galería de Espejos)' },
+  eclipse: { name: 'Eclipse', recipe: ['violet', 'emerald'], txt: 'Daño masivo al objetivo y su entorno, y cura a Kromi.', hint: 'Se desbloquea al vencer a la Reina de Cristal (Nodo 2-3)' },
 };
 // Reacción que forman dos colores (null si no combinan)
 const PAIRS = {};
 for (const k of ALCH_ALL) { const [a, b] = ALCH_INFO[k].recipe; PAIRS[a + '+' + b] = PAIRS[b + '+' + a] = k; }
 export const reactionOf = (a, b) => PAIRS[a + '+' + b] || null;
-export const PARRY_HINT = 'Se desbloquea al vencer al Tintero Mayor';
+export const PARRY_HINT = 'Se desbloquea al vencer al Tintero Mayor (Nodo 1-3)';
 
 export function reactionUnlocked(kind) {
   if (kind === 'storm') return save.purified.length > 0 || save.eliteClear;
