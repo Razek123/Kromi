@@ -1,8 +1,7 @@
-// Puente ligero hacia el panel DEV (devPanel.js). El panel solo se importa (dinámicamente) en
-// `vite` dev o en builds del Sandbox Local (VITE_LOCAL_DEV_MODE=true). En un build de producción
-// (npm run build sin esa bandera) la condición es `false` en tiempo de compilación y Rollup elimina
-// devPanel.js del bundle por completo: no existe ni una línea suya en dist/.
-export const DEV_BUILD = import.meta.env.DEV || import.meta.env.VITE_LOCAL_DEV_MODE === 'true';
+// Puente ligero hacia el panel DEV (devPanel.js). El panel solo se importa (dinámicamente) con el servidor
+// de desarrollo `vite` (import.meta.env.DEV). En `npm run build` la condición es la constante `false` y
+// Rollup elimina devPanel.js del bundle por completo: no existe ni una línea suya en dist/.
+export const DEV_BUILD = import.meta.env.DEV;
 
 let mod = null, slot = null;
 // lobby.js deja un hueco en Ajustes; cuando el módulo DEV llega, se monta ahí

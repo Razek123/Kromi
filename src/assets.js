@@ -45,7 +45,6 @@ const MANIFEST = {
   // v1.0 · Campaña Parte 2: emblemas de las Puertas de Ruta y de la Puerta Monumental (roomChoice.js)
   doorAlchemy: 'adventure/door_alchemy.webp', doorForge: 'adventure/door_forge.webp',
   doorTreasure: 'adventure/door_treasure.webp', doorElite: 'adventure/door_elite.webp',
-  doorBoss: 'adventure/map_boss_node.webp', doorStage: 'adventure/map_stage_node.webp',
   // v1.0 · Pulido Isaac (npm run slice-isaac): arcos del Muro Norte y pilares/rompibles exclusivos por mundo
   archAlchemy: 'adventure/door_alchemy_arch.webp', archForge: 'adventure/door_forge_arch.webp',
   archTreasure: 'adventure/door_treasure_arch.webp', archElite: 'adventure/door_elite_arch.webp',
@@ -142,7 +141,7 @@ const DISPLAY = {
   pedestal: 280, hatCrown: 110,
   barrelBroken: 80, heart: 40,
   crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
-  doorAlchemy: 96, doorForge: 96, doorTreasure: 96, doorElite: 96, doorBoss: 120, doorStage: 96,
+  doorAlchemy: 96, doorForge: 96, doorTreasure: 96, doorElite: 96,
   archAlchemy: 230, archForge: 230, archTreasure: 230, archElite: 230,
   pillarMoss: 200, pillarCrystal: 200, pillarObsidian: 200,
   barrelW: 110, barrelWDmg: 110, barrelWBroken: 110, geode: 110, geodeDmg: 110, geodeBroken: 110, urn: 110, urnDmg: 110, urnBroken: 110,

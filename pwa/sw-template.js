@@ -2,7 +2,9 @@
 // Precarga TODO el juego (HTML, JS, CSS, sprites, íconos) → carga instantánea y juego sin internet.
 // Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
 const VERSION = '__VERSION__';
-const CACHE = 'kromi-' + VERSION;
+// Canal de versión: el activate borra toda caché `kromi-*` distinta de la actual (versiones anteriores)
+const RELEASE = 'v1-rc1';
+const CACHE = 'kromi-' + RELEASE + '-' + VERSION;
 const FILES = __FILES__;
 const BASE = new URL('./', self.location).href;
 const URLS = FILES.map((f) => new URL(f, BASE).href);

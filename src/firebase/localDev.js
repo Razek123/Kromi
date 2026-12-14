@@ -1,5 +1,5 @@
 // v1.0 — Sandbox Local de pruebas (SOLO desarrollo en tu propia máquina / red de casa).
-// Se activa con VITE_LOCAL_DEV_MODE=true en .env.local Y además solo si la página se abre desde
+// Solo existe en `vite` (servidor de desarrollo). Se activa con VITE_LOCAL_DEV_MODE=true Y además solo si la página se abre desde
 // localhost, 127.0.0.1, ::1 o una IP privada de la red local (192.168.x.x, 10.x.x.x, 172.16–31.x.x),
 // p. ej. el celular en la misma WiFi. En cualquier dominio público (kromi-beta.web.app, GitHub Pages…)
 // queda APAGADO aunque la bandera se haya colado en el build: doble candado.
@@ -17,7 +17,10 @@ export function isLocalHost(h = host) {
   const a = +m[1], b = +m[2];
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
-export const LOCAL_DEV = import.meta.env.VITE_LOCAL_DEV_MODE === 'true' && isLocalHost();
+// Triple candado: import.meta.env.DEV es una constante de compilación (false en `npm run build`), así que en
+// producción LOCAL_DEV se reduce a `false` y Rollup elimina por tree-shaking el bypass del login, el simulador
+// y el panel DEV. Además exige la bandera VITE_LOCAL_DEV_MODE y abrir la página desde localhost/LAN.
+export const LOCAL_DEV = import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEV_MODE === 'true' && isLocalHost();
 export const DEV_USERNAME = 'DevArkaden';
 
 // Sesión simulada: lista, con @DevArkaden y marcada como "offline" (progressSync nunca sube nada)
