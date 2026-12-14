@@ -32,7 +32,8 @@ const achieved = (C) => !!C.goal && goalProgress(C) >= C.goal.n;
 export function owned(kind, id) {
   if (kind === 'trail') return save.cos.trails.includes(id);
   const C = costumeById(id);
-  return id === 'none' || save.cos.sets.includes(id) || achieved(C) || (C.reward === 'monocromo' && save.monocromo);
+  return id === 'none' || save.cos.sets.includes(id) || achieved(C) || (C.reward === 'monocromo' && save.monocromo)
+    || (!!C.founder && (save.unlockedSkins || []).includes(id));
 }
 export const equipped = (kind, id) => (kind === 'trail' ? save.cos.trail : save.cos.set) === id;
 const itemOf = (kind, id) => (kind === 'trail' ? trailById(id) : costumeById(id));
@@ -42,13 +43,15 @@ export function locked(kind, id) {
   const it = itemOf(kind, id);
   if (!it) return true;
   if (kind === 'trail') return true;   // las Estelas se ganan en el Pase o en el Paquete de Bienvenida
-  return !it.gems && (!!it.season || !!it.reward || !!it.pack || !!it.goal);
+  return !it.gems && (!!it.season || !!it.reward || !!it.pack || !!it.goal || !!it.founder);
 }
 export const seasonLock = (kind, id) => (!owned(kind, id) ? itemOf(kind, id)?.season || null : null);
 // Texto del requisito de algo bloqueado
 export function lockHint(kind, id) {
   const it = itemOf(kind, id);
   if (!it) return '';
+  if (it.founder === 'link') return 'Fundador · vincula tu correo en la Bóveda';
+  if (it.founder === 'monocromo') return 'Fundador · vence a Lord Monocromo en la Beta';
   if (it.pack === 'welcome' && !it.season) return 'Paquete de Bienvenida · Tienda Prisma';
   if (it.reward === 'monocromo') return 'Vence a Lord Monocromo (Mundo 3)' + (it.gems ? ` o ${it.gems} Gemas` : '');
   if (it.season) return `Pase de Temporada · Nivel ${it.season.lv}${it.season.lane === 'prem' ? ' Premium' : ''}`;

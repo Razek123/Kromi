@@ -5,7 +5,7 @@
 //   fundador@kromi.dev   activo, @Fundador_01 → entra directo al Santuario
 //   baja@kromi.dev       activo: false        → "no autorizado"
 // Usuarios ya ocupados para probar la verificación en vivo: prisma, tintero, fundador_01.
-import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess } from './betaShared.js';
+import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess, linkError, FOUNDER_LINK_SKIN } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards };
 export const isFirebaseConfigured = () => true;
@@ -81,4 +81,33 @@ export async function submitBetaFeedback(f) {
   const d = db();
   d.feedback.push({ ...f, mensaje: f.mensaje.trim(), at: Date.now() }); d.feedback = d.feedback.slice(-50); put(d);
   return { ok: true, id: 'mock-' + d.feedback.length };
+}
+
+// ---------- Fundadores (Beta Final) · simulado: users/{uid} y founder_rewards/{username_lower} en localStorage ----------
+// Correo ya usado para probar el error: ocupado@kromi.dev. Sin sesión del simulador se usa la del Sandbox (local-dev).
+const mockUid = (d) => (d.session && d.testers[d.session] ? d.testers[d.session].uid : 'local-dev');
+export async function linkFounderAccount({ username, email, password }) {
+  const err = linkError({ username, email, password });
+  if (err) return { ok: false, error: err };
+  await wait(600);
+  const d = db(), uid = mockUid(d), name = username.trim(), lo = name.toLowerCase(), mail = email.trim().toLowerCase();
+  d.users ||= {}; d.vault ||= {};
+  if (mail === 'ocupado@kromi.dev' || Object.values(d.users).some((u) => u.email === mail && u.uid !== uid)) return { ok: false, error: 'Ese correo ya tiene una cuenta. Inicia sesión con él o usa otro.' };
+  if ((d.usernames[lo] && d.usernames[lo] !== uid) || (d.vault[lo] && d.vault[lo].uid !== uid)) return { ok: false, error: 'Ese @usuario ya está ocupado. Prueba con otro.' };
+  d.usernames[lo] = uid;
+  d.users[uid] = { uid, username: name, email: mail, isFounder: true, createdAt: d.users[uid]?.createdAt || Date.now() };
+  const prev = d.vault[lo];
+  const skinsEarned = [...new Set([...(prev?.skinsEarned || []), FOUNDER_LINK_SKIN])];
+  d.vault[lo] = { uid, username: name, email: mail, isFounder: true, claimedInV1: prev?.claimedInV1 === true, skinsEarned };
+  put(d);
+  return { ok: true, username: name, email: mail, skinsEarned, pendingVerify: false };
+}
+export async function loadFounderVault(username) { await wait(200); return db().vault?.[String(username || '').toLowerCase()] || null; }
+export async function earnFounderSkin(username, skin) {
+  await wait(250);
+  const d = db(), f = d.vault?.[String(username || '').toLowerCase()];
+  if (!f) return false;
+  if (!f.skinsEarned.includes(skin)) f.skinsEarned.push(skin);
+  put(d);
+  return true;
 }

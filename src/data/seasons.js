@@ -6,7 +6,9 @@
 //                       (betaShopAnalytics en localStorage). Es lo que corre en la Beta.
 //   'live_payments'  → reservado para el Lanzamiento Oficial v1.0: gemshop.js pedirá el cobro a la
 //                       pasarela de la tienda (aún sin implementar: con esta bandera la tienda queda cerrada).
-export const BILLING_MODE = 'beta_simulated';
+import { IS_PRODUCTION } from '../appStage.js';
+// Beta Final: compras simuladas a $0 · Lanzamiento ('production'): la simulación se apaga
+export const BILLING_MODE = IS_PRODUCTION ? 'live_payments' : 'beta_simulated';
 export const isBetaBilling = () => BILLING_MODE === 'beta_simulated';
 
 // Recompensas: { t: tipo, n: cantidad, id }

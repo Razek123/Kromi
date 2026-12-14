@@ -1,7 +1,10 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import precache from './pwa/precache-plugin.js';
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
+  // Etapa de la app (src/appStage.js): 'beta_final' por defecto; 'production' en el Lanzamiento Oficial
+  //   VITE_APP_STAGE=production npm run build
+  define: { 'import.meta.env.VITE_APP_STAGE': JSON.stringify(process.env.VITE_APP_STAGE || loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_STAGE || 'beta_final') },
   // Rutas relativas: el mismo dist/ sirve en la raíz (Netlify/Vercel) o en una subcarpeta (GitHub Pages)
   base: './',
   plugins: [precache()],

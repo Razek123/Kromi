@@ -13,6 +13,10 @@ import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
 import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex, setAbyssRoute } from './rooms.js';
 import { resetRunXp, takeLevelUp } from './abyssXp.js';
+import { earnPrisma01 } from './founder.js';
+import { showBetaFinale } from './ui/founderUI.js';
+import { openFeedback } from './ui/feedbackUI.js';
+import { IS_BETA_FINAL } from './appStage.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
 import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, frameCorners } from './arenaLayouts.js';
 import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml, ARCH } from './roomChoice.js';
@@ -602,6 +606,9 @@ function lordWin(q) {
   if (grantAspect(FORT_REWARDS.aspect)) dungeon.lordNews.push('aspect');
   if ((dungeon.mastery?.lvl || 1) >= 3 && !save.titles.includes('arquitecto')) { save.titles.push('arquitecto'); dungeon.lordNews.push('title'); }
   masteryStar('fortress');
+  // Beta Final: Kromi Prisma 01 de Fundador (local + Bóveda) y, la primera vez, la pantalla de cierre de la Beta
+  dungeon.founder = earnPrisma01();
+  dungeon.betaFinale = IS_BETA_FINAL && !save.betaFinaleSeen;
   writeSave();
   bossBar(false);
   addShake(1.2); haptic([60, 40, 60, 40, 200]);
@@ -863,8 +870,8 @@ function cleared() {
     return;
   }
   showVictory(got, player.essence,
-    () => { input.enabled = true; exitToWorld(true, true); },
-    () => { input.enabled = true; exitToWorld(true, false); },
+    () => finaleThen(() => { input.enabled = true; exitToWorld(true, true); }),
+    () => finaleThen(() => { input.enabled = true; exitToWorld(true, false); }),
     { title: dungeon.stage ? winTitle : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
   if (isGarden()) checkUnlocks();   // ¡ECLIPSE! (primera victoria sobre la Reina)
   starCard();
@@ -876,6 +883,14 @@ function cleared() {
     showCard({ tag: `EPÍLOGO DESBLOQUEADO (${save.endings.length}/${ROUTE_IDS.length})`, title: E.title, img: R.img, imgFb: R.icon,
       txt: E.txt, extra: 'Vuelve a leerlo en el Códice › Epílogos.', btn: '¡LO TENGO!' });
   }
+}
+// Beta Final: tras los epílogos de Lord Monocromo, antes de volver al Santuario, la pantalla de agradecimiento
+function finaleThen(go) {
+  if (!dungeon.betaFinale) { go(); return; }
+  dungeon.betaFinale = false;
+  save.betaFinaleSeen = true; writeSave();
+  const F = dungeon.founder || {};
+  showBetaFinale({ newSkin: !!F.fresh, synced: F.synced, onFeedback: () => openFeedback({ contexto: 'Otro' }), onContinue: go });
 }
 let crownUrl = '';
 export function setCrownUrl(u) { crownUrl = u; }

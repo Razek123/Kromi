@@ -56,6 +56,19 @@ export function validateUsername(name) {
   return { ok: true, error: '' };
 }
 
+// ---------- Vinculación de correo (Fundadores · Beta Final) ----------
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const PASS_MIN = 6;
+// → '' si todo bien, o el motivo
+export function linkError({ username, email, password }) {
+  const v = validateUsername(username);
+  if (!v.ok) return v.error;
+  if (!EMAIL_RE.test(String(email ?? '').trim())) return 'Escribe un correo válido.';
+  if (String(password ?? '').length < PASS_MIN) return `La contraseña necesita al menos ${PASS_MIN} caracteres.`;
+  return '';
+}
+export const FOUNDER_LINK_SKIN = 'skin_proto', FOUNDER_BOSS_SKIN = 'skin_prisma01';
+
 // ---------- Sesión activa (la llena betaGateUI al resolver el acceso) ----------
 // status: 'signed_out' | 'denied' | 'needs_onboarding' | 'ready'
 export const beta = {

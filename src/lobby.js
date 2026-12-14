@@ -34,6 +34,7 @@ import { rankInfo } from './ranks.js';
 import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 import { founderBadge, betaLogout } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
+import { founderLobbyNode } from './ui/founderUI.js';
 import { beta } from './firebase/betaShared.js';
 import { devSlot } from './devHooks.js';
 import { openWorldMap, closeWorldMap } from './worldMap.js';
@@ -183,6 +184,8 @@ function build() {
   root.addEventListener('pointerdown', (e) => { if (e.target !== root) e.stopPropagation(); });
   // Beta Cerrada: @usuario + insignia de Fundador y acceso al feedback (solo en la pestaña de inicio)
   el.beta = founderBadge(() => openFeedback({ contexto: 'Otro' }));
+  el.founder = founderLobbyNode();   // Beta Final: banner de vinculación + Bóveda de Fundadores
+  el.beta.appendChild(el.founder);
   root.appendChild(el.beta);
   // TEMPORADA (Pase de Batalla): hoja panorámica propia (season.js)
   el.season = buildSeasonSheet(root, {
@@ -342,6 +345,7 @@ export function refreshLobby() {
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   // Perfil: medalla de Rango, Insignia VIP (Marco Dorado) y Corona de Temporada
   el.beta.refresh();
+  el.founder.refresh();
   const R = rankInfo();
   if (el.rank.dataset.n !== String(R.n)) { el.rank.dataset.n = R.n; el.rank.querySelector('img').src = spriteUrl(R.img); }
   el.rank.querySelector('b').textContent = R.roman;
@@ -444,7 +448,7 @@ export function openMap(o = {}) {
 }
 
 // ---------- Vestidor (v1.0 · Opción A: ASPECTOS agrupados por rareza + ESTELAS DE LUZ) ----------
-const RARITY_ORDER = ['common', 'epic', 'season', 'mythic'];   // Legendario va con los Míticos
+const RARITY_ORDER = ['common', 'epic', 'season', 'mythic', 'founder'];   // Legendario va con los Míticos · Fundador: Beta Final
 const GEM_IMG = imgOr(SEASON_IMG.gem, '💎');
 function renderWardrobe() {
   const kind = L.wkind;

@@ -43,6 +43,11 @@ const defaults = () => ({
   // v1.0 · Opción A: sets = aspectos (incluye las Formas Míticas) · trails/trail: Estelas de Luz (equipada: '' = ninguna)
   // colors/color: gelatinas teñidas retiradas (se conservan tal cual, ya no se leen)
   cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none', sets: ['none'], set: 'none', annc: [], fresh: [], trails: [], trail: '', freshTrails: [] },
+  // ---- Beta Final · Fundadores ----
+  unlockedSkins: [],   // Aspectos de Fundador desbloqueados: 'skin_proto' (vincular correo) · 'skin_prisma01' (Lord Monocromo)
+  founderLink: null,   // { username, email, at } cuando la cuenta quedó vinculada a un correo real
+  founderSynced: [],   // skinsEarned ya escritos en founder_rewards/{username_lower}
+  betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
   enemyKills: {},   // Pulido Isaac: bajas por criatura (normal, élite y jefe) para los Hitos del Bestiario
   beastGoals: [],   // Hitos del Bestiario ya cobrados
@@ -191,6 +196,12 @@ export function loadSave() {
   save.tutorialDone = typeof raw.tutorialDone === 'boolean' ? raw.tutorialDone : veteran;
   save.lobbyTour = typeof raw.lobbyTour === 'boolean' ? raw.lobbyTour : veteran;
   save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
+  // Beta Final · Fundadores
+  save.unlockedSkins = strs(raw.unlockedSkins).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
+  save.founderSynced = strs(raw.founderSynced).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
+  const fl = raw.founderLink;
+  save.founderLink = fl && typeof fl.username === 'string' && typeof fl.email === 'string' ? { username: fl.username.slice(0, 16), email: fl.email.slice(0, 120), at: +fl.at || 0 } : null;
+  save.betaFinaleSeen = raw.betaFinaleSeen === true;
   // Mundo 2
   save.tryW2 = raw.tryW2 === true;
   save.violet = !!raw.violet;

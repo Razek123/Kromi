@@ -51,7 +51,15 @@ export const COSTUMES = [
     perkTxt: '+15 % carga del Arcoíris', pill: '+15% carga del Arcoíris', fx: 'galaxia' },
   { id: 'obsidiana_forja', rarity: 'mythic', mythic: true, name: 'Obsidiana Forja', cost: 0, reward: 'monocromo', gems: 200,
     perkTxt: '+10 % daño a Jefes', pill: '+10% daño a Jefes', fx: 'forja' },
+  // ---- Aspectos de Fundador (Beta Final · skins/skin_*.webp): solo se consiguen en la Beta ----
+  { id: 'skin_proto', rarity: 'founder', founder: 'link', name: 'Kromi Prototipo', cost: 0,
+    desc: 'Regalo de Beta · ¡Estuviste desde el inicio! Vincula tu correo para desbloquearlo permanentemente',
+    perkTxt: 'Cosmético de Fundador · el boceto original de Kromi', pill: 'Fundador · Beta' },
+  { id: 'skin_prisma01', rarity: 'founder', founder: 'monocromo', name: 'Kromi Prisma 01', cost: 0,
+    desc: 'Logro de Beta · Por vencer a Lord Monocromo en la Beta Cerrada',
+    perkTxt: 'Cosmético de Fundador · corona de la Beta Cerrada', pill: 'Fundador · Logro' },
 ];
+export const FOUNDER_SKINS = ['skin_proto', 'skin_prisma01'];
 
 export const RARITY = {
   common: { name: 'COMÚN', c: '#57D9A3' },
@@ -59,6 +67,7 @@ export const RARITY = {
   season: { name: 'TEMPORADA', c: '#FFB82E' },
   mythic: { name: 'MÍTICO', c: '#FF5E7E' },
   legendary: { name: 'LEGENDARIO', c: '#F8B830' },
+  founder: { name: 'FUNDADOR', c: '#C9A13B' },
 };
 export const MYTHIC_IDS = COSTUMES.filter((c) => c.mythic).map((c) => c.id);
 

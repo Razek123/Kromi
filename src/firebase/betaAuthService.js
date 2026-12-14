@@ -6,12 +6,15 @@
 //   usernames/{usernameLower}  reserva única de @usuario
 //   founder_rewards/{uid}      recompensas de Fundador (sobreviven al reseteo de la v1.0)
 //   player_progress/{uid}      progreso de la beta (se puede borrar en la v1.0 sin tocar lo anterior)
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import {
+  signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, linkWithCredential,
+  EmailAuthProvider, updatePassword, verifyBeforeUpdateEmail,
+} from 'firebase/auth';
 import { doc, getDoc, setDoc, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
 import { getFirebaseAuth, getDb, isFirebaseConfigured } from './firebaseConfig.js';
 import {
   APP_VERSION, FOUNDER_REWARDS, DENIED_MSG, validateUsername, rememberAccess, recallAccess, forgetAccess,
-  canClaimOfficialLaunchRewards,
+  canClaimOfficialLaunchRewards, linkError, FOUNDER_LINK_SKIN,
 } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards, isFirebaseConfigured };
@@ -171,4 +174,81 @@ export async function loadPlayerProgress() {
     const snap = await getDoc(doc(getDb(), 'player_progress', user.uid));
     return snap.exists() ? snap.data() : null;
   } catch { return null; }
+}
+
+// ---------- Fundadores (Beta Final): vincular correo real + Bóveda ----------
+//   users/{uid}                     { uid, username, email, isFounder: true, createdAt }
+//   founder_rewards/{username_lower} { uid, username, email, isFounder: true, claimedInV1: false, skinsEarned: [...] }
+// (founder_rewards/{uid} de la Beta Cerrada se conserva tal cual: la clave nueva es el @usuario en minúsculas)
+function linkAuthError(e) {
+  switch (e?.code) {
+    case 'auth/email-already-in-use': case 'auth/credential-already-in-use': return 'Ese correo ya tiene una cuenta. Inicia sesión con él o usa otro.';
+    case 'auth/invalid-email': return 'Ese correo no es válido.';
+    case 'auth/weak-password': return 'La contraseña es muy débil: usa al menos 6 caracteres.';
+    case 'auth/requires-recent-login': return 'Por seguridad, cierra sesión, vuelve a entrar y repite la vinculación.';
+    case 'auth/provider-already-linked': return 'Tu cuenta ya tiene un correo vinculado.';
+    case 'auth/operation-not-allowed': return 'La vinculación por correo no está habilitada todavía.';
+    case 'auth/network-request-failed': return 'Sin conexión a internet. Revisa tu red y vuelve a intentar.';
+    case 'auth/too-many-requests': return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+    default: return 'No pudimos vincular tu correo. Inténtalo de nuevo.';
+  }
+}
+const union = (a, b) => [...new Set([...(Array.isArray(a) ? a : []), ...b])];
+
+// → { ok, username, email, skinsEarned, pendingVerify?, error? }
+export async function linkFounderAccount({ username, email, password }) {
+  const err = linkError({ username, email, password });
+  if (err) return { ok: false, error: err };
+  const auth = getFirebaseAuth(), mail = lower(email), name = String(username).trim(), nameLower = name.toLowerCase();
+  let user = auth.currentUser, pendingVerify = false;
+  // 1) Auth: sesión anónima → linkWithCredential · cuenta de la Beta → contraseña nueva (+ correo verificado) · sin sesión → cuenta nueva
+  try {
+    if (user?.isAnonymous) user = (await linkWithCredential(user, EmailAuthProvider.credential(mail, password))).user;
+    else if (user) {
+      if (lower(user.email) !== mail) { await verifyBeforeUpdateEmail(user, mail); pendingVerify = true; }
+      await updatePassword(user, password);
+    } else user = (await createUserWithEmailAndPassword(auth, mail, password)).user;
+  } catch (e) { return { ok: false, error: linkAuthError(e), code: e?.code }; }
+  // 2) Firestore: @usuario único + users/{uid} + founder_rewards/{username_lower}, todo o nada
+  const db = getDb(), uRef = doc(db, 'usernames', nameLower), pRef = doc(db, 'users', user.uid), fRef = doc(db, 'founder_rewards', nameLower);
+  let skinsEarned = [FOUNDER_LINK_SKIN];
+  try {
+    await runTransaction(db, async (tx) => {
+      const [uSnap, fSnap, pSnap] = [await tx.get(uRef), await tx.get(fRef), await tx.get(pRef)];
+      if (uSnap.exists() && uSnap.data().uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
+      const f = fSnap.exists() ? fSnap.data() : null;
+      if (f && f.uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
+      skinsEarned = union(f?.skinsEarned, [FOUNDER_LINK_SKIN]);
+      if (!uSnap.exists()) tx.set(uRef, { uid: user.uid, email: mail, username: name, createdAt: serverTimestamp() });
+      tx.set(pRef, { uid: user.uid, username: name, email: mail, isFounder: true, ...(pSnap.exists() ? {} : { createdAt: serverTimestamp() }), linkedAt: serverTimestamp() }, { merge: true });
+      tx.set(fRef, { uid: user.uid, username: name, email: mail, isFounder: true, claimedInV1: f?.claimedInV1 === true, skinsEarned, updatedAt: serverTimestamp() }, { merge: true });
+    });
+  } catch (e) {
+    const msg = e?.code === 'kromi/taken' || e?.code === 'permission-denied' ? 'Ese @usuario ya está ocupado. Prueba con otro.'
+      : isNetErr(e) ? 'Sin conexión. Vuelve a intentar.' : 'No se pudieron guardar tus recompensas. Inténtalo de nuevo.';
+    return { ok: false, error: msg, code: e?.code };
+  }
+  rememberAccess({ uid: user.uid, email: mail, username: name });
+  return { ok: true, username: name, email: mail, skinsEarned, pendingVerify };
+}
+
+// Bóveda: lee founder_rewards/{username_lower} → { skinsEarned, claimedInV1 } | null
+export async function loadFounderVault(username) {
+  if (!getFirebaseAuth().currentUser || !username) return null;
+  try { const s = await getDoc(doc(getDb(), 'founder_rewards', lower(username))); return s.exists() ? s.data() : null; } catch { return null; }
+}
+// Hito de campaña (Lord Monocromo): agrega un aspecto a skinsEarned (idempotente) → true si quedó guardado
+export async function earnFounderSkin(username, skin) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || !username) return false;
+  const db = getDb(), fRef = doc(db, 'founder_rewards', lower(username));
+  try {
+    await runTransaction(db, async (tx) => {
+      const f = await tx.get(fRef);
+      if (!f.exists() || f.data().uid !== user.uid) throw Object.assign(new Error('no-vault'), { code: 'kromi/no-vault' });
+      const cur = f.data().skinsEarned || [];
+      if (!cur.includes(skin)) tx.update(fRef, { skinsEarned: union(cur, [skin]), updatedAt: serverTimestamp() });
+    });
+    return true;
+  } catch { return false; }
 }

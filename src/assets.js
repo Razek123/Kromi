@@ -147,6 +147,8 @@ const DISPLAY = {
   barrelW: 110, barrelWDmg: 110, barrelWBroken: 110, geode: 110, geodeDmg: 110, geodeBroken: 110, urn: 110, urnDmg: 110, urnBroken: 110,
 };
 export const spriteUrl = (file) => BASE + file;
+// Recompensas de Fundador (Bóveda del Santuario, cierre de la Beta)
+export const FOUNDER_CHEST_URL = BASE + 'ui/founder_chest.webp', FOUNDER_BADGE_URL = BASE + 'ui/founder_badge.webp';
 
 export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (img: original, para el logo)
 // Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):
@@ -295,7 +297,8 @@ async function loadAtlas(name) {
 //   mythic-forms-atlas (las 6 Formas Míticas, npm run slice-option-a; su rainbow trae la boca medida).
 // v1.0 · Opción A: cero tintes, sin máscaras. Se guarda la imagen y cada aspecto se corta en canvases solo la
 // primera vez que se dibuja (memoria: un aspecto ≈ 1,5 MB, no quince).
-const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas'];
+// + los 2 Aspectos de Fundador de la Beta (skins/skin_proto, skins/skin_prisma01 · npm run slice-founder)
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01'];
 let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
@@ -331,10 +334,20 @@ export function aspectThumb(id) {
   try { aspectThumbs[id] = f.cv.toDataURL('image/webp', 0.9); } catch { return null; }
   return aspectThumbs[id];
 }
+// Un cuadro concreto de un aspecto como data URL (la Bóveda y el cierre de la Beta muestran a Kromi Prisma 01 feliz)
+const aspectFrames = {};
+export function aspectFrame(id, state = 'idle', i = 0) {
+  const k = `${id}:${state}:${i}`;
+  if (aspectFrames[k]) return aspectFrames[k];
+  const f = costumeAtlas(id)?.[state]?.[i];
+  if (!f) return null;
+  try { aspectFrames[k] = f.cv.toDataURL('image/webp', 0.92); } catch { return null; }
+  return aspectFrames[k];
+}
 // Imagen de un Aspecto para la UI: retrato dibujado (Épicos/Temporada) o el cuadro idle de su Forma Mítica
 export function aspectSrc(id) {
   const C = COSTUMES.find((c) => c.id === id);
-  if (C?.mythic) return aspectThumb(id) || '';
+  if (C?.mythic || C?.founder) return aspectThumb(id) || '';
   return BASE + portraitFile(id);
 }
 

@@ -76,14 +76,37 @@ service cloud.firestore {
     }
 
     // ---------- Recompensas de Fundador ----------
-    match /founder_rewards/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list, update, delete: if false;           // inmutables durante la Beta
-      allow create: if isActiveTester() && request.auth.uid == uid
+    // Dos claves en la misma colección:
+    //   {uid}            recompensas de la Beta Cerrada (onboarding, inmutables)
+    //   {usernameLower}  Bóveda de Fundadores de la Beta Final (vinculación de correo + skinsEarned)
+    match /founder_rewards/{key} {
+      allow get: if signedIn() && (request.auth.uid == key || resource == null || resource.data.uid == request.auth.uid);
+      allow list, delete: if false;
+      // Bóveda: crear con la vinculación (solo skin_proto/skin_prisma01, sin canjear) y solo sumar aspectos después
+      allow create: if isActiveTester() && key != request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'claimedInV1', 'skinsEarned', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && validUsername(request.resource.data.username)
+        && request.resource.data.username.lower() == key
+        && request.resource.data.isFounder == true
+        && request.resource.data.claimedInV1 == false
+        && request.resource.data.skinsEarned is list
+        && request.resource.data.skinsEarned.hasOnly(['skin_proto', 'skin_prisma01'])
+        && request.resource.data.updatedAt == request.time
+        && getAfter(usernamePath(key)).data.uid == request.auth.uid;
+      allow update: if isActiveTester() && key != request.auth.uid
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'email', 'skinsEarned', 'updatedAt'])
+        && request.resource.data.username.lower() == key
+        && request.resource.data.skinsEarned.hasAll(resource.data.skinsEarned)
+        && request.resource.data.skinsEarned.hasOnly(['skin_proto', 'skin_prisma01'])
+        && request.resource.data.updatedAt == request.time;
+      // Recompensas de la Beta Cerrada (clave = uid)
+      allow create: if isActiveTester() && request.auth.uid == key
         && noUsernameYet(tester())
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
         && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
-        && request.resource.data.uid == uid
+        && request.resource.data.uid == key
         && request.resource.data.email == myEmail()
         && validUsername(request.resource.data.username)
         && request.resource.data.usernameLower == request.resource.data.username.lower()
@@ -92,7 +115,20 @@ service cloud.firestore {
         && request.resource.data.claimedInOfficialLaunch == false
         && request.resource.data.unlockedAt == request.time
         && getAfter(testerPath()).data.username == request.resource.data.username
-        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == uid;
+        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == key;
+    }
+
+    // ---------- Perfil de Fundador (Beta Final) ----------
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, delete: if false;
+      allow create, update: if isActiveTester() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'createdAt', 'linkedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.isFounder == true
+        && validUsername(request.resource.data.username)
+        && request.resource.data.linkedAt == request.time
+        && getAfter(usernamePath(request.resource.data.username.lower())).data.uid == uid;
     }
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------

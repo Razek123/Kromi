@@ -4,6 +4,7 @@ import { BIOME, JARDIN } from './data/biomes.js';
 import { TINTERO, REINA } from './data/bosses.js';
 import { FORT_ENEMIES, LORD } from './data/fortress.js';
 export { WAVES } from './data/rooms.js';
+export { APP_STAGE, IS_BETA_FINAL, IS_PRODUCTION } from './appStage.js';
 // Etiqueta de versión visible en Ajustes (Beta pública)
 export const VERSION_LABEL = 'v3.2 Beta';
 
