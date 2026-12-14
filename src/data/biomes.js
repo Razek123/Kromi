@@ -38,11 +38,11 @@ export const PRADERA = {
   },
   // Plantilla de la arena de combate (Grietas, Asalto, Abismo, Jefe)
   arena: {
-    size: { w: 1440, h: 900, wall: 48 },
+    size: { w: 1320, h: 720, wall: 48 },   // Sala Completa: cabe entera en la pantalla horizontal (camera.js)
     seed: 777001,
     decor: { patches: 60, tufts: 360, flowers: 120 },
-    inkCorners: [[190, 230], [-190, 230], [190, -300], [-190, -300]],   // negativos = desde el borde derecho/inferior
-    walls: [[330, 290, 170], [-330, 290, 170], [330, 630, 170], [-330, 630, 170]],   // x, y, largo
+    inkCorners: [[180, 200], [-180, 200], [180, -210], [-180, -210]],   // negativos = desde el borde derecho/inferior
+    walls: [[320, 250, 160], [-320, 250, 160], [320, -250, 160], [-320, -250, 160]],   // x, y, largo
     bushes: [[130, 770, 0.9], [-130, 190, 0.9]],                                      // x, y, escala
   },
   // Enemigos del bioma (r = radio de colisión; sw = ancho del sprite relativo a r; base = pies bajo el centro × r)

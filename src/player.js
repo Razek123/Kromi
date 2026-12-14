@@ -13,14 +13,13 @@ import { run, perk } from './blessings.js';
 import { pas } from './passives.js';
 import { shoutText } from './reactions.js';
 import { burst, stamp, emit, haptic, sparkles, damageNumber, hitStop } from './fx.js';
-import { addShake, camera } from './camera.js';
-import { view } from './canvas.js';
+import { addShake, toWorldX, toWorldY } from './camera.js';
 import { clamp, damp, rand, pick } from './utils/math.js';
 import { makeKromiState, kromiMouth, tiltFor } from './render/kromi.js';
 import { animate, makeAnim, FLUID } from './animator.js';
 import { hasFluid } from './assets.js';
 import { collideProps } from './props.js';
-import { makeTrail, updateTrail, trailBurst, clearTrail, trailColors } from './trails.js';
+import { makeTrail, updateTrail, trailBurst, clearTrail, trailColors, trailReact } from './trails.js';
 import { mythicShotFx, mythicAmbient } from './aspectFx.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
 import { buddyFireMul } from './companions.js';
@@ -153,6 +152,8 @@ export function absorb(type, x, y) {
   sparkles(x, y, 3, 160);
   haptic(8);
   addRainbowCharge(PRISM.crystal);
+  // Polvo Estelar (Ámbar): destellos dorados y +1% extra de Rayo al absorber
+  if (trailReact(playerTrail, save.cos.trail, 'absorb', p.x, p.y)) addRainbowCharge(0.01);
   if (run.volatile) blast(p.x, p.y, 135, perk.volatileDmg(), c);   // Cristales Volátiles
 }
 
@@ -196,6 +197,7 @@ export function swallowInk(x, y, kind = 0) {
   haptic([10, 20, 30]);
   sfxSwallow();
   addCrystalShield();
+  trailReact(playerTrail, save.cos.trail, 'parry', p.x, p.y);   // Cristal Neón: destello prismático
   swallowHook?.(x, y, kind);
 }
 let shieldHook = null;         // shield.js: la cúpula del Escudo Prismático bloquea el golpe
@@ -268,7 +270,8 @@ function startDash(mx, my, mag) {
   if (run.evo_solar_comet) launchComet(p.x + dx * p.r, p.y + dy * p.r, dx, dy);   // Cometa Solar
   for (const c of RAINBOW) burst(p.x, p.y, c, 2, 180, { size: 4 });
   burst(p.x, p.y, '#ffffff', 1, 0, { kind: 2, size: 50, life: 0.25 });
-  trailBurst(playerTrail, save.cos.trail, p.x, p.y + p.r * 0.35);   // destello de la Estela de Luz
+  trailBurst(playerTrail, save.cos.trail, p.x, p.y + p.r * 0.35);
+  trailReact(playerTrail, save.cos.trail, 'dash', p.x, p.y);   // Fuego Solar: micro-chispas   // destello de la Estela de Luz
 }
 
 // v1.0 — Ulti en 2 tiempos: Kromi inhala 140 ms (anticipación, cuadro inhale) y el Rayo sale al terminar,
@@ -390,7 +393,7 @@ export function updatePlayer(dt, active, time) {
   } else if (held) {
     fireHeld = ready;
   } else if (active && M.on && !input.usingTouch && !(p.autoFire && !M.down)) {   // con [AUTO], el mouse apunta solo al hacer clic
-    const wx = camera.x + M.x / view.scale - view.w / 2, wy = camera.y + M.y / view.scale - view.h / 2;
+    const wx = toWorldX(M.x), wy = toWorldY(M.y);
     const dx = wx - p.x, dy = wy - p.y, d = Math.hypot(dx, dy);
     if (d > 8) { p.aimX = dx / d; p.aimY = dy / d; manual = true; }
     fireHeld = M.down;

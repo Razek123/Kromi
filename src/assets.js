@@ -46,7 +46,17 @@ const MANIFEST = {
   doorAlchemy: 'adventure/door_alchemy.webp', doorForge: 'adventure/door_forge.webp',
   doorTreasure: 'adventure/door_treasure.webp', doorElite: 'adventure/door_elite.webp',
   doorBoss: 'adventure/map_boss_node.webp', doorStage: 'adventure/map_stage_node.webp',
+  // v1.0 · Pulido Isaac (npm run slice-isaac): arcos del Muro Norte y pilares/rompibles exclusivos por mundo
+  archAlchemy: 'adventure/door_alchemy_arch.webp', archForge: 'adventure/door_forge_arch.webp',
+  archTreasure: 'adventure/door_treasure_arch.webp', archElite: 'adventure/door_elite_arch.webp',
+  pillarMoss: 'props/pillar_stone_moss.webp', pillarCrystal: 'props/pillar_crystal.webp', pillarObsidian: 'props/pillar_obsidian.webp',
+  barrelW: 'props/barrel_wood.webp', barrelWDmg: 'props/barrel_wood_dmg.webp', barrelWBroken: 'props/barrel_wood_broken.webp',
+  geode: 'props/geode_crystal.webp', geodeDmg: 'props/geode_crystal_dmg.webp', geodeBroken: 'props/geode_crystal_broken.webp',
+  urn: 'props/urn_obsidian.webp', urnDmg: 'props/urn_obsidian_dmg.webp', urnBroken: 'props/urn_obsidian_broken.webp',
 };
+// Suelo ilustrado de la arena del Mundo 3 (losas de basalto, grietas de lava y rejas): world.js lo hornea en los chunks
+export const W3_FLOOR_URL = import.meta.env.BASE_URL + 'assets/maps/world3-floor.webp';
+export let w3Floor = null;
 export const LOGO_URL = import.meta.env.BASE_URL + 'assets/logo-cartoon.webp';
 export const ESSENCE_URL = BASE + 'item_essence.webp';
 // Ilustraciones que se usan en el DOM (cartas, Alquimia, botón de Dash). Si una falta,
@@ -118,6 +128,9 @@ const DISPLAY = {
   barrelBroken: 80, heart: 40,
   crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
   doorAlchemy: 96, doorForge: 96, doorTreasure: 96, doorElite: 96, doorBoss: 120, doorStage: 96,
+  archAlchemy: 230, archForge: 230, archTreasure: 230, archElite: 230,
+  pillarMoss: 200, pillarCrystal: 200, pillarObsidian: 200,
+  barrelW: 110, barrelWDmg: 110, barrelWBroken: 110, geode: 110, geodeDmg: 110, geodeBroken: 110, urn: 110, urnDmg: 110, urnBroken: 110,
 };
 export const spriteUrl = (file) => BASE + file;
 
@@ -452,7 +465,9 @@ export async function loadAssets(pixelRatio) {
   const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadPuff(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
   const vfxP = loadBeamVfx(pr);
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
+  const floorP = loadImage(W3_FLOOR_URL).then((img) => { w3Floor = img ? downscale(img, Math.round(1600 * Math.min(1.5, pr))) : null; });
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));
+  await floorP;
   await logoP;
   await atlasP;
   await vfxP;

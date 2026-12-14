@@ -1,7 +1,7 @@
 // v1.0 Campaña Parte 2 — Bifurcación roguelite de 2 puertas entre salas + minimapa de etapa.
-// Al despejar una sala intermedia aparecen 2 Puertas de Ruta arriba de la arena (Alquimia, Forja, Tesoro o
-// Élite, data/stages.js → DOORS). Kromi elige caminando hacia una; antes de la sala final aparece 1 sola
-// Puerta Monumental. Sala de Tesoro: cofres de Esencia que se abren al tocarlos.
+// Pulido Isaac: al despejar una sala intermedia, 2 arcos se empotran en el MURO NORTE (izquierda y derecha,
+// simétricos) con solo una etiqueta corta: ALQUIMIA · FORJA · TESORO · ÉLITE (data/stages.js → DOORS). Kromi
+// elige caminando hacia uno y entra hacia el norte; antes de la sala final aparece 1 sola Puerta Monumental. Sala de Tesoro: cofres de Esencia que se abren al tocarlos.
 // Minimapa: ● — ● — ◉ — ○ — 👑 arriba al centro 2.5 s al cambiar de sala (y en la Pausa).
 import { DOORS, FINAL_DOOR, DOOR_IDS, DOOR_REWARD } from './data/stages.js';
 import { ROOM_INFO } from './data/rooms.js';
@@ -10,15 +10,18 @@ import { OUT, floorShadow } from './render/toon.js';
 import { OUTLINE_W, RAINBOW } from './config.js';
 import { sprites, spriteUrl, ADV_ICON } from './assets.js';
 import { player } from './player.js';
-import { label } from './events.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { dropCoins } from './loot.js';
 import { addShake } from './camera.js';
 import { sfxFanfare, sfxChest } from './audio.js';
-import { doorSpots, safeRowY } from './arenaLayouts.js';
+import { safeRowY } from './arenaLayouts.js';
 import { area } from './world.js';
 
 const PICK_R = 66;
+// Arcos del Muro Norte: la base queda dentro de la sala, el arco sube sobre el muro (camera.js encuadra ese margen)
+export const ARCH = { h: 138, base: 62, gap: 250, top: 36 };
+const ARCH_SPR = { alchemy: 'archAlchemy', forge: 'archForge', treasure: 'archTreasure', elite: 'archElite' };
+const FINAL_TAG = { boss: 'JEFE', miniboss: 'MINI-JEFE', intense: 'DESAFÍO' };
 const mk = () => ({ kind: 'door', on: false, id: '', final: '', x: 0, y: 0, t: 0, sortY: 0, chosen: false, fade: 0, pickT: 0, armed: false });
 export const doors = [mk(), mk()];
 let picked = null;
@@ -39,12 +42,12 @@ export function rollDoors(weights, last) {
 
 // ids: 2 tipos de puerta, o [] con final = tipo de la sala final (Puerta Monumental)
 export function placeDoors(ids, final = '') {
-  const spots = doorSpots(final ? 1 : 2, player.y);
+  const y = area.wall + ARCH.base, cx = area.w / 2;
+  const xs = final ? [cx] : [cx - ARCH.gap, cx + ARCH.gap];
   doors.forEach((d, i) => {
-    const sp = spots[i];
-    if (!sp) { d.on = false; return; }
-    Object.assign(d, mk(), { on: true, id: final ? '' : ids[i], final, x: sp[0], y: sp[1], sortY: sp[1], t: i * 0.6 });
-    sparkles(d.x, d.y - 90, 5, 180);
+    if (xs[i] == null) { d.on = false; return; }
+    Object.assign(d, mk(), { on: true, id: final ? '' : ids[i], final, x: xs[i], y, sortY: y - 30, t: i * 0.6, rise: 0 });
+    sparkles(d.x, d.y - 70, 5, 180);
   });
   picked = null;
 }
@@ -56,6 +59,7 @@ export function updateDoors(dt) {
   for (const d of doors) {
     if (!d.on) continue;
     d.t += dt;
+    d.rise = Math.min(1, d.rise + dt * 2.4);   // el arco «emerge» del muro
     if (d.chosen) { d.pickT += dt; if (d.pickT > 1.4) d.on = false; }
     else if (picked) { d.fade += dt; if (d.fade > 0.6) d.on = false; }
     else if (!player.dead) {
@@ -63,16 +67,16 @@ export function updateDoors(dt) {
       if (!d.armed) { if (dist > PICK_R + 30) d.armed = true; }
       else if (dist < (d.final ? PICK_R * 1.25 : PICK_R)) { d.chosen = true; picked = d.final ? 'final' : d.id; now = picked; absorb(d); }
     }
-    // Absorción: Kromi es atraído suavemente al centro de la puerta elegida
-    if (d.chosen && d.pickT < 0.8) { player.x += (d.x - player.x) * Math.min(1, dt * 6); player.y += (d.y + 8 - player.y) * Math.min(1, dt * 6); }
+    // Entrada: Kromi camina dentro del arco, hacia el norte
+    if (d.chosen && d.pickT < 0.8) { player.x += (d.x - player.x) * Math.min(1, dt * 6); player.y += (d.y - 34 - player.y) * Math.min(1, dt * 4); player.facing = 1; player.aimX = 0; player.aimY = -1; }
   }
   return now;
 }
 function absorb(d) {
   const c = d.final ? '#FFD23F' : DOORS[d.id].color;
-  for (const col of RAINBOW) burst(d.x, d.y - 80, col, 3, 280, { size: 5, life: 0.7 });
-  burst(d.x, d.y - 80, c, 14, 320, { size: 6, life: 0.8 });
-  burst(d.x, d.y - 80, '#ffffff', 1, 0, { kind: 2, size: 160, life: 0.5 });
+  for (const col of RAINBOW) burst(d.x, d.y - 60, col, 3, 280, { size: 5, life: 0.7 });
+  burst(d.x, d.y - 60, c, 14, 320, { size: 6, life: 0.8 });
+  burst(d.x, d.y - 60, '#ffffff', 1, 0, { kind: 2, size: 160, life: 0.5 });
   addShake(0.3);
   haptic([20, 30, 60]);
   sfxFanfare(true);
@@ -126,49 +130,58 @@ export function drawTChest(ctx, c) {
   ctx.restore();
 }
 
-// ---------- Dibujo de puertas ----------
-export function drawDoorShadow(ctx, d) { if (d.on) floorShadow(ctx, d.x, d.y, d.final ? 74 : 58, d.final ? 19 : 15); }
+// ---------- Dibujo de puertas (arcos del Muro Norte) ----------
+export function drawDoorShadow(ctx, d) {
+  if (!d.on) return;
+  const D = d.final ? FINAL_DOOR[d.final] || FINAL_DOOR.boss : DOORS[d.id];
+  ctx.save();   // resplandor del umbral en el piso (en vez de sombra: la puerta está en el muro)
+  ctx.globalAlpha = (d.rise || 0) * (0.28 + 0.14 * Math.sin(d.t * 4)) * (d.chosen ? 1.6 : 1);
+  ctx.fillStyle = D?.color || '#FFD23F';
+  ctx.beginPath(); ctx.ellipse(d.x, d.y + 6, d.final ? 70 : 56, d.final ? 20 : 16, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
 export function drawDoor(ctx, d) {
   if (!d.on) return;
   const F = d.final ? FINAL_DOOR[d.final] || FINAL_DOOR.boss : null, D = F || DOORS[d.id];
   if (!D) return;
-  const alpha = d.chosen ? Math.max(0, 1 - Math.max(0, d.pickT - 0.5) * 1.6) : Math.max(0, 1 - d.fade * 1.8);
+  const alpha = d.chosen ? Math.max(0, 1 - Math.max(0, d.pickT - 0.6) * 1.6) : Math.max(0, 1 - d.fade * 1.8);
   if (alpha <= 0) return;
-  const t = d.t, x = d.x, y = d.y, big = d.final ? 1.3 : 1;
-  const grow = d.chosen ? 1 + Math.min(1, d.pickT * 2.5) * 0.15 : 1;
-  const H = 150 * big * grow, Wd = 104 * big * grow, top = y - H;
+  const big = d.final ? 1.18 : 1, rise = 1 - Math.pow(1 - (d.rise ?? 1), 3);
+  const pulse = d.chosen ? 1 + Math.min(1, d.pickT * 2.5) * 0.08 : 1;
+  const H = ARCH.h * big * pulse * (0.6 + 0.4 * rise), x = d.x, y = d.y + 4;
+  const s = sprites[d.final ? 'archElite' : ARCH_SPR[d.id]];
   ctx.save();
-  ctx.globalAlpha = alpha * (0.35 + 0.2 * Math.sin(t * 4));
-  ctx.fillStyle = D.color;
-  ctx.beginPath(); ctx.ellipse(x, y, PICK_R * 1.2 * big, PICK_R * 0.42 * big, 0, 0, TAU); ctx.fill();
-  ctx.globalAlpha = alpha;
-  // Arco de piedra con el interior de luz del color de la puerta
-  ctx.lineWidth = OUTLINE_W * 1.3; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
-  ctx.fillStyle = d.final ? '#6B5A3A' : '#5A4F7A';
-  ctx.beginPath(); ctx.moveTo(x - Wd / 2, y); ctx.lineTo(x - Wd / 2, top + Wd / 2); ctx.arc(x, top + Wd / 2, Wd / 2, Math.PI, 0); ctx.lineTo(x + Wd / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-  const iw = Wd * 0.72;
-  const g = ctx.createLinearGradient(0, top, 0, y);
-  g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.45, D.color); g.addColorStop(1, D.color);
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.moveTo(x - iw / 2, y - 4); ctx.lineTo(x - iw / 2, top + Wd / 2 + 6); ctx.arc(x, top + Wd / 2 + 6, iw / 2, Math.PI, 0); ctx.lineTo(x + iw / 2, y - 4); ctx.closePath(); ctx.fill();
-  // Remolino de luz interior
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 4;
-  for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse(x, top + H * 0.55, iw * (0.32 - i * 0.12), H * (0.26 - i * 0.08), t * (1.6 + i), 0, TAU * 0.6); ctx.stroke(); }
-  if (d.final) {   // remates dorados de la Puerta Monumental
-    ctx.fillStyle = '#FFD23F'; ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT;
-    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(x + sx * Wd / 2, top + Wd / 2 - 4, 10, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.globalAlpha = alpha * rise;
+  if (s) {
+    const W = H * s.aspect;
+    ctx.drawImage(s.cv, x - W / 2, y - H, W, H);
+    if (d.chosen) {   // destello blanco al cruzar
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.max(0, 0.5 - d.pickT * 0.5);
+      ctx.drawImage(s.cv, x - W / 2, y - H, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  } else {
+    // Respaldo: arco de piedra con luz del color de la puerta
+    const Wd = H * 0.7, top = y - H;
+    ctx.lineWidth = OUTLINE_W * 1.3; ctx.strokeStyle = OUT; ctx.fillStyle = '#5A4F7A';
+    ctx.beginPath(); ctx.moveTo(x - Wd / 2, y); ctx.lineTo(x - Wd / 2, top + Wd / 2); ctx.arc(x, top + Wd / 2, Wd / 2, Math.PI, 0); ctx.lineTo(x + Wd / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = D.color;
+    ctx.beginPath(); ctx.moveTo(x - Wd * 0.36, y - 4); ctx.lineTo(x - Wd * 0.36, top + Wd / 2 + 6); ctx.arc(x, top + Wd / 2 + 6, Wd * 0.36, Math.PI, 0); ctx.lineTo(x + Wd * 0.36, y - 4); ctx.closePath(); ctx.fill();
   }
-  // Emblema flotante
-  const key = d.final ? (d.final === 'boss' || d.final === 'miniboss' ? 'doorBoss' : 'doorStage') : D.sprite;
-  const s = sprites[key], es = (d.final ? 84 : 66) + Math.sin(t * 2.6) * 3, ey = top - es * 0.35 + Math.sin(t * 2.2) * 5;
-  if (s) ctx.drawImage(s.cv, x - es / 2, ey - es / 2, es, es);
-  else {
-    ctx.font = `${Math.round(es * 0.6)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-    ctx.fillText(D.icon, x, ey);
-  }
-  if (!d.chosen && !picked) label(ctx, D, x, y + 34);
+  if (!d.chosen && !picked && rise > 0.6) tag(ctx, d.final ? FINAL_TAG[d.final] || 'JEFE' : D.name.toUpperCase(), x, y + 20, D.color);
   ctx.restore();
+}
+// Etiqueta limpia bajo el arco: una sola palabra, tipografía pequeña con contorno (sin descripciones)
+function tag(ctx, txt, x, y, c) {
+  ctx.font = '900 15px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(txt).width + 20;
+  ctx.fillStyle = 'rgba(35,33,54,0.82)';
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 11, w, 22, 11); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(txt, x, y + 1);
 }
 
 // ---------- Minimapa de la etapa ----------

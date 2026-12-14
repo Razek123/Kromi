@@ -23,6 +23,14 @@ export const BARREL = { hp: 18, breakT: 0.25, heal: 0.25, essence: 5 };
 export const DROPS = { heart: 0.25, essence: 0.40 };   // el resto (35 %): astillas de pintura
 const WOOD = ['#8A5A35', '#B07A4A', '#5E3B22'];
 const OBSIDIAN = ['#2A2740', '#4A496A', '#FFB82E'];
+const GEODE = ['#BDEFFF', '#B79CFF', '#FFFFFF'];
+// Rompibles exclusivos por mundo (Pulido Isaac): madera (M1) · Geoda de Cristal (M2) · Urna de Obsidiana (M3)
+const SKIN = {
+  wood: { s: ['barrelW', 'barrelWDmg', 'barrelWBroken'], chips: WOOD, k: [1, 1.03, 0.9] },
+  geode: { s: ['geode', 'geodeDmg', 'geodeBroken'], chips: GEODE, k: [1.08, 1.03, 0.92] },
+  urn: { s: ['urn', 'urnDmg', 'urnBroken'], chips: OBSIDIAN, k: [1, 1, 0.9] },
+};
+const chipsOf = (p) => (SKIN[p.skin] || SKIN.wood).chips;
 const MAX_HEARTS = 8;
 
 export const hearts = [];   // Corazones de Gelatina en el piso: { kind:'heart', x, y, z, vz, t, sortY }
@@ -57,22 +65,24 @@ export function damageBarrel(p, dmg, dirX = 0, dirY = 0) {
   p.hitT = 0.18;
   p.kickX = dirX * 4; p.kickY = dirY * 2;
   if (p.hp <= 0) breakBarrel(p);
-  else { sfxBarrelHit(); burst(p.x, p.y - p.h * 0.5, pick(p.obs ? OBSIDIAN : WOOD), 3, 120, { size: 3, life: 0.25 }); }
+  else { sfxBarrelHit(); burst(p.x, p.y - p.h * 0.5, pick(chipsOf(p)), 3, 120, { size: 3, life: 0.25 }); if (p.skin === 'urn') burst(p.x, p.y - p.h * 0.45, '#FFB82E', 2, 90, { size: 3, life: 0.35, up: 40 }); }
 }
 
 // Barril de Obsidiana (solo Mundo 3): el cuadro "smashed" se ve un poco más antes de desvanecerse
 const OBS_BREAK_T = 0.5;
-const breakTime = (p) => (p.obs && w3Props?.obsidian_barrel ? OBS_BREAK_T : BARREL.breakT);
+const breakTime = (p) => (p.skin === 'urn' || p.skin === 'geode' ? OBS_BREAK_T : BARREL.breakT);
 
 function breakBarrel(p) {
   p.breakT = p.breakDur = breakTime(p);
   p.colR = 0;           // ya no bloquea ni frena disparos
   const cx = p.x, cy = p.y - p.h * 0.45;
   // Astillas de madera + pintura de colores
-  const chips = p.obs ? OBSIDIAN : WOOD;
+  const chips = chipsOf(p);
   burst(cx, cy, chips[0], 8, 260, { size: 5, life: 0.5 });
   burst(cx, cy, chips[1], 6, 220, { size: 4, life: 0.45 });
   for (const c of RAINBOW) burst(cx, cy, c, 2, 200, { size: 4 });
+  if (p.skin === 'geode') { burst(cx, cy, '#FFFFFF', 1, 0, { kind: 2, size: 90, life: 0.3 }); sparkles(cx, cy, 4, 200); burst(cx, cy, '#8FE3FF', 8, 320, { size: 4.5, life: 0.55, kind: 1 }); }
+  if (p.skin === 'urn') { burst(cx, cy, '#FF7A1A', 8, 240, { size: 4, life: 0.6, up: 60 }); burst(cx, cy, '#120E1E', 10, 200, { size: 6, life: 0.7 }); }
   for (let i = 0; i < 5; i++) {
     const a = rand(0, TAU), d = rand(6, 34);
     splash(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d * 0.6, rand(10, 20), pick(RAINBOW));
@@ -147,22 +157,22 @@ function collectHeart(pl, h) {
 
 export function clearHearts() { hearts.length = 0; }
 
-// Coloca n barriles en la arena (lejos de Kromi, muros y otros props)
-// obsidian: en la Fortaleza (Mundo 3) los barriles son de obsidiana (solo cambia el aspecto)
-export function spawnArenaBarrels(n, obsidian = false) {
-  const M = area.wall + 80;
+// Coloca n rompibles en la arena (lejos de Kromi, muros y otros props). skin: 'wood' (M1) · 'geode' (M2) · 'urn' (M3)
+// Zona prohibida: la franja del Muro Norte (ahí se empotran las puertas) y el punto de aparición de Kromi.
+export function spawnArenaBarrels(n, skin = 'wood') {
+  const M = area.wall + 80, top = area.wall + 210, sx = area.w / 2, sy = area.h - 160;
   let placed = 0;
   for (let i = 0; i < 80 && placed < n; i++) {
-    const x = rand(M, area.w - M), y = rand(M + 40, area.h - M);
-    if (Math.hypot(x - player.x, y - player.y) < 180) continue;
+    const x = rand(M, area.w - M), y = rand(top, area.h - M);
+    if (Math.hypot(x - player.x, y - player.y) < 180 || Math.hypot(x - sx, y - sy) < 200) continue;
     if (hitsWall(x, y, 50) || hitsProp(x, y, 46)) continue;
     // en grupitos de 1–3 para que se lean como "decorado" y no como obstáculos sueltos
     const k = Math.min(n - placed, 1 + ((Math.random() * 3) | 0));
     for (let j = 0; j < k; j++) {
       const px = x + (j - (k - 1) / 2) * 44 + rand(-5, 5), py = y + (j % 2) * 20;
-      if (hitsWall(px, py, 30) || hitsProp(px, py, 26)) continue;
+      if (py < top || hitsWall(px, py, 30) || hitsProp(px, py, 26) || Math.hypot(px - sx, py - sy) < 200) continue;
       const b = ensure(makeProp('barrel', px, py, rand(0.95, 1.1)));
-      if (obsidian) b.obs = true;
+      b.skin = SKIN[skin] ? skin : 'wood';
       props.push(b);
       placed++;
     }
@@ -194,8 +204,30 @@ function drawObsidianBarrel(ctx, p) {
   return true;
 }
 
+// Rompible con sus 3 estados ilustrados: intacto → dañado (tras el primer golpe) → roto (pop y se desvanece)
+function drawSkinned(ctx, p) {
+  const S = SKIN[p.skin || 'wood'], broken = p.breakT > 0, st = broken ? 2 : p.hp < BARREL.hp ? 1 : 0;
+  const s = sprites[S.s[st]] || sprites[S.s[0]];
+  if (!s) return false;
+  let ox = 0, sc = 1;
+  if (p.hitT > 0) ox = Math.sin(p.hitT * 90) * 3 * (p.hitT / 0.18) + (p.kickX || 0) * (p.hitT / 0.18);
+  ctx.save();
+  if (broken) {
+    const D = p.breakDur || BARREL.breakT, u = 1 - p.breakT / D;
+    sc = 1 + 0.15 * Math.sin(Math.min(1, u * 2.5) * Math.PI);
+    ctx.globalAlpha = u < 0.5 ? 1 : 1 - (u - 0.5) / 0.5;
+  }
+  const H = p.w * 1.18 * S.k[st], W = H * s.aspect;
+  ctx.translate(p.x + ox, p.y + 2);
+  ctx.scale(sc, sc);
+  ctx.drawImage(s.cv, -W / 2, -H, W, H);
+  ctx.restore();
+  return true;
+}
+
 export function drawBarrel(ctx, p) {
-  if (p.obs && drawObsidianBarrel(ctx, p)) return;
+  if (drawSkinned(ctx, p)) return;
+  if (p.skin === 'urn' && drawObsidianBarrel(ctx, p)) return;
   const broken = p.breakT > 0;
   const s = broken ? sprites.barrelBroken || sprites.barrel : sprites.barrel;
   ctx.save();

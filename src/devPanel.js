@@ -107,16 +107,17 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
   for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(b); };
 }
 
-// Chip DEV en partida (arriba a la izquierda, bajo la vida: lejos de los sticks y del cartel de sala): visible solo fuera del Santuario
-let chip = null;
-// inPlay(): true solo durante una partida (no en título, intro ni Santuario)
-export function initDevChip(inPlay = () => true) {
+// Menú DEV en partida (Pulido Isaac: fuera del HUD de combate). Aparece SOLO con la Pausa abierta, o con el
+// atajo de teclado ` (o F2) en local. Pantalla de combate limpia.
+let chip = null, forced = false;
+// inPlay(): true solo durante una partida · paused(): la Pausa está abierta
+export function initDevChip(inPlay = () => true, paused = () => false) {
   if (!LOCAL_DEV || chip) return;
   chip = document.createElement('div');
   chip.id = 'dev-chip';
   chip.className = 'hidden';
-  chip.innerHTML = '<button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button><button type="button" data-c="doors">🚪 PUERTAS</button>';
-  chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 78 + env(safe-area-inset-top))';   // bajo la píldora de sala y el combo
+  chip.innerHTML = '<b>🛠 DEV</b><button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button><button type="button" data-c="doors">🚪 PUERTAS</button>';
+  chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 8 + env(safe-area-inset-top))';
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());
   chip.onclick = (e) => {
@@ -130,8 +131,9 @@ export function initDevChip(inPlay = () => true) {
       if (l) { l.invul = false; damageEnemy(l, l.max * 0.15, 0, 1, { quiet: true }); }
     }
   };
+  addEventListener('keydown', (e) => { if (e.key === '`' || e.key === 'F2') { forced = !forced; e.preventDefault(); } });
   setInterval(() => {
     const lobby = document.getElementById('lobby');
-    chip.classList.toggle('hidden', !inPlay() || !lobby || !lobby.classList.contains('hidden'));
-  }, 500);
+    chip.classList.toggle('hidden', !inPlay() || !lobby || !lobby.classList.contains('hidden') || !(paused() || forced));
+  }, 250);
 }

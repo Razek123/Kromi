@@ -6,7 +6,7 @@ import { WORLD, ARENA, COLORS, OUTLINE_W } from './config.js';
 import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/math.js';
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
-import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
+import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites, w3Floor } from './assets.js';
 import { BIOME, fromEdge, mapPt } from './data/biomes.js';
 
 const CH = 256;
@@ -421,7 +421,11 @@ function buildChunk(i, j) {
   const b = M.bins[j * M.cols + i];
   const deco = b.deco;
   const ground = groundTile();
-  if (ground) {
+  if (obsidianSkin() && w3Floor) {
+    // Mundo 3: suelo ilustrado de basalto y lava estirado a la sala completa (se hornea una vez por chunk)
+    c.fillStyle = '#161426'; c.fillRect(x0, y0, CH, CH);
+    c.drawImage(w3Floor, 0, 0, M.w, M.h);
+  } else if (ground) {
     // Suelo pintado: patrón anclado al origen del mundo (sin costuras entre chunks)
     c.fillStyle = tilePattern(c, ground, groundSize());
     c.fillRect(x0, y0, CH, CH);

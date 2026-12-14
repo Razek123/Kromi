@@ -4,7 +4,7 @@
 // bloqueado), Kromi con su Aspecto y su Estela de pie en el nodo elegido (camina dando saltitos hasta el que
 // toques, con la cámara siguiéndolo) y una tarjeta compacta con ¡EXPLORAR!.
 // Kromi se dibuja en un canvas fijo del tamaño de la pantalla (no del mapa entero): poca memoria y 60 FPS.
-import { STAGES, STAGE_IDS, NODE_POS, PATH_BEND, MAP_ASPECT, WORLDS, stageById, stageIndex } from './data/stages.js';
+import { STAGES, STAGE_IDS, NODE_POS, PATH_BEND, PATH_VIA, LANDMARKS, MAP_ASPECT, WORLDS, stageById, stageIndex } from './data/stages.js';
 import { WORLD_MAP_URL, ADV_ICON, imgOr, hasFluid } from './assets.js';
 import { drawKromi, makeKromiState } from './render/kromi.js';
 import { animate } from './animator.js';
@@ -35,12 +35,29 @@ const SEG_N = 18;
 const segs = [];   // segs[k]: puntos de STAGES[k] → STAGES[k+1]
 for (let k = 0; k < STAGES.length - 1; k++) {
   const [ax, ay] = NODE_POS[STAGES[k].id], [bx, by] = NODE_POS[STAGES[k + 1].id], [ox, oy] = PATH_BEND[STAGES[k + 1].id] || [0, 0];
+  const via = PATH_VIA[STAGES[k + 1].id];
+  if (via) { segs.push(viaSeg([[ax, ay], ...via, [bx, by]])); continue; }
   const cx = (ax + bx) / 2 + ox, cy = (ay + by) / 2 + oy, pts = [];
   for (let i = 0; i <= SEG_N; i++) {
     const t = i / SEG_N, u = 1 - t;
     pts.push([u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by]);
   }
   segs.push({ pts, d: `M${ax} ${ay}Q${cx} ${cy} ${bx} ${by}`, mid: pts[SEG_N >> 1] });
+}
+
+// Tramo largo por puntos de paso: Catmull-Rom muestreado (la línea SVG es la polilínea de esas muestras)
+function viaSeg(P) {
+  const pts = [];
+  for (let s = 0; s < P.length - 1; s++) {
+    const p0 = P[Math.max(0, s - 1)], p1 = P[s], p2 = P[s + 1], p3 = P[Math.min(P.length - 1, s + 2)];
+    for (let i = s ? 1 : 0; i <= 8; i++) {
+      const t = i / 8, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+      pts.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  const d = 'M' + pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L');
+  return { pts, d, mid: pts[pts.length >> 1] };
 }
 
 // ---------- Estado ----------
@@ -67,7 +84,8 @@ function build() {
   }).join('');
   const paths = segs.map((g, k) => `<path class="seg" data-k="${k}" d="${g.d}"/>`).join('');
   const locks = segs.map((g, k) => `<span class="wm-lock" data-k="${k}" style="left:${g.mid[0]}%;top:${g.mid[1]}%">🔒</span>`).join('');
-  const labels = Object.entries(WORLDS).map(([n, W]) => `<span class="wm-world" style="left:${W.labelX}%;--wc:${W.color}"><small>MUNDO ${n}</small>${W.name}</span>`).join('');
+  const marks = LANDMARKS.map((L) => `<span class="wm-mark" style="left:${L.x}%;top:${L.y}%;--wc:${L.c}">${L.name}</span>`).join('');
+  const labels = marks + Object.entries(WORLDS).map(([n, W]) => `<span class="wm-world" style="left:${W.labelX}%;--wc:${W.color}"><small>MUNDO ${n}</small>${W.name}</span>`).join('');
   root.innerHTML = `
     <div class="wm-scroll"><div class="wm-map">
       <img class="wm-img" src="${WORLD_MAP_URL}" alt="" draggable="false">
@@ -254,14 +272,22 @@ function paintCard() {
   }
   el.card.querySelector('.wc-st').textContent = MASTERY_LV[sel].txt || '';
   paintPrep(S.id);
-  // La tarjeta se acomoda del lado contrario a Kromi para no tapar su nodo
-  el.card.classList.toggle('right', px(NODE_POS[S.id][0]) < innerWidth * 0.5);
+  cardSide(true);
+}
+// La tarjeta se acomoda del lado contrario al nodo elegido (nodo en la mitad derecha → tarjeta a la izquierda).
+// Se reevalúa cada cuadro porque la cámara del mapa se desplaza; margen de histéresis para que no titile.
+let cardRight = null;
+function cardSide(force) {
+  if (!M.sel || !el.card) return;
+  const x = px(NODE_POS[M.sel][0]), mid = innerWidth * 0.5, h = force ? 0 : innerWidth * 0.06;
+  const want = cardRight === null || force ? x < mid : cardRight ? x < mid + h : x < mid - h;
+  if (want !== cardRight) { cardRight = want; el.card.classList.toggle('right', want); }
 }
 
 // Preparación Recomendada de los nodos de jefe (bloqueo suave: solo avisa, nunca impide entrar)
 const PREP = {
   '1-3': () => [['Escudo Prismático', save.pshield], ['1 Reacción Nv. 2', reactionsAtLeast(2) >= 1]],
-  '2-3': () => [['Violeta o Esmeralda', save.violet || save.emerald], ['2 Reacciones Nv. 2', reactionsAtLeast(2) >= 2], ['Maestría de Parry', parryUnlocked() && save.parries >= 10]],
+  '2-3': () => [['Violeta o Esmeralda', save.violet || save.emerald], ['2 Reacciones Nv. 2', reactionsAtLeast(2) >= 2], [`Parry (${Math.min(save.parries || 0, 10)}/10)`, parryUnlocked() && save.parries >= 10]],
   '3-3': () => [['Los 5 colores', save.violet && save.emerald], ['Escudo Nv. 2+', save.pshield && (save.upgrades.shield || 0) >= 2], ['1 Reacción Nv. 3', reactionsAtLeast(3) >= 1]],
 };
 function paintPrep(id) {
@@ -328,6 +354,7 @@ function update(dt) {
     const target = clamp((M.kx / 100) * mapW - innerWidth / 2, 0, mapW - innerWidth);
     el.scroll.scrollLeft += (target - el.scroll.scrollLeft) * Math.min(1, dt * 4);
   }
+  cardSide(false);
   const x = px(M.kx), y = py(M.ky);
   p.x = x; p.y = y - p.r * 0.74 - M.z;
   updateTrail(M.trail, dt, save.cos.trail, x - p.facing * p.r * 0.3, y - p.r * 0.2 - M.z * 0.5, speed, false);

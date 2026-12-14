@@ -14,7 +14,7 @@ import { spawnArenaBarrels, clearHearts } from './barrels.js';
 import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex } from './rooms.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
 import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY } from './arenaLayouts.js';
-import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml } from './roomChoice.js';
+import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml, ARCH } from './roomChoice.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
 import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
 import { startBossCine, updateBossCine, cancelBossCine } from './bossIntro.js';
@@ -31,7 +31,9 @@ import { clearProjectiles } from './projectiles.js';
 import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
 import { player, revivePlayer, addRainbowCharge } from './player.js';
 import { applyUpgrades } from './upgrades.js';
-import { camera, snapCamera, addShake } from './camera.js';
+import { introFoe } from './foeIntro.js';
+import { beastName } from './codex.js';
+import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, setBossPair } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
@@ -57,7 +59,6 @@ import { discoverFragment } from './lore.js';
 import { sfxFanfare, sfxRoar, sfxBossImpact } from './audio.js';
 import { drawBossGround } from './boss.js';
 import { drawQueenGround, drawQueenFx, clearQueenExtras } from './queen.js';
-import { view } from './canvas.js';
 import { input, releaseAll } from './input.js';
 import { OUT } from './render/toon.js';
 
@@ -90,6 +91,8 @@ function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map
 function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
+// Rompibles exclusivos por mundo: barril de madera (M1) · Geoda de Cristal (M2) · Urna de Obsidiana (M3)
+const breakSkin = () => (isFortress() ? 'urn' : isGarden() ? 'geode' : 'wood');
 const roomBoss = () => (isFortress() ? LORD : isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
 const FOE_TYPES = ['bruto', 'manchador', 'prismato', 'gotero', 'escudero_bisel', 'tejedor_cromatico', 'cazador_relampago'];
 function waveDef(i) {
@@ -110,8 +113,8 @@ const queue = [];    // enemigos por aparecer: { type, x, y, delay, puddle }
 let worldSnap = null;
 const PUDDLE = 0.6;
 
-const screenX = () => (player.x - camera.x + view.w / 2) * view.scale;
-const screenY = () => (player.y - camera.y + view.h / 2) * view.scale;
+const screenX = () => toScreenX(player.x);
+const screenY = () => toScreenY(player.y);
 
 // at: centro del iris en px CSS (desde el Santuario, sobre Kromi en su pedestal)
 async function transition(swap, at = null) {
@@ -132,6 +135,8 @@ function setupArena() {
   const garden = isGarden(), fortress = isFortress(), practice = dungeon.mode === 'practice';
   setArenaSkin(fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
   setArea('arena');
+  setRoomFrame({ x0: 0, y0: -ARCH.top, x1: area.w, y1: area.h });   // + el margen de los arcos del Muro Norte   // cámara de Sala Completa (estilo Isaac)
+  setBossPair(null);
   resetArena();
   clearWalls();
   // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
@@ -165,6 +170,7 @@ function setupArena() {
   dungeon.bossFight = bossFight;
   dungeon.mastery = masteryFor(dungeon.mode);
   dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
+  setBossPair(dungeon.boss);
   if (dungeon.boss && dungeon.mastery?.enemy > 1) { dungeon.boss.max = Math.round(dungeon.boss.max * dungeon.mastery.enemy); dungeon.boss.hp = dungeon.boss.max; }
   dungeon.queen = null; dungeon.queenDown = false;
   dungeon.foe = null; dungeon.foeDown = false;     // Mundo 3: Centinela (Sala 5) o Lord Monocromo (Sala 7)
@@ -174,7 +180,7 @@ function setupArena() {
   applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
   if (practice) clearBuddy(); else resetBuddy();   // Compañero Activo equipado (Parte 3)
-  if (!bossFight && !practice) spawnArenaBarrels(barrelCount(), isFortress());   // 3–6 barriles por sala
+  if (!bossFight && !practice) spawnArenaBarrels(barrelCount(), breakSkin());   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, player.y);
@@ -319,7 +325,7 @@ function startIntro() {
   const S = dungeon.stage;
   if (S) stageMap(2.5);
   // Cada sala nueva repone barriles hasta 3–6
-  if (dungeon.wave > 0) spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()), isFortress());
+  if (dungeon.wave > 0 && type !== 'boss') spawnArenaBarrels(Math.max(0, barrelCount() - arenaBarrels()), breakSkin());
   if (isFortress()) clearHazards();
   const inList = HAZARDS.siphons.rooms.includes(dungeon.wave);
   if (isFortress() && (S ? type !== 'treasure' && (S.siphons ? dungeon.wave > 0 : inList) : inList)) spawnSiphons(HAZARDS.siphons.perRoom);
@@ -333,6 +339,7 @@ function startIntro() {
     if (type === 'boss' && S.world === 1) {   // 1-3 Trono del Tintero: El Tintero Mayor en la sala final
       dungeon.bossFight = true;
       dungeon.boss = spawnEnemy('tintero', area.w / 2, 330);
+      setBossPair(dungeon.boss);
       if (dungeon.boss && dungeon.mastery?.enemy > 1) { dungeon.boss.max = Math.round(dungeon.boss.max * dungeon.mastery.enemy); dungeon.boss.hp = dungeon.boss.max; }
       if (dungeon.boss) dungeon.boss.grow = 1;
       bossBar(true);
@@ -398,6 +405,8 @@ function queueWave() {
 // Hace aparecer un enemigo de la cola (con su charco ya cumplido)
 function spawnQueued(q) {
   const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen && !q.foe, elite: q.elite });
+  if (e?.pstMax) setBossPair(e);
+  else if (e && dungeon.mode !== 'practice') introFoe(e, beastName(e.type));   // criatura nueva: placa misteriosa   // Duelo: zoom adaptativo Jefe + Kromi
   if (e && q.queen) { dungeon.queen = e; bossBar(true, JARDIN.roomBoss.hpBarName); }
   if (e && q.foe) { dungeon.foe = e; dungeon.foeDown = false; bossBar(true, q.type === 'lord_monocromo' ? LORD.hpBarName : 'CENTINELA DE CUARZO NEGRO'); }
   if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
@@ -836,6 +845,7 @@ function retry() { transition(setupArena); }
 function restoreWorld() {
   player.essence += coinsValue();
   setArea('world');
+  setRoomFrame(null);
   setArenaSkin('pradera');
   stopFortress();
   dungeon.queen = null; dungeon.foe = null;
@@ -1127,6 +1137,6 @@ export function drawDungeonFx(ctx, time) {
   if (dungeon.active && isFortress()) {
     drawW3Fx(ctx, time);
     if (dungeon.foe?.type === 'lord_monocromo') drawLordFx(ctx, dungeon.foe, time);
-    drawDarkness(ctx, camera, view.w, view.h);   // Fase 3 de Lord Monocromo
+    drawDarkness(ctx, camera, vis.w, vis.h);   // Fase 3 de Lord Monocromo
   }
 }

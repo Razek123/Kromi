@@ -18,6 +18,18 @@ export const PATH_BEND = {
   '1-2': [-4, 2], '1-3': [-5, 0], '2-1': [6, -18], '2-2': [-6, 4], '2-3': [-2, -6],
   '3-1': [4, -16], '3-2': [3, 6], '3-3': [5, -4],
 };
+// Pulido Isaac: tramos que siguen los caminos dibujados del mapa (puntos de paso, en % del mapa) para que la
+// línea punteada nunca se cruce: 1-3 baja por la pradera y cruza el Puente Cristalino hacia 2-1, y 2-3 sale por
+// el Portón de Obsidiana y desciende por el borde de la Fortaleza hasta 3-1. Tienen prioridad sobre PATH_BEND.
+export const PATH_VIA = {
+  '2-1': [[25.5, 40], [29.5, 58], [33.5, 72.5], [39.5, 73.5], [47, 76]],
+  '3-1': [[57.5, 22], [62.5, 14.5], [67.5, 24], [71, 46], [73.5, 66]],
+};
+// Hitos del camino (etiquetas sobre el mapa)
+export const LANDMARKS = [
+  { name: 'Puente Cristalino', x: 37.5, y: 66, c: '#8E7CE0' },
+  { name: 'Portón de Obsidiana', x: 63, y: 34, c: '#FFB82E' },
+];
 export const MAP_ASPECT = 2560 / 1097;
 
 export const WORLDS = {

@@ -1691,3 +1691,30 @@ body.cine #hud { opacity: 0; transition: opacity .2s; }
 #pause .pstage .sn { border-color: #5C5677; }
 #pause .pstage .ln { background: #8C86A6; }
 body.cine #stagemap { display: none; }
+
+/* Pulido Isaac: placa misteriosa de criatura nueva (se desliza desde la izquierda, sin desenfoque) */
+#foeplate { position: fixed; z-index: 40; top: calc(var(--sat) + var(--u) * 92); left: 0; display: flex; align-items: center; gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 7) calc(var(--u) * 22) calc(var(--u) * 7) calc(var(--sal) + var(--u) * 14); background: linear-gradient(90deg, #232136 70%, rgba(35, 33, 54, 0));
+  color: #fff; transform: translateX(-110%); pointer-events: none; border-bottom: calc(var(--u) * 3) solid #9B5DE5; }
+#foeplate.show { animation: foePlate 1.7s cubic-bezier(.2, .9, .25, 1.15) forwards; }
+#foeplate .pic { width: calc(var(--u) * 44); height: calc(var(--u) * 44); display: grid; place-items: center; font-size: calc(var(--u) * 26); }
+#foeplate .pic img { max-width: 100%; max-height: 100%; filter: brightness(0) drop-shadow(0 0 calc(var(--u) * 3) #B79CFF); }
+#foeplate small { display: block; font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; letter-spacing: .14em; color: #B79CFF; }
+#foeplate b { display: block; font: 900 calc(var(--u) * 17) / 1.1 system-ui, sans-serif; letter-spacing: .04em; }
+@keyframes foePlate { 0% { transform: translateX(-110%); } 18%, 78% { transform: translateX(0); } 100% { transform: translateX(-110%); } }
+
+/* Pulido Isaac: contador compacto de cartas + sin «× 0» + cartas activas en la Pausa */
+#roompill .left.zero { display: none; }
+#perks { align-items: center; flex-wrap: nowrap; background: rgba(35, 33, 54, .55); border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 3) calc(var(--u) * 4); }
+#perks:empty { display: none; }
+#perks .pk { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+#perks .pkn { display: flex; align-items: center; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 12); color: #fff; }
+#perks .pkn b { font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; }
+#pause .pcards:empty { display: none; }
+#pause .pcards { display: flex; flex-direction: column; gap: calc(var(--u) * 4); width: 100%; }
+#pause .pcards small { font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; letter-spacing: .12em; color: #8C86A6; text-align: center; }
+#pause .pcards > div { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 4); max-height: calc(var(--u) * 64); overflow-y: auto; }
+#pause .pcards .pc { display: flex; align-items: center; gap: calc(var(--u) * 4); padding: calc(var(--u) * 2) calc(var(--u) * 8) calc(var(--u) * 2) calc(var(--u) * 2); border-radius: 999px; background: #F6F1FF; border: calc(var(--u) * 2) solid var(--c); }
+#pause .pcards .pc .pki { width: calc(var(--u) * 20); height: calc(var(--u) * 20); object-fit: contain; }
+#pause .pcards .pc b { font: 800 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: var(--out); }
+#pause .pcards .pc i { font-style: normal; color: #9B5DE5; }

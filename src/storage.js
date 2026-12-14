@@ -43,7 +43,10 @@ const defaults = () => ({
   // v1.0 · Opción A: sets = aspectos (incluye las Formas Míticas) · trails/trail: Estelas de Luz (equipada: '' = ninguna)
   // colors/color: gelatinas teñidas retiradas (se conservan tal cual, ya no se leen)
   cos: { colors: ['mint'], hats: ['none'], color: 'mint', hat: 'none', sets: ['none'], set: 'none', annc: [], fresh: [], trails: [], trail: '', freshTrails: [] },
-  kills: {},        // bestiario: derrotas por tipo
+  kills: {},        // bestiario: derrotas por tipo (histórico)
+  enemyKills: {},   // Pulido Isaac: bajas por criatura (normal, élite y jefe) para los Hitos del Bestiario
+  beastGoals: [],   // Hitos del Bestiario ya cobrados
+  seenFoes: [],     // criaturas ya presentadas con la placa misteriosa
   abyssBest: 0,     // mejor oleada del Abismo Infinito
   // ---- v3 ----
   alchemy: Object.fromEntries(ALCH_ALL.map((k) => [k, { dmg: 0, r: 0 }])),   // niveles de Alquimia
@@ -160,6 +163,13 @@ export function loadSave() {
   if (save.cos.colors.includes('forja_solar') && !save.cos.sets.includes('obsidiana_forja')) save.cos.sets.push('obsidiana_forja');
   save.kills = {};
   if (raw.kills && typeof raw.kills === 'object') for (const [k, v] of Object.entries(raw.kills)) save.kills[k] = int(v, 0, 1e8);
+  // Bajas del Bestiario: perfiles viejos arrancan con sus derrotas históricas (nada se pierde)
+  save.enemyKills = {};
+  const ek = raw.enemyKills && typeof raw.enemyKills === 'object' ? raw.enemyKills : save.kills;
+  for (const [k, v] of Object.entries(ek)) save.enemyKills[k] = int(v, 0, 1e8);
+  save.beastGoals = Array.isArray(raw.beastGoals) ? raw.beastGoals.filter((s) => typeof s === 'string').slice(0, 40) : [];
+  // Criaturas ya vistas: no se re-presentan (las que ya derrotó cuentan como vistas)
+  save.seenFoes = Array.isArray(raw.seenFoes) ? raw.seenFoes.filter((s) => typeof s === 'string').slice(0, 60) : Object.keys(save.enemyKills).filter((k) => save.enemyKills[k] > 0);
   save.abyssBest = int(raw.abyssBest, 0, 9999);
   // v3: Alquimia (los desbloqueos se derivan de purified/boss: retroactivos para partidas viejas)
   for (const k of ALCH_ALL) save.alchemy[k] = { dmg: int(raw.alchemy?.[k]?.dmg, 0, 5), r: int(raw.alchemy?.[k]?.r, 0, 5) };

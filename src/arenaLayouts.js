@@ -7,10 +7,14 @@
 // Colisión: walls.js (pilar = círculo suave que también bloquea disparos; foso = solo bloquea el paso por tierra).
 // Dibujo: pilares y bloques de esquina como piezas 'wall' con Y-sorting (draw propio); fosos y rincones en el suelo.
 import { area } from './world.js';
-import { walls, addCircleCollider, addMoat, addCollider, hitsWall } from './walls.js';
+import { walls, addCircleCollider, addMoat, addCollider } from './walls.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { OUTLINE_W } from './config.js';
+import { sprites } from './assets.js';
+
+// Pilares ilustrados exclusivos por mundo (Pulido Isaac): piedra con musgo · cristal · obsidiana con ámbar
+const PILLAR_SPR = { pradera: 'pillarMoss', crystal: 'pillarCrystal', obsidian: 'pillarObsidian' };
 
 export const LAYOUTS = ['open_arena', 'twin_pillars', 'chamfered_octagon', 'central_bridge'];
 export const LAYOUT_NAMES = { open_arena: 'Arena Abierta', twin_pillars: 'Pilares Gemelos', chamfered_octagon: 'Octágono', central_bridge: 'Puente Central' };
@@ -70,18 +74,6 @@ export function buildLayout(id, skin) {
 }
 export function clearLayout() { S.id = 'open_arena'; S.pillars.length = 0; S.channels.length = 0; S.corners.length = 0; }
 
-// Puntos libres para las puertas de ruta (por encima de Kromi y a la vista, bien separadas a izquierda y
-// derecha) y la monumental (al centro). Se comprueba que el suelo esté libre de pilares, fosos y esquinas.
-export function doorSpots(n, py) {
-  const cx = area.w / 2, top = area.wall + 190, bot = area.h - area.wall - 180;
-  const base = Math.max(top, Math.min(bot, py - 80));   // a la vista: la cámara sigue a Kromi
-  const xs = n === 1 ? [cx] : [cx - 210, cx + 210];
-  for (const dy of [0, -60, 60, -120, 120, -180, 180, 240]) {
-    const y = Math.max(top, Math.min(bot, base + dy));
-    if (xs.every((x) => !hitsWall(x, y, 64) && !hitsWall(x, y - 60, 40))) return xs.map((x) => [x, y]);
-  }
-  return xs.map((x) => [x, base]);
-}
 // Fila segura para altares y cofres: el paso inferior (libre en las 4 geometrías)
 export const safeRowY = () => area.h - area.wall - 120;
 
@@ -147,6 +139,12 @@ function pillarShadow(ctx, w) { floorShadow(ctx, w.x, w.y - w.cr * 0.45, w.cr * 
 function blockShadow(ctx, w) { floorShadow(ctx, w.x, w.y - 4, 34, 11); }
 
 function drawPillar(ctx, w) {
+  const spr = sprites[PILLAR_SPR[S.skin]];
+  if (spr) {   // base del sprite sobre el círculo de colisión; alto ≈ el de la columna procedural
+    const H = w.h * 1.08, W = H * spr.aspect;
+    ctx.drawImage(spr.cv, w.x - W / 2, w.y - w.cr * 0.15 - H, W, H);
+    return;
+  }
   const P = w.P, r = w.cr, x = w.x, base = w.y - r * 0.5, h = w.h - 40, top = base - h;
   ctx.save();
   ctx.lineWidth = OUTLINE_W * 1.1; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';

@@ -3,11 +3,11 @@ import './lobby.css';
 import { COLORS, DEBUG, RAINBOW } from './config.js';
 import { initCanvas, onResize, resetTransform, view } from './canvas.js';
 import { input, initInput, updateInput, consumePress, releaseAll, setMovePad } from './input.js';
-import { camera, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
+import { camera, vis, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
 import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
 import { playerTrail } from './player.js';
-import { drawTrail } from './trails.js';
+import { drawTrail, trailReact } from './trails.js';
 import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer, setHurtHook, setSwallowHook } from './player.js';
 import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
 import { setMusic, setBossPhase2, musicState } from './music.js';
@@ -22,7 +22,7 @@ import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, d
 import { loadAssets, spriteUrl } from './assets.js';
 import { initDevChip } from './devPanel.js';
 import { fort } from './hazards.js';
-import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement } from './hud.js';
+import { initHud, updateHud, showHud, hideHud, showBanner, showPause, pauseShown, setHudHooks, setAutoBtn, denyShop, showToast, comboBroken, iris, showVictory, showDefeat, showWorldClear, showAchievement, setQuietProbe, flushQuiet } from './hud.js';
 import { showTitle, titleLoading } from './title.js';
 import { runSplash } from './splash.js';
 import { save, loadSave, writeSave, tickSave, markDirty } from './storage.js';
@@ -55,6 +55,9 @@ import { updateBuddy, drawBuddy, drawBuddyGround } from './companions.js';
 import { updatePosture, drawPosture, parryReturn } from './posture.js';
 import { recordReaction, masteryLevelTxt } from './alchemyMastery.js';
 import { ALCH_INFO } from './alchemy.js';
+import { recordKill } from './bestiary.js';
+import { tickFoeIntro } from './foeIntro.js';
+import { beastName } from './codex.js';
 import { mirrorDeflect } from './queen.js';
 import { setShotDeflect } from './projectiles.js';
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts, shoutText } from './reactions.js';
@@ -105,9 +108,14 @@ const SPAWN_DY = 110;    // Kromi aparece al sur de la plaza (lejos del Portal D
 // Cada derrota también da XP de Pintor, cuenta para el Bestiario y para las misiones diarias.
 // Combo x5 o más: +50 % de Esencia y XP (el sobrante fraccionario se acumula para la siguiente baja).
 let essCarry = 0, xpCarry = 0;
+// Combate activo: sala con enemigos vivos (silencia logros, misiones y Maestrías hasta despejarla)
+const inCombat = () => state === 'play' && dungeon.active && aliveCount() > 0 && !player.dead;
+let wasFighting = false;
+setQuietProbe(inCombat);
 setKillHandler((e) => {
   if (state === 'play') addCombo(1);
   rainbowOnKill(e);
+  trailReact(playerTrail, save.cos.trail, 'kill', e.x, e.y);   // Galaxia Cósmica: constelación
   const mk = dungeon.active ? dungeon.mastery?.reward || 1 : 1;   // Maestría ★★/★★★: +25 % / +50 % Esencia y XP
   const mul = comboMul() * mk;
   const n = dungeon.active ? e.T.coins : Math.ceil(e.T.coins / 2);
@@ -115,6 +123,7 @@ setKillHandler((e) => {
   const extra = Math.floor(essCarry); essCarry -= extra;
   dropCoins(e.x, e.y, n + extra);
   save.kills[e.type] = (save.kills[e.type] || 0) + 1;
+  if (dungeon.mode !== 'practice') recordKill(e.type, beastName(e.type));   // Bestiario: bajas + Hitos de Logro
   markDirty();
   xpCarry += (XP[e.type] || 0) * mul;
   const xp = Math.floor(xpCarry); xpCarry -= xp;
@@ -161,9 +170,8 @@ setReactionHooks({
       // Maestría de Alquimia por metas: aviso celebratorio al subir a Nv. 2 / Nv. 3 (y su guía al calmarse)
       const up = recordReaction(kind);
       if (up) {
-        shoutText(player.x, player.y - player.r * 3, `¡${ALCH_INFO[kind].name.toUpperCase()} NV. ${up}!`, '#FFFFFF', up === 3 ? '#FFB82E' : '#9B5DE5');
-        showToast(up === 3 ? '★ ¡MAESTRÍA DE ALQUIMIA!' : '¡ALQUIMIA NV. 2!', `${ALCH_INFO[kind].name}: ${masteryLevelTxt(up)}`, 3);
-        sfxFanfare(true); haptic([20, 30, 20, 30, 60]);
+        // Silencio en combate: solo un destello; el aviso sale en el resumen al despejar la sala
+        showToast(up === 3 ? `★ MAESTRÍA · ${ALCH_INFO[kind].name.toUpperCase()}` : `ALQUIMIA NV. 2 · ${ALCH_INFO[kind].name.toUpperCase()}`, `${ALCH_INFO[kind].name}: ${masteryLevelTxt(up)}`, 3);
         for (const c of RAINBOW) burst(player.x, player.y - player.r, c, 3, 300, { size: 5 });
         unlockGuide.later(`mastery_${kind}_${up}`);
       }
@@ -179,7 +187,7 @@ setReactionHooks({
     }
   },
   shield: () => track('shield'),
-  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2),
+  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2, true),
 });
 // Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
 setHurtHook(() => breakCombo('hurt'));
@@ -364,7 +372,7 @@ setHudHooks({
   shop: () => {
     if (dungeon.active) return;
     if (canShop()) { sfxTap(); openShopNow(); }
-    else { denyShop(); showToast('', '¡Aléjate de la Tinta para abrir la tienda!', 1.6); }
+    else { denyShop(); showToast('', '¡Aléjate de la Tinta para abrir la tienda!', 1.6, true); }
   },
   pause: openPause,
   auto: () => { save.autoFire = player.autoFire = !player.autoFire; writeSave(); haptic(15); showToast('', player.autoFire ? 'AUTO: Kromi apunta y dispara solo. Arrastra el stick para apuntar tú.' : 'AUTO apagado: tú disparas.', 1.8); return player.autoFire; },
@@ -385,7 +393,7 @@ initOrientation((blocked) => {
 // Sala de Práctica (tutorial interactivo): primera partida o Ajustes → "Repetir Tutorial"
 const startTutorial = () => startMode('practice', center());
 initLobby({ player, canvas: canvasEl, onPlay: startMode, onPrologue: () => playStory(), onTutorial: startTutorial });
-initDevChip(() => state === 'play');   // chip DEV en partida (solo Sandbox Local)
+initDevChip(() => state === 'play', () => paused || pauseShown());   // menú DEV: solo en Pausa o con ` / F2 (Sandbox Local)
 addEventListener('keydown', (e) => {
   if (isTyping(e) || feedbackOpen()) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (pauseShown()) document.querySelector('#pause .resume').click(); else openPause(); }
@@ -504,14 +512,18 @@ function update(dt) {
     showBanner('¡KROMI SE REARMA!', '', 1.6);
   }
 
+  // Silencio en combate: al terminar la pelea (sala despejada, derrota o regreso) sale el resumen de avisos
+  const fightNow = inCombat();
+  if (wasFighting && !fightNow) flushQuiet();
+  wasFighting = fightNow;
   const world = playing && !dungeon.active && !dungeon.busy;
   updateCompass(dt, player, world && !player.dead);
   updateGuide(dt, player, world, dungeon.active || dungeon.busy);
   updateParticles(dt);
   // Cámara centrada en Kromi con un adelanto suave hacia donde apunta (sin topes en los bordes)
   let cx = player.x, cy = player.y;
-  if (player.aimManual) { cx += player.aimX * 60; cy += player.aimY * 36; }
-  updateCamera(cx, cy, dt);
+  if (player.aimManual && !camera.room) { cx += player.aimX * 60; cy += player.aimY * 36; }
+  updateCamera(cx, cy, dt, player.aimX || 0, player.aimY || 0);
 }
 
 function render() {
@@ -521,7 +533,7 @@ function render() {
 
   ctx.save();
   applyCamera(ctx);
-  drawWorld(ctx, camera.x, camera.y, view.w, view.h);
+  drawWorld(ctx, camera.x, camera.y, vis.w, vis.h);
   // Capa de suelo plana: portales/flores y charcos de aparición
   if (!dungeon.active) for (const p of portals) if (inView(p.x, p.y, 140)) drawPortal(ctx, p);
   drawDungeonGround(ctx, time);
@@ -607,16 +619,16 @@ let drawN = 0;
 const beamEnt = { kind: 'beam', sortY: 0 };
 const push = (e) => { drawList[drawN++] = e; };
 function inView(x, y, m) {
-  return Math.abs(x - camera.x) < view.w / 2 + m && Math.abs(y - camera.y) < view.h / 2 + m;
+  return Math.abs(x - camera.x) < vis.w / 2 + m && Math.abs(y - camera.y) < vis.h / 2 + m;
 }
 function buildDrawList() {
   drawN = 0;
   for (const p of props) if (propVisible(p, camera.x, camera.y)) push(p);
   for (const w of walls) if (wallVisible(w, camera.x, camera.y)) push(w);
   if (!dungeon.active) {
-    for (const t of totems) if (totemVisible(t, camera.x, camera.y, view.w, view.h)) push(t);
-    for (const p of puzzles) if (puzzleVisible(p, camera.x, camera.y, view.w, view.h)) push(p);
-    for (const c of chests) if (chestVisible(c, camera.x, camera.y, view.w, view.h)) push(c);
+    for (const t of totems) if (totemVisible(t, camera.x, camera.y, vis.w, vis.h)) push(t);
+    for (const p of puzzles) if (puzzleVisible(p, camera.x, camera.y, vis.w, vis.h)) push(p);
+    for (const c of chests) if (chestVisible(c, camera.x, camera.y, vis.w, vis.h)) push(c);
   }
   for (const t of enemies) if ((t.alive || t.dieT > 0) && inView(t.x, t.y, 140)) push(t);   // + derrota animada
   for (const n of nodes) if (inView(n.x, n.y, 60)) push(n);
@@ -664,6 +676,7 @@ function frame(now) {
     // oscuro, se redibuja solo ~4 veces por segundo: el celular atiende los toques sin competir con el dibujo.
     if (!document.body.classList.contains('modal') || ++modalSkip % 15 === 0) { resetTransform(); drawLobby(ctx); }
   } else {
+    if (!paused) tickFoeIntro(raw);   // placa de criatura nueva: zoom leve durante la micro-pausa
     if (clock.stop > 0 && !paused) clock.stop -= raw;
     else update(dt);
     if (state === 'play' && !paused) render(); // en el título solo se ve el overlay: no se gasta batería

@@ -174,6 +174,7 @@ function buildOverlays() {
       <div class="side">
         <div class="title toon-text">PAUSA</div>
         <div class="stats"></div>
+        <div class="pcards"></div>
         <button class="fbk" type="button">💬 Enviar Opinión / Reportar Bug</button>
       </div>
       <div class="acts">
@@ -340,6 +341,8 @@ export function showPause(o) {
   pad.onclick = () => { padTxt(o.onPad()); sfxTap(); };
   setAutoBtn(autoOn);
   P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
+  // Cartas activas de la run, claras y con nombre (en el HUD solo queda un contador compacto)
+  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length}</small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -356,9 +359,26 @@ export const pauseShown = () => !el.pause.classList.contains('hidden');
 // Toast superior animado (no bloquea): Fragmentos de Memoria y avisos cortos. Se encolan.
 const toastQ = [];
 let toastBusy = false;
-export function showToast(kicker, msg, dur = 3.5) {
+// Silencio en Combate (Pulido Isaac): mientras haya enemigos vivos en la sala, logros, misiones, niveles y
+// Maestrías se guardan y salen juntos en un resumen compacto al despejar la sala o al volver al Santuario.
+// urgent: avisos de juego que sí deben verse ya (p. ej. «Reacción bloqueada»).
+let quietProbe = () => false;
+const held = [], heldAchv = [];
+export function setQuietProbe(fn) { quietProbe = fn; }
+export function showToast(kicker, msg, dur = 3.5, urgent = false) {
+  if (!urgent && kicker && quietProbe()) { held.push({ kicker, msg, dur }); return; }
   toastQ.push({ kicker, msg, dur });
   if (!toastBusy) nextToast();
+}
+// Suelta lo acumulado: 1 aviso tal cual; varios → un solo resumen («3 LOGROS DE LA SALA»)
+export function flushQuiet() {
+  if (held.length === 1) { const t = held.pop(); showToast(t.kicker, t.msg, t.dur, true); }
+  else if (held.length > 1) {
+    const n = held.length, txt = held.map((t) => t.kicker.replace(/^[^\p{L}\d]+/u, '').trim()).join(' · ');
+    held.length = 0;
+    showToast(`✦ RESUMEN · ${n} AVISOS`, txt, Math.min(5.5, 2.4 + n * 0.6), true);
+  }
+  while (heldAchv.length) { const a = heldAchv.shift(); showAchievement(a.name, a.portrait, true); }
 }
 function nextToast() {
   const t = toastQ.shift();
@@ -376,7 +396,8 @@ function nextToast() {
 // Aviso festivo de Logro (disfraz nuevo): banda superior con retrato, rayos y confeti CSS. En cola.
 const achvQ = [];
 let achvEl = null;
-export function showAchievement(name, portrait) {
+export function showAchievement(name, portrait, urgent = false) {
+  if (!urgent && quietProbe()) { heldAchv.push({ name, portrait }); return; }
   achvQ.push({ name, portrait });
   if (achvQ.length === 1) nextAchievement();
 }
@@ -576,7 +597,7 @@ export function updateHud(player, playTime, fps, dt, info) {
       el.leftBox.classList.toggle('hidden', info.roomType === 'rest' || !!info.bossFight);
       pop(el.wave);
     }
-    if (last.left !== info.remaining) { last.left = info.remaining; el.left.textContent = '× ' + info.remaining; }
+    if (last.left !== info.remaining) { last.left = info.remaining; el.left.textContent = '× ' + info.remaining; el.leftBox.classList.toggle('zero', !(info.remaining > 0)); }   // sin «× 0» confuso
   }
   toggle(el.enter, 'show', !!info.nearPortal, 'enter');
   if (last.enterBoss !== !!info.nearBoss) {
@@ -611,7 +632,7 @@ export function updateHud(player, playTime, fps, dt, info) {
   toggle(el.rainbow, 'ready', rdy, 'ready');
   toggle(el.rainbow, 'active', beam.active, 'active');
   toggle(el.rainbow, 'cool', cool, 'cool');
-  toggle(el.label, 'show', rdy, 'label');
+  // (Pulido Isaac: sin cartel flotante «¡ARCOÍRIS!»: el botón ya parpadea y brilla al estar listo)
   if (cool) {
     setVar(el.rainbow, '--cd', (player.rbCd / RAINBOW_CD).toFixed(3), 'cd');
     const n = Math.ceil(player.rbCd);
@@ -738,11 +759,13 @@ export function hideBlessings() {
   if (blessKeys) removeEventListener('keydown', blessKeys);
 }
 
-// Bandeja de bendiciones activas (iconos con nivel, bajo la vida)
-let perksSig = '';
+// Contador compacto de cartas activas (esquina superior derecha): las 3 más recientes + «×N».
+// El detalle completo (nombre y nivel de cada una) vive en la Pausa.
+let perksSig = '', perksList = [];
 export function setPerks(list) {
   const sig = list.map((p) => p.id + p.lv).join();
   if (sig === perksSig) return;
-  perksSig = sig;
-  el.root.querySelector('#perks').innerHTML = list.map((p) => `<span class="pk candy${p.evo ? ' evo' : ''}" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}${p.lv > 1 && !p.evo ? `<b>${p.lv}</b>` : ''}</span>`).join('');
+  perksSig = sig; perksList = list.slice();
+  const show = list.slice(-3);
+  el.root.querySelector('#perks').innerHTML = list.length ? `<span class="pkn">🃏<b>${list.length}</b></span>` + show.map((p) => `<span class="pk candy${p.evo ? ' evo' : ''}" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}${p.lv > 1 && !p.evo ? `<b>${p.lv}</b>` : ''}</span>`).join('') : '';
 }

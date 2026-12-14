@@ -19,13 +19,14 @@ const STYLE = {
 // Paleta de la estela (sellos de pintura del Dash en player.js); null = arcoíris de siempre
 export const trailColors = (id) => (STYLE[id] ? STYLE[id].pc.concat(STYLE[id].col) : null);
 
-const N = 28, P = 44;
+const N = 28, P = 72;
+const W2 = 2;   // Pulido Isaac: cinta al doble de grosor
 export function makeTrail() {
-  const T = { xs: new Float32Array(N), ys: new Float32Array(N), ts: new Float32Array(N), head: 0, n: 0, t: 0, acc: 0, flash: 0, fx: 0, fy: 0, boost: 0, parts: [] };
-  for (let i = 0; i < P; i++) T.parts.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 3, c: '#fff', rot: 0 });
+  const T = { xs: new Float32Array(N), ys: new Float32Array(N), ts: new Float32Array(N), head: 0, n: 0, t: 0, acc: 0, flash: 0, fx: 0, fy: 0, fc: null, boost: 0, con: 0, cn: 0, cq: [], parts: [] };
+  for (let i = 0; i < P; i++) T.parts.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 3, c: '#fff', rot: 0, fl: 0, ph: 0 });
   return T;
 }
-export function clearTrail(T) { T.n = 0; T.flash = 0; for (const q of T.parts) q.on = false; }
+export function clearTrail(T) { T.n = 0; T.flash = 0; T.con = 0; for (const q of T.parts) q.on = false; }
 
 function spawn(T, S, x, y, vx, vy, big = 1) {
   let q = null;
@@ -38,6 +39,9 @@ function spawn(T, S, x, y, vx, vy, big = 1) {
   q.size = rand(2.5, 4.5) * big * (S.part === 'star' || S.part === 'micro' ? 1.6 : 1);
   q.c = S.pc[(Math.random() * S.pc.length) | 0];
   q.rot = rand(0, TAU);
+  q.fl = Math.random() < 0.5 ? rand(18, 40) : 0;   // partículas flotantes: suben y ondulan
+  q.ph = rand(0, TAU);
+  return q;
 }
 
 // x, y: punto de emisión (a ras del cuerpo, detrás de Kromi) · speed: px/s · dashing: Dash en curso
@@ -50,8 +54,10 @@ export function updateTrail(T, dt, id, x, y, speed, dashing) {
     const k = Math.exp(-3 * dt);
     q.vx *= k; q.vy *= k;
     q.x += q.vx * dt; q.y += q.vy * dt; q.rot += dt * 3;
+    if (q.fl) { q.y -= q.fl * dt; q.x += Math.sin(T.t * 5 + q.ph) * 14 * dt; }
   }
   if (T.flash > 0) T.flash = Math.max(0, T.flash - dt * 3.5);
+  if (T.con > 0) T.con = Math.max(0, T.con - dt);
   T.boost += ((dashing ? 1 : 0) - T.boost) * Math.min(1, dt * 12);
   if (!S) { T.n = 0; return; }
   // Puntos: uno cada ~6 px de avance (búfer circular)
@@ -73,14 +79,14 @@ export function updateTrail(T, dt, id, x, y, speed, dashing) {
 export function trailBurst(T, id, x, y) {
   const S = STYLE[id];
   if (!S) return;
-  T.flash = 1; T.fx = x; T.fy = y;
+  T.flash = 1; T.fx = x; T.fy = y; T.fc = null;
   for (let i = 0; i < 14; i++) { const a = rand(0, TAU), s = rand(80, 240); spawn(T, S, x, y, Math.cos(a) * s, Math.sin(a) * s, 1.3); }
 }
 
 export function drawTrail(ctx, T, id) {
   const S = STYLE[id];
   if (!S) return;
-  const life = S.life * (1 + T.boost * 0.7), wMul = 1 + T.boost * 0.8;
+  const life = S.life * (1 + T.boost * 0.7), wMul = W2 * (1 + T.boost * 0.55);
   // Cinta: del punto más viejo vigente al más nuevo, con ancho y alfa crecientes
   let cnt = 0;
   for (let k = 0; k < T.n; k++) { const i = (T.head - 1 - k + N * 2) % N; if (T.t - T.ts[i] > life) break; cnt++; }
@@ -93,7 +99,9 @@ export function drawTrail(ctx, T, id) {
         const f = 1 - (T.t - T.ts[j]) / life;   // 1 = recién puesto
         if (f <= 0) continue;
         const w = S.w * wMul * (0.25 + 0.75 * f);
-        if (pass === 0) { ctx.globalAlpha = 0.28 * f; ctx.strokeStyle = S.glow; ctx.lineWidth = w * 1.9; }
+        // Halo y núcleo en mezcla aditiva ('screen'): la estela brilla sobre el piso en vez de taparlo
+        ctx.globalCompositeOperation = pass === 1 ? 'source-over' : 'screen';
+        if (pass === 0) { ctx.globalAlpha = 0.45 * f; ctx.strokeStyle = S.glow; ctx.lineWidth = w * 1.6; }
         else if (pass === 1) { ctx.globalAlpha = 0.85 * f; ctx.strokeStyle = S.col[(S.rainbow ? k : (k >> 1)) % S.col.length]; ctx.lineWidth = w; }
         else { ctx.globalAlpha = 0.9 * f * f; ctx.strokeStyle = S.core; ctx.lineWidth = w * 0.3; }
         ctx.beginPath(); ctx.moveTo(T.xs[i], T.ys[i]); ctx.lineTo(T.xs[j], T.ys[j]); ctx.stroke();
@@ -101,18 +109,20 @@ export function drawTrail(ctx, T, id) {
     }
     ctx.restore();
   }
-  // Destello del Dash
+  // Destello del Dash / reacciones
   if (T.flash > 0) {
     ctx.save();
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = T.flash * 0.8;
-    ctx.strokeStyle = S.glow; ctx.lineWidth = 6 * T.flash + 2;
+    ctx.strokeStyle = T.fc || S.glow; ctx.lineWidth = 6 * T.flash + 2;
     ctx.beginPath(); ctx.arc(T.fx, T.fy, 70 * (1 - T.flash) + 14, 0, TAU); ctx.stroke();
     ctx.globalAlpha = T.flash * 0.5; ctx.fillStyle = S.core;
     ctx.beginPath(); ctx.arc(T.fx, T.fy, 26 * T.flash, 0, TAU); ctx.fill();
     ctx.restore();
   }
-  // Partículas
+  // Partículas (aditivas)
   ctx.save();
+  ctx.globalCompositeOperation = 'screen';
   for (const q of T.parts) {
     if (!q.on) continue;
     const f = q.life / q.max;
@@ -131,6 +141,36 @@ export function drawTrail(ctx, T, id) {
         if (S.part === 'spark') { ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * 0.35 * f, 0, TAU); ctx.fill(); }
     }
   }
+  // Constelación (Galaxia Cósmica al derrotar): líneas finas entre las estrellas del estallido
+  if (T.con > 0) {
+    ctx.globalAlpha = Math.min(1, T.con * 1.4) * 0.8; ctx.strokeStyle = '#B9E6FF'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < T.cn; i++) { const a = T.cq[i], b = T.cq[(i + 1) % T.cn]; if (a.on && b.on) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } }
+    ctx.stroke();
+  }
   ctx.restore();
   ctx.strokeStyle = OUT;
+}
+
+// Reacciones de la Estela (main.js / player.js): cada estela premium responde a una acción.
+//  dash → Fuego Solar suelta micro-chispas · kill → Galaxia Cósmica dibuja una constelación
+//  parry → Cristal Neón destello prismático · absorb → Polvo Estelar (Ámbar) destellos dorados (+1% Rayo en player.js)
+const REACT = { dash: 'solar_fire', kill: 'cosmic_galaxy', parry: 'neon_crystal', absorb: 'stardust' };
+export const trailReacts = (id, ev) => REACT[ev] === id;
+export function trailReact(T, id, ev, x, y) {
+  if (!trailReacts(id, ev)) return false;
+  const S = STYLE[id];
+  if (ev === 'dash') {
+    for (let i = 0; i < 10; i++) { const a = rand(0, TAU), s = rand(160, 320); const q = spawn(T, S, x, y, Math.cos(a) * s, Math.sin(a) * s, 0.6); if (q) { q.c = i & 1 ? '#FFFFFF' : '#FFD23F'; q.fl = 0; q.life = q.max = rand(0.18, 0.3); } }
+  } else if (ev === 'kill') {
+    T.cq = [];
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + rand(-0.3, 0.3), s = rand(70, 120); const q = spawn(T, S, x, y, Math.cos(a) * s, Math.sin(a) * s, 1.5); if (q) { q.fl = 0; q.c = '#FFFFFF'; q.life = q.max = 0.7; T.cq.push(q); } }
+    T.cn = T.cq.length; T.con = 0.7;
+  } else if (ev === 'parry') {
+    T.flash = 1; T.fx = x; T.fy = y; T.fc = RAINBOW[(Math.random() * RAINBOW.length) | 0];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = 230; const q = spawn(T, S, x, y, Math.cos(a) * s, Math.sin(a) * s, 1.4); if (q) { q.c = RAINBOW[i % RAINBOW.length]; q.fl = 0; } }
+  } else if (ev === 'absorb') {
+    for (let i = 0; i < 9; i++) { const q = spawn(T, S, x, y, rand(-70, 70), rand(-90, 10), 1.2); if (q) { q.c = i % 3 ? '#FFD23F' : '#FFFFFF'; q.fl = rand(30, 50); } }
+  }
+  return true;
 }

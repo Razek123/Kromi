@@ -8,7 +8,9 @@ import { join } from 'node:path';
 
 const chroma = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b);
 
-export async function sliceIconSheet({ file, ids, rows, cols, outDir, debugPath = null, side = 160, margin = 0.06, bgD = 60, minSpeck = 40, glow = false }) {
+// trimH: en vez de un cuadrado, sale el recorte justo del dibujo escalado a esa altura (sprites con pivote
+// abajo-al-centro: pilares, rompibles y arcos de puerta). La sombra gris del piso no se conserva.
+export async function sliceIconSheet({ file, ids, rows, cols, outDir, debugPath = null, side = 160, margin = 0.06, bgD = 60, minSpeck = 40, glow = false, trimH = 0 }) {
   const { data: px, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, N = W * H;
   const dist = (i) => 255 - Math.min(px[i * 3], px[i * 3 + 1], px[i * 3 + 2]);   // 0 = blanco puro
@@ -55,12 +57,32 @@ export async function sliceIconSheet({ file, ids, rows, cols, outDir, debugPath 
   // 4) Celdas (rejilla uniforme por el centro de cada componente) → cuadrado centrado
   const cw = W / cols, ch = H / rows, tiles = [];
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
-    const own = comps.filter((c) => c && c.area >= minSpeck && Math.floor(c.cx / cw) === k && Math.floor(c.cy / ch) === r);
+    let own = comps.filter((c) => c && c.area >= minSpeck && Math.floor(c.cx / cw) === k && Math.floor(c.cy / ch) === r);
     if (!own.length) throw new Error(`${file}: celda vacía fila ${r} col ${k}`);
+    if (trimH) {   // sprites recortados: fuera las piezas sueltas lejos del dibujo principal (ensanchan el recorte)
+      const M = own.reduce((a, c) => (c.area > a.area ? c : a));
+      const gap = (c) => Math.max(0, M.minX - c.maxX, c.minX - M.maxX, M.minY - c.maxY, c.minY - M.maxY);
+      own = own.filter((c) => gap(c) <= 40);
+    }
     const set = new Set(own.map((c) => c.id));
     let minX = W, maxX = 0, minY = H, maxY = 0;
     for (const c of own) { minX = Math.min(minX, c.minX); maxX = Math.max(maxX, c.maxX); minY = Math.min(minY, c.minY); maxY = Math.max(maxY, c.maxY); }
     const bw = maxX - minX + 1, bh = maxY - minY + 1;
+    if (trimH) {
+      const buf = Buffer.alloc(bw * bh * 4);
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        const i = (minY + y) * W + minX + x;
+        if (set.has(lab[i])) rgba.copy(buf, (y * bw + x) * 4, i * 4, i * 4 + 4);
+      }
+      const id = ids[r * cols + k], h = Math.min(trimH, bh), w = Math.max(1, Math.round((bw * h) / bh));
+      const img = sharp(buf, { raw: { width: bw, height: bh, channels: 4 } }).resize(w, h, { kernel: 'lanczos3' });
+      const sq = Math.max(w, h);
+      const png = await img.clone().resize(sq, sq, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      await img.webp({ quality: 90, alphaQuality: 95, effort: 6 }).toFile(join(outDir, id + '.webp'));
+      tiles.push({ id, png, src: `${bw}×${bh}→${w}×${h}`, side: sq });
+      console.log(`✓ ${outDir.split('/').pop()}/${id}.webp  (dibujo ${bw}×${bh} → ${w}×${h})`);
+      continue;
+    }
     const S = Math.ceil(Math.max(bw, bh) / (1 - 2 * margin));
     const ox = Math.round(minX - (S - bw) / 2), oy = Math.round(minY - (S - bh) / 2);
     const buf = Buffer.alloc(S * S * 4);
@@ -77,7 +99,7 @@ export async function sliceIconSheet({ file, ids, rows, cols, outDir, debugPath 
     tiles.push({ id, png, src: `${bw}×${bh}` });
     console.log(`✓ ${outDir.split('/').pop()}/${id}.webp  (dibujo ${bw}×${bh} → ${side}×${side})`);
   }
-  if (debugPath) await debugSheet(tiles, cols, side, debugPath);
+  if (debugPath) await debugSheet(tiles, cols, trimH ? Math.max(...tiles.map((t) => t.side)) : side, debugPath);
   return tiles;
 }
 
@@ -86,11 +108,11 @@ export async function debugSheet(tiles, cols, side, path) {
   const rows = Math.ceil(tiles.length / cols), T = 360, LBL = 34, DW = cols * T, DH = rows * (T + LBL);
   const cb = Buffer.alloc(DW * DH * 3);
   for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) { const v = ((x >> 4) + (y >> 4)) & 1 ? 150 : 190; cb.fill(v, (y * DW + x) * 3, (y * DW + x) * 3 + 3); }
-  const B = (side * 1.15) | 0, layers = [];
+  const B = Math.min((side * 1.15) | 0, T - 20), solo = side >= 180, layers = [];   // sprites grandes: solo la copia ampliada
   const big = await Promise.all(tiles.map((t) => sharp(t.png).resize(B, B, { kernel: 'nearest' }).png().toBuffer()));
   tiles.forEach((t, n) => {
     const x0 = (n % cols) * T, y0 = Math.floor(n / cols) * (T + LBL);
-    layers.push({ input: t.png, left: x0 + 12, top: y0 + 12 });
+    if (!solo) layers.push({ input: t.png, left: x0 + 12, top: y0 + 12 });
     layers.push({ input: big[n], left: x0 + T - B - 8, top: y0 + T - B - 8 });
     const svg = `<svg width="${T}" height="${LBL}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#232136"/><text x="10" y="23" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff">${t.id}.webp · ${t.src}</text></svg>`;
     layers.push({ input: Buffer.from(svg), left: x0, top: y0 + T });

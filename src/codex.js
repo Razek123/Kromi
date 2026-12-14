@@ -11,6 +11,7 @@ import { FORT_REWARDS } from './data/fortress.js';
 import { ALCH_KINDS, ALCH_INFO, REAC_ICON, reactionUnlocked } from './alchemy.js';
 import { masteryProgress, nextMasteryTxt, MASTERY_GOALS } from './alchemyMastery.js';
 import { PIGMENTS } from './config.js';
+import { BEAST_GOALS, goalReward, killsOf, goalDone } from './bestiary.js';
 
 const BEASTS = [
   { id: 'gotero', name: 'Gotero', sprite: 'gotero', txt: 'Gota veloz que persigue sin descanso. Rápido pero frágil.' },
@@ -26,6 +27,9 @@ const BEASTS = [
   { id: 'centinela', name: 'Centinela de Cuarzo Negro', sprite: 'escudero_bisel', txt: 'Mini-jefe de la Fortaleza. Escudo gigante, embestidas y ondas sísmicas de cuarzo.', boss: true },
   { id: 'lord_monocromo', name: 'Lord Monocromo', sprite: 'lord_monocromo', txt: 'Señor de la Fortaleza. Martillo Bisel, Lanzas del Vacío, Robo de Paleta y el temible Colapso de Color.', boss: true },
 ];
+export const beastName = (id) => BEASTS.find((b) => b.id === id)?.name || id;
+let beastFilter = 'all';   // 'all' | 'done' (solo con Logro cumplido)
+
 // v1.0 — Final Verdadero (Fortaleza de Obsidiana)
 function trueEnding() {
   const got = save.trueEnding, E = FORT_REWARDS.ending;
@@ -95,13 +99,19 @@ function render() {
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;
     }).join('') + trueEnding();
   } else {
-    body.innerHTML = BEASTS.map((B) => {
-      const n = save.kills[B.id] || 0, seen = n > 0, src = thumb(B.sprite);
+    const done = BEASTS.filter((B) => goalDone(B.id)).length;
+    const list = beastFilter === 'done' ? BEASTS.filter((B) => goalDone(B.id)) : BEASTS;
+    body.innerHTML = `<div class="bfilter"><button type="button" data-f="all" class="${beastFilter === 'all' ? 'on' : ''}">Todos</button><button type="button" data-f="done" class="${beastFilter === 'done' ? 'on' : ''}">Con Logros ${done}/${BEASTS.length}</button></div>` + (list.map((B) => {
+      const n = Math.max(killsOf(B.id), save.kills[B.id] || 0), seen = n > 0, src = thumb(B.sprite), G = BEAST_GOALS[B.id];
       const pic = src ? `<img src="${src}" alt="">` : `<span class="blob"></span>`;
+      const ok = goalDone(B.id), verb = B.boss ? 'Vence' : 'Derrota';
+      const goal = G ? `<div class="goal ${ok ? 'ok' : ''}"><em>${ok ? '🏆' : '🎯'} ${verb} ${G.n} ${G.n === 1 ? 'vez' : B.boss ? 'veces' : ''} → ${goalReward(G)}</em>
+        <div class="mbar"><i style="width:${Math.min(100, (n / G.n) * 100)}%"></i><small>${ok ? '✓ LOGRADO' : `${Math.min(n, G.n)} / ${G.n}`}</small></div></div>` : '';
       return `<div class="beast ${seen ? '' : 'lock'} ${B.boss ? 'boss' : ''}"><div class="pic">${pic}</div>
         <div class="t"><b>${seen ? B.name : '???'}</b><span>${seen ? B.txt : 'Aún no lo has derrotado.'}</span>
-        ${seen ? `<i>Derrotados: ${n}</i>` : ''}</div></div>`;
-    }).join('');
+        ${seen ? `<i>Derrotados: ${n}</i>` : ''}${goal}</div></div>`;
+    }).join('') || '<div class="count">Aún no cumples ningún Logro del Bestiario. ¡A combatir!</div>');
+    for (const b of body.querySelectorAll('.bfilter button')) b.onclick = () => { sfxTap(); beastFilter = b.dataset.f; render(); };
   }
   body.scrollTop = 0;
 }

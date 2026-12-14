@@ -8,7 +8,7 @@ import { mulberry32, TAU, rand } from './utils/math.js';
 import { onPath, zoneAt, plaza } from './world.js';
 import { sprites } from './assets.js';
 import { OUT, floorShadow } from './render/toon.js';
-import { view } from './canvas.js';
+import { vis } from './camera.js';
 
 export const props = [];
 const WALL = WORLD.wall;
@@ -100,7 +100,7 @@ export function hitsProp(x, y, r) {
 }
 
 export function propVisible(p, cx, cy) {
-  return Math.abs(p.x - cx) < view.w / 2 + p.w && p.y > cy - view.h / 2 - 20 && p.y - p.h < cy + view.h / 2 + 20;
+  return Math.abs(p.x - cx) < vis.w / 2 + p.w && p.y > cy - vis.h / 2 - 20 && p.y - p.h < cy + vis.h / 2 + 20;
 }
 
 export function drawPropShadow(ctx, p) {

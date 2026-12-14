@@ -4,7 +4,7 @@
 import { sprites } from './assets.js';
 import { wallBlock, WALL_SEG_W, plaza, onPath } from './world.js';
 import { floorShadow } from './render/toon.js';
-import { view } from './canvas.js';
+import { vis } from './camera.js';
 
 const WALL_ASPECT = 768 / 255;
 const DEPTH = 20;          // profundidad de la huella (u)
@@ -142,7 +142,7 @@ export function hitsWall(x, y, r = 0, shot = false) {
 export { near as wallsNear };
 
 export function wallVisible(w, cx, cy) {
-  return Math.abs(w.x - cx) < view.w / 2 + w.w && w.y > cy - view.h / 2 - 20 && w.y - w.h < cy + view.h / 2 + 20;
+  return Math.abs(w.x - cx) < vis.w / 2 + w.w && w.y > cy - vis.h / 2 - 20 && w.y - w.h < cy + vis.h / 2 + 20;
 }
 
 export function drawWallShadow(ctx, w) {
