@@ -46,7 +46,7 @@ export function fireShot(type, x, y, dx, dy, tint = null) {
   const sp = d.speed * cosPerk.shotMul();   // + Cyber Arcade
   p.vx = dx * sp; p.vy = dy * sp;
   p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
-  p.lastHit = null; p.trailT = 0; p.color = tint || d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!tint;
+  p.lastHit = null; p.trailT = 0; p.color = tint || d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!tint; p.refl = false;
   burst(x, y, p.color, tint ? 2 : 4, 150, { size: 3.5, life: 0.25 });
 }
 
@@ -229,6 +229,7 @@ export function updateProjectiles(dt) {
     }
     let dead = false;
     const W = area.wall;
+    if (deflect && !p.refl && deflect(p)) p.refl = true;   // rebote en un Espejo de la Reina
     cleanInkAt(p.x, p.y + 12, p.r + 6);   // disparar sobre un charco de tinta lo limpia
     const pz = puzzleAt(p.x, p.y + 10, p.r);
     if (pz) { // obstáculo de puzle: solo cuenta el color correcto
@@ -312,12 +313,40 @@ export const INK_ORB = 2, INK_SPEAR = 3, INK_SPEAR_GOLD = 4;
 export function fireInk(x, y, dx, dy, speed, dmg, kind = 0) {
   const b = ink.get();
   if (!b) return;
-  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind;
+  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind; b.slowed = false;
   if (kind >= 2) { b.r = kind === 2 ? 12 : 9; b.life = 3.2; burst(x, y, kind === 3 ? '#3A2F5C' : AMBER, 5, 150, { size: 3.5, life: 0.25 }); return; }
   if (kind) { burst(x, y, SHARD, 5, 150, { size: 3.5, life: 0.25 }); burst(x, y, '#ffffff', 2, 110, { kind: 1, size: 7, life: 0.25 }); return; }
   burst(x, y, COLORS.ink, 6, 140, { size: 4, life: 0.3 });
   burst(x, y, '#9B5DE5', 3, 110, { size: 3, life: 0.25 });
 }
+
+// Búho de Cristal (Compañero Activo): frena una vez los proyectiles enemigos cercanos. Devuelve cuántos.
+export function slowInkNear(x, y, R, k) {
+  const it = ink.items;
+  let n = 0;
+  for (let i = 0; i < ink.count; i++) {
+    const b = it[i];
+    if (b.slowed || (b.x - x) ** 2 + (b.y - y) ** 2 > R * R) continue;
+    b.slowed = true; b.vx *= k; b.vy *= k; b.life += 1; n++;
+    burst(b.x, b.y, '#BDEFFF', 2, 80, { size: 3, life: 0.3 });
+  }
+  return n;
+}
+// Escudo Prismático: borra los proyectiles enemigos que tocan la cúpula (devuelve cuántos)
+export function eraseInkNear(x, y, R) {
+  const it = ink.items;
+  let n = 0;
+  for (let i = ink.count - 1; i >= 0; i--) {
+    const b = it[i];
+    if ((b.x - x) ** 2 + (b.y - y) ** 2 > (R + b.r) ** 2) continue;
+    burst(b.x, b.y, '#E6F8FF', 4, 140, { size: 3.5, life: 0.3 });
+    ink.kill(i); n++;
+  }
+  return n;
+}
+// Espejos de la Reina (queen.js): rebotan los disparos básicos de Kromi. fn(p) → true si lo desvió.
+let deflect = null;
+export function setShotDeflect(fn) { deflect = fn; }
 
 function inkSplat(b) {
   if (b.kind >= 2) { burst(b.x, b.y, b.kind === 3 ? '#3A2F5C' : AMBER, 8, 170, { size: 3.5, life: 0.3 }); return; }
@@ -343,7 +372,7 @@ export function updateInk(dt) {
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
       const sr = player.r * 1.35 + b.r;   // el Dash "traga" con un margen generoso
-      if (player.dashT > 0 && b.kind !== 3 && (parryUnlocked() || b.kind >= 2) && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
+      if (player.dashT > 0 && b.kind !== 3 && (parryUnlocked() || b.kind >= 2) && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y, b.kind); ink.kill(i); continue; }
       if (dx * dx + dy * dy < rr * rr) {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         hurtPlayer(b.dmg, b.vx / sp, b.vy / sp, 1.2);

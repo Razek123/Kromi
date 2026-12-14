@@ -28,10 +28,11 @@ import { hurtPlayer } from './player.js';
 import { portals } from './portals.js';
 import { sfxHit, sfxKill } from './audio.js';
 import { initBoss, updateBoss, drawBoss, drawBossShadow } from './boss.js';
-import { initQueen, updateQueen, queenShieldAbsorb } from './queen.js';
+import { initQueen, updateQueen, queenShieldAbsorb, queenDmgMul } from './queen.js';
 import { hitStop } from './fx.js';
 import { initW3, updateW3, w3Absorb, w3Killed, drawSiphon, drawSiphonShadow } from './fortressFoes.js';
 import { initLord, updateLord, lordAbsorb } from './monocromo.js';
+import { initPosture, postureDamage, postureTick } from './posture.js';
 
 export const enemies = [];
 const freeList = [];
@@ -70,6 +71,7 @@ export function spawnEnemy(type, x, y, o = {}) {
   else if (type === 'lord_monocromo') initLord(e);
   else if (T.w3) initW3(e);
   else { e.bs = ''; e.z = 0; }
+  initPosture(e);   // Barra de Postura (solo los 3 jefes; el resto queda en 0)
   enemies.push(e);
   return e;
 }
@@ -151,6 +153,7 @@ export function updateEnemies(dt, pl, mode) {
       e.face = pl.x < e.x ? -1 : 1;
       continue;
     }
+    if (e.pstMax && postureTick(e, dt, pl)) { e.aggro = true; e.frozen = Math.max(0, (e.frozen || 0) - dt); continue; }   // jefe aturdido (Postura rota)
     if (e.type === 'tintero') { e.aggro = true; updateBoss(e, dt, pl); continue; }
     if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
     if (e.type === 'lord_monocromo') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLord(e, dt, pl); continue; }
@@ -301,6 +304,8 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
+  if (t.pstMax) amt = postureDamage(t, amt, o);   // Postura: desgaste por golpe y +45 % crítico si está aturdido
+  if (t.type === 'reina') amt *= queenDmgMul(t);
   if (t.qshield > 0) amt = queenShieldAbsorb(t, amt, o);   // Escudo de Cristal de la Reina (×2 con Reacciones)
   if (t.type === 'lord_monocromo') amt = lordAbsorb(t, amt, o);   // Robo de Paleta / interrupción del Colapso
   else if (t.T.w3 || o.elem) amt = w3Absorb(t, amt, dx, dy, o);  // escudo frontal y aura del Tejedor

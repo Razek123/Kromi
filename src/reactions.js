@@ -24,6 +24,10 @@ import { triggerW2, updateW2, clearW2, drawW2Ground, drawW2Overlay } from './rea
 import { updateAcid, clearAcid, drawAcidGround } from './acid.js';
 import { w3Reaction } from './fortressFoes.js';
 import { lordReaction } from './monocromo.js';
+import { masteryDmg, masteryRad, masteryLevel, MASTERY_BONUS } from './alchemyMastery.js';
+import { postureReaction } from './posture.js';
+import { addRainbowCharge } from './player.js';
+import { reactBoost } from './companions.js';
 
 export const MARK_T = 4;
 const ELEM_COLOR = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold, violet: COLORS.violet, emerald: COLORS.emerald };
@@ -135,7 +139,9 @@ function trigger(kind, t) {
   floatText(x, enemyTop(t) - 10, R.text, R.color, R.edge);
   sfxReaction(kind);
   haptic([15, 20, 25]);
-  const dm = dmgMul(kind) * pas.reactMul() * mods.react * cosPerk.reactDmg(), rm = radMul(kind) * cosPerk.reactRad();   // Alquimia, Lavanda Cósmica, Ruta Alquimia, Campeón Arkaden y Mago Prisma
+  // Alquimia, Lavanda Cósmica, Ruta Alquimia, Campeón Arkaden, Mago Prisma · Parte 3: Maestría (Nv. 2–3) y Espíritu Prisma
+  const lvl = masteryLevel(kind);
+  const dm = dmgMul(kind) * pas.reactMul() * mods.react * cosPerk.reactDmg() * masteryDmg(kind) * reactBoost(), rm = radMul(kind) * cosPerk.reactRad() * masteryRad(kind);
   if (kind !== 'storm' && kind !== 'steam' && kind !== 'solar') triggerW2(kind, t, dm, rm);
   else if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
@@ -183,7 +189,50 @@ function trigger(kind, t) {
   }
   // Mundo 3: la Alquimia rompe el escudo del Escudero/Centinela y el Robo de Paleta de Lord Monocromo
   if (t.type === 'lord_monocromo') lordReaction(kind, t); else if (t.T?.w3) w3Reaction(kind, t);
+  postureReaction(x, y, lvl);              // Barra de Postura de los Jefes (más con Nv. 2–3)
+  if (lvl >= 3) masteryBonus(kind, t, x, y, dm);
   onReaction?.(kind, t);
+}
+
+// Bonus de Maestría (Nv. 3): micro-aturdimiento, chispa extra o +4 % del Rayo Arcoíris
+function masteryBonus(kind, t, x, y, dm) {
+  const b = MASTERY_BONUS[kind].kind;
+  if (b === 'ulti') { addRainbowCharge(0.04); sparkles(x, y - 30, 3, 200); return; }
+  if (b === 'stun') {
+    for (const e of enemies) {
+      if (!e.alive || e.T.boss || Math.hypot(e.x - x, e.y - y) > 150 + e.r) continue;
+      e.stun = Math.max(e.stun || 0, 0.5);
+    }
+    burst(x, y - 20, '#FFFFFF', 6, 200, { kind: 1, size: 7, life: 0.35 });
+    return;
+  }
+  // spark: salta al enemigo vivo más cercano que no sea el objetivo
+  let best = null, bd = 320 * 320;
+  for (const e of enemies) {
+    if (!e.alive || e === t) continue;
+    const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (!best) return;
+  bolt(x, y - t.r * 0.5, best.x, best.y - best.r * 0.5);
+  const dx = best.x - x, dy = best.y - y, d = Math.hypot(dx, dy) || 1;
+  damageEnemy(best, 30 * dm, dx / d, dy / d, { reaction: true, knock: 140, color: '#7FE3FF', numColor: '#BDEFFF' });
+}
+
+// Escudo Prismático: detona la marca de color activa de un enemigo con la mejor Reacción disponible
+const DETONATE_ORDER = ['red', 'cyan', 'gold', 'violet', 'emerald'];
+export function detonateMark(t) {
+  if (!t.alive || !t.mark || !(t.markT > 0)) return false;
+  const order = [...PIGMENT_KEYS, ...DETONATE_ORDER];
+  for (const c of order) {
+    if (c === t.mark) continue;
+    const k = reactionOf(t.mark, c);
+    if (!k || !reactionUnlocked(k)) continue;
+    t.mark = null; t.markT = 0;
+    trigger(k, t);
+    return true;
+  }
+  return false;
 }
 
 export function initReactions() { setDamageHooks(preDamage, postDamage); }

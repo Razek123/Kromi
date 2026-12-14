@@ -18,6 +18,8 @@ import { maybeLobbyTour } from './tutorial.js';
 import { devClearRoom } from './dungeon.js';
 import { stageById, stageMode } from './data/stages.js';
 import { LAYOUTS, LAYOUT_NAMES } from './arenaLayouts.js';
+import { BUDDY_IDS } from './companions.js';
+import { devMastery } from './alchemyMastery.js';
 
 export const devOn = () => LOCAL_DEV;
 
@@ -31,6 +33,10 @@ export function devPanelHtml() {
     <div class="row"><button type="button" class="alt" data-dev="map9">DESBLOQUEAR LOS 9 NODOS DEL MAPA</button><button type="button" data-dev="doors">SALTAR A PUERTAS DE RUTA</button></div>
     <div class="row"><b class="lbl">PROBAR GEOMETRÍA DE ARENA:</b>${LAYOUTS.map((l) => `<button type="button" data-dev="lay" data-l="${l}">${LAYOUT_NAMES[l].toUpperCase()}</button>`).join('')}</div>
     <div class="row"><button type="button" class="alt" data-dev="aspects">DESBLOQUEAR 15 ASPECTOS</button><button type="button" class="alt" data-dev="trails">DESBLOQUEAR 6 ESTELAS</button><button type="button" class="alt" data-dev="w3open">ABRIR MUNDO 3 EN EL MENÚ</button><button type="button" class="alt" data-dev="spirit">VER ESPÍRITU PRISMA</button></div>
+    <b class="lbl">— PARTE 3 · ESCUDO · COMPAÑEROS · MAESTRÍA · JEFES —</b>
+    <div class="row"><button type="button" class="alt" data-dev="p3kit">DESBLOQUEAR ESCUDO PRISMÁTICO (NV. 3) + 5 COMPAÑEROS</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="mast" data-l="2">REACCIONES DE ALQUIMIA A NV. 2</button><button type="button" class="alt" data-dev="mast" data-l="3">REACCIONES DE ALQUIMIA A NV. 3</button></div>
+    <div class="row"><b class="lbl">SALTAR AL DUELO DE JEFE:</b><button type="button" data-dev="duel" data-s="1-3">M1 · TINTERO</button><button type="button" data-dev="duel" data-s="2-3">M2 · REINA</button><button type="button" data-dev="duel" data-s="3-3">M3 · LORD</button></div>
   </div>`;
 }
 
@@ -81,6 +87,20 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
       const S = stageById(save.stageSel) || stageById('1-1');
       go(stageMode(S), { stage: S.id });
       const t0 = Date.now(), iv = setInterval(() => { if (devClearRoom() || Date.now() - t0 > 15000) clearInterval(iv); }, 300);
+    },
+    // Parte 3: Escudo Prismático al máximo + los 5 compañeros rescatados (el 5.º equipado para probarlo ya)
+    p3kit: () => {
+      save.pshield = true; save.upgrades.shield = 3;
+      for (const id of BUDDY_IDS) if (!save.rescued.includes(id)) save.rescued.push(id);
+      save.companion = BUDDY_IDS[0];
+      devShowSpirit(); writeSave(); refresh();
+      toast('DEV', 'Escudo Prismático Nv. 3 y 5 compañeros listos. Toca uno en el Santuario para equiparlo.');
+    },
+    mast: (b) => { devMastery(+b.dataset.l); refresh(); toast('DEV', `Las 7 Reacciones de Alquimia en Nv. ${b.dataset.l}.`); },
+    // Duelo directo: la sala del Jefe de la etapa (última del plan), con el kit desbloqueado
+    duel: (b) => {
+      const S = stageById(b.dataset.s);
+      go(stageMode(S), { stage: S.id, dev: { room: S.plan.length - 1 } });
     },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };

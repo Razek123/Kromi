@@ -36,6 +36,10 @@ import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
 import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
+import { resetShield } from './shield.js';
+import { clearPosture, postureFrac } from './posture.js';
+import { resetBuddy, clearBuddy } from './companions.js';
+import { clearBossExtras } from './boss.js';
 import { EVOS, withEvolution, isEvo, discoverEvo } from './evolutions.js';
 import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
@@ -52,7 +56,7 @@ import { addPurified, save, writeSave } from './storage.js';
 import { discoverFragment } from './lore.js';
 import { sfxFanfare, sfxRoar, sfxBossImpact } from './audio.js';
 import { drawBossGround } from './boss.js';
-import { drawQueenGround, drawQueenFx } from './queen.js';
+import { drawQueenGround, drawQueenFx, clearQueenExtras } from './queen.js';
 import { view } from './canvas.js';
 import { input, releaseAll } from './input.js';
 import { OUT } from './render/toon.js';
@@ -83,7 +87,7 @@ function shieldChance() {
 }
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
-function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); }
+function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
 const roomBoss = () => (isFortress() ? LORD : isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
@@ -169,6 +173,7 @@ function setupArena() {
   queue.length = 0;
   applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
   revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
+  if (practice) clearBuddy(); else resetBuddy();   // Compañero Activo equipado (Parte 3)
   if (!bossFight && !practice) spawnArenaBarrels(barrelCount(), isFortress());   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
@@ -268,6 +273,10 @@ function stageWin() {
   if (first) save.stages.push(S.id);
   const nxt = STAGE_IDS[stageIndex(S.id) + 1] || null;
   dungeon.stageDone = { id: S.id, next: first ? nxt : null };
+  // Parte 3 · desbloqueos orgánicos por nodo: Escudo Prismático (1-2), Violeta (2-1) y Esmeralda (2-2)
+  if (S.id === '1-2' && !save.pshield) { save.pshield = true; emitEv('pshield'); }
+  const col = S.id === '2-1' ? 'violet' : S.id === '2-2' ? 'emerald' : '';
+  if (col && !save[col]) { save[col] = true; writeSave(); checkUnlocks(); emitEv('color', col); }
   writeSave();
 }
 // Recompensa de la sala de puerta recién despejada (Alquimia · Forja · Élite)
@@ -275,6 +284,12 @@ function doorReward() {
   const t = roomType(dungeon.wave);
   if (t === 'forge') {
     const pairs = [['forge_hp', 'forge_heal'], ['forge_hp', 'forge_cd'], ['forge_heal', 'forge_cd']];
+    // Con el Escudo Prismático, la Forja puede ofrecer una mejora temporal del Escudo (60 %)
+    if (save.pshield && Math.random() < 0.6) {
+      const sh = ['forge_sh_dur', 'forge_sh_cd', ...(mods.shieldBreak ? [] : ['forge_sh_break'])];
+      const other = ['forge_hp', 'forge_heal', 'forge_cd'][(Math.random() * 3) | 0];
+      pairs.length = 0; pairs.push([sh[(Math.random() * sh.length) | 0], other]);
+    }
     placeAltars(area.w / 2, safeRowY(), pairs[(Math.random() * pairs.length) | 0]);
     showBanner('⚒ FORJA', 'Camina hacia un altar', 1.6);
     dungeon.state = 'rest';
@@ -335,7 +350,7 @@ function startIntro() {
   else if (type === 'intense') showBanner(`${room} · 🔥 COMBATE INTENSO`, 'Más enemigos y más duros: ¡el Jefe espera!', 2);
   else if (isFortress()) showBanner(`${room} · FORTALEZA DE OBSIDIANA`, dungeon.wave === 1 ? '¡Sifones del Vacío! Rómpelos con Alquimia: +12 % Rayo' : '¡Cuidado con las Grietas de Ámbar!', 1.8);
   else if (isGarden()) {
-    const col = JARDIN.colorRewards[dungeon.wave], C = col && !save[col] ? (col === 'violet' ? 'el Violeta' : 'la Esmeralda') : '';
+    const col = !S && JARDIN.colorRewards[dungeon.wave], C = col && !save[col] ? (col === 'violet' ? 'el Violeta' : 'la Esmeralda') : '';
     showBanner(`${room} · JARDÍN DE CRISTAL`, C ? `Supérala para ganar ${C}` : '¡Cuidado con las esquirlas!', 1.8);
   }
   else if (abyss) showBanner(`${room} · ${ROOM_INFO[type].name.toUpperCase()}`, n === save.abyssBest + 1 && n > 1 ? '¡Por el récord!' : `Abismo · Ciclo ${cyc + 1}`, 1.8);
@@ -824,7 +839,7 @@ function restoreWorld() {
   setArenaSkin('pradera');
   stopFortress();
   dungeon.queen = null; dungeon.foe = null;
-  setRoomPlan(null); clearLayout(); clearDoors(); clearTreasure(); hideStageMap();
+  setRoomPlan(null); clearLayout(); clearDoors(); clearTreasure(); hideStageMap(); clearBuddy();
   cancelBossCine();
   bossBar(false);
   clearHearts();
@@ -914,6 +929,8 @@ export function dungeonInfo(out) {
   const b = dungeon.boss || dungeon.queen || dungeon.foe;
   out.bossFrac = b ? Math.max(0, b.hp / b.max) : 0;
   out.bossP2 = !!(b && b.p2);
+  out.bossPst = out.bossFight ? postureFrac(b) : null;   // Barra de Postura (Parte 3)
+  out.bossStun = !!(b && b.pstun > 0);
   out.bossMode = dungeon.active && dungeon.bossFight;
   out.practice = dungeon.active && dungeon.mode === 'practice';
   return out;
@@ -1018,7 +1035,7 @@ export function updateDungeon(dt) {
       if (dungeon.queen && !dungeon.queen.alive && !dungeon.queenDown) queenWin();
       if (dungeon.foe && !dungeon.foe.alive && !dungeon.foeDown) foeDown();
       if (!queue.length && aliveCount() === 0) {
-        if (isGarden() && !dungeon.eventFight) gardenColor();
+        if (isGarden() && !dungeon.eventFight && !dungeon.stage) gardenColor();   // en el Mapa los colores llegan al completar 2-1 y 2-2
         // Primera Sala 4 (Élite) superada en cualquier modo: desbloquea ¡TORMENTA!
         if (!dungeon.eventFight && roomType(dungeon.wave) === 'elite' && !save.eliteClear) {
           save.eliteClear = true; writeSave();

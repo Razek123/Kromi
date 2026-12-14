@@ -9,6 +9,7 @@ import { OUT, floorShadow } from './render/toon.js';
 import { sprites, w3Props } from './assets.js';
 import { player, addRainbowCharge } from './player.js';
 import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS, mods } from './blessings.js';
+import { refillShield } from './shield.js';
 import { DOOR_REWARD } from './data/stages.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { addShake } from './camera.js';
@@ -107,6 +108,16 @@ export function resolveRest(id) {
     mods.forgeCd = Math.min(0.4, mods.forgeCd + DOOR_REWARD.forgeCd);
     player.dashCd = 0;
     shoutText(player.x, top, '¡DASH MÁS VELOZ!', '#FFFFFF', '#C27A10');
+    sfxRefill(); sfxFanfare();
+    return {};
+  }
+  if (id === 'forge_sh_dur' || id === 'forge_sh_cd' || id === 'forge_sh_break') {
+    if (id === 'forge_sh_dur') mods.shieldDur = Math.min(1, mods.shieldDur + 0.5);
+    if (id === 'forge_sh_cd') mods.shieldCd = Math.min(4, mods.shieldCd + 2);
+    if (id === 'forge_sh_break') mods.shieldBreak = true;
+    refillShield();
+    burst(player.x, player.y - player.r, '#7FDBFF', 14, 240, { size: 5, up: 90 });
+    shoutText(player.x, top, id === 'forge_sh_dur' ? '¡CÚPULA +0,5 s!' : id === 'forge_sh_cd' ? '¡ESCUDO −2 s!' : '¡ONDA DE RUPTURA!', '#FFFFFF', '#5BB8E8');
     sfxRefill(); sfxFanfare();
     return {};
   }

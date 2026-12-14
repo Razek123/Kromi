@@ -9,6 +9,8 @@ import { ALCH_INFO, REAC_ICON } from './alchemy.js';
 import { REAC_IMG, ADV_ICON, NPC_FILES } from './assets.js';
 import { NPCS } from './sanctuary.js';
 import { TRAILS, COSTUMES } from './data/costumes.js';
+import { MASTERY_BONUS, masteryLevelTxt } from './alchemyMastery.js';
+import { ALCH_ALL } from './storage.js';
 
 const KEY = 'seenUnlockGuides';
 let seen = null;
@@ -60,6 +62,19 @@ export const GUIDES = {
     tag: 'PUERTAS DE RUTA', title: '¡ELIGE TU CAMINO!', img: ADV_ICON.doorAlchemy, imgFb: '🚪',
     txt: 'Camina hacia una puerta: Alquimia, Forja, Tesoro o Élite deciden tu próxima sala y su premio.',
     extra: 'Antes del final aparece una sola Puerta Monumental.' }) },
+  // v1.0 Campaña Parte 3
+  prismatic_shield_unlock: { data: () => ({
+    tag: '¡NUEVO PODER!', title: 'ESCUDO PRISMÁTICO', img: ADV_ICON.shield, imgFb: '🛡',
+    txt: 'Toca el botón del Escudo (arriba del Dash): una cúpula de 1,5 s bloquea un golpe entero y estalla empujando a los enemigos.',
+    extra: 'Además limpia la tinta cercana y detona a los enemigos que ya tengan marca de color. Mejóralo en MEJORAS.' }) },
+  active_companion_intro: { data: (c = {}) => ({
+    tag: 'COMPAÑERO ACTIVO', title: (c.name || '¡UN AMIGO EN COMBATE!').toUpperCase(), img: c.img || ADV_ICON.guide, imgFb: '🐾',
+    txt: 'Equipa 1 compañero tocándolo en el Santuario o desde la tarjeta del Mapa: flotará junto a Kromi y usará su habilidad solo.',
+    extra: c.short ? `Su habilidad: ${c.short}.` : 'No recibe daño ni añade botones: solo ayuda.' }) },
+  boss_posture_intro: { data: () => ({
+    tag: 'DUELO DE JEFE', title: '¡BARRA DE POSTURA!', img: ADV_ICON.boss, imgFb: '💥',
+    txt: 'La barra dorada bajo su vida es su Postura: las Reacciones de Alquimia, el Parry y el Escudo Prismático la rompen rápido.',
+    extra: 'Al vaciarla queda ATURDIDO 3 s y recibe +45 % de daño: ¡suelta el Rayo Arcoíris!' }) },
   abyss: { data: () => ({
     tag: '¡NUEVO MODO!', title: 'ABISMO INFINITO', img: ADV_ICON.doorElite, imgFb: '🌀',
     txt: 'Salas sin fin que se endurecen en cada ciclo. ¿Hasta dónde llegas?',
@@ -77,6 +92,15 @@ export const GUIDES = {
     txt: 'Un aspecto legendario con partículas propias que siguen a Kromi.',
     extra: 'Póntelo en el VESTIDOR › ASPECTOS.' }) },
 };
+
+// Maestría de Alquimia (Nv. 2 y Nv. 3 de cada Reacción): una tarjeta por subida
+for (const k of ALCH_ALL) for (const lv of [2, 3]) {
+  GUIDES[`mastery_${k}_${lv}`] = { data: () => ({
+    tag: lv === 3 ? '★ MAESTRÍA DE ALQUIMIA ★' : '¡ALQUIMIA NV. 2!', title: `¡${ALCH_INFO[k].name.toUpperCase()} NV. ${lv}!`, img: REAC_IMG[k], imgFb: REAC_ICON[k],
+    recipe: ALCH_INFO[k].recipe,
+    txt: lv === 3 ? `Dominas esta Reacción: ${masteryLevelTxt(3)}.` : `Ya la detonaste 15 veces: ${masteryLevelTxt(2)}.`,
+    extra: lv === 3 ? `Bonus de Maestría: ${MASTERY_BONUS[k].txt}.` : 'Sigue detonándola: a las 45 alcanzas la Maestría (Nv. 3).' }) };
+}
 
 export const guideSeen = (id) => load().has(id) || (GUIDES[id]?.also && save.seenUnlocks.includes(GUIDES[id].also));
 

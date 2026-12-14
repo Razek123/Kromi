@@ -26,8 +26,9 @@ export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0
 //   prismPts: puntos extra de probabilidad de Prismática · minEpic: cartas Épica o mejor
 //   react: ×daño de Reacciones · ess: ×Esencia · heart: ×corazones de barril
 //   elite: probabilidad de que un enemigo normal salga Élite
-export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0, forgeCd: 0 };
-export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; mods.forgeCd = 0; }
+// shieldCd/shieldDur/shieldBreak: Forjas del Escudo Prismático (−2 s · +0,5 s · Onda de Ruptura ×2 Postura)
+export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0, forgeCd: 0, shieldCd: 0, shieldDur: 0, shieldBreak: false };
+export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; mods.forgeCd = 0; mods.shieldCd = 0; mods.shieldDur = 0; mods.shieldBreak = false; }
 
 export function resetRun() { for (const k in run) run[k] = 0; resetMods(); }
 

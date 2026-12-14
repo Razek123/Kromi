@@ -13,12 +13,14 @@ const SET_IDS = COSTUMES.map((c) => c.id);
 // Ids de Evoluciones y compañeros (fijos aquí para no importar lógica de juego en el guardado)
 export const EVO_IDS = ['evo_electric_rain', 'evo_solar_comet', 'evo_prism_vortex', 'evo_immortal_heart'];
 export const NPC_IDS = ['npc_brush_elder', 'npc_mini_slimes', 'npc_prism_flower', 'npc_crystal_owl', 'npc_prism_spirit'];
-export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed'];
+export const UPGRADE_IDS = ['stomach', 'magnet', 'rainbow', 'heart', 'speed', 'shield'];
+// Nivel máximo de cada mejora (el Escudo Prismático tiene 3; las demás 5)
+export const UPGRADE_MAX = { stomach: 5, magnet: 5, rainbow: 5, heart: 5, speed: 5, shield: 3 };
 
 const defaults = () => ({
   v: 2,
   essence: 0,
-  upgrades: { stomach: 0, magnet: 0, rainbow: 0, heart: 0, speed: 0 },
+  upgrades: { stomach: 0, magnet: 0, rainbow: 0, heart: 0, speed: 0, shield: 0 },
   purified: [],    // ids de portal (0, 1)
   fragments: [],   // ids de fragmento ('rift0', 'totem2', …)
   music: true,     // música de fondo (BGM)
@@ -85,6 +87,11 @@ const defaults = () => ({
   stages: [],         // etapas completadas ('1-1' … '3-3'); la siguiente queda abierta
   stageSel: '1-1',    // nodo donde está Kromi en el mapa
   mapAll: false,      // panel DEV › los 9 nodos abiertos
+  // ---- v1.0 Campaña Parte 3 ----
+  pshield: false,     // Escudo Prismático (se gana al completar el nodo 1-2)
+  parries: 0,         // Parries con Dash (Maestría de Parry: 10 para la preparación de 2-3)
+  companion: '',      // Compañero Activo equipado ('' = ninguno; id de NPC_IDS ya rescatado)
+  alchMastery: Object.fromEntries(ALCH_ALL.map((k) => [k, 0])),   // detonaciones por Reacción (Maestría Nv. 1→2→3)
 });
 
 export const save = defaults();
@@ -96,7 +103,7 @@ export function loadSave() {
   try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { raw = null; }
   if (!raw || typeof raw !== 'object') return save;
   save.essence = int(raw.essence, 0, 1e7);
-  for (const id of UPGRADE_IDS) save.upgrades[id] = int(raw.upgrades?.[id], 0, 5);
+  for (const id of UPGRADE_IDS) save.upgrades[id] = int(raw.upgrades?.[id], 0, UPGRADE_MAX[id]);
   save.purified = Array.isArray(raw.purified) ? [...new Set(raw.purified.filter(Number.isInteger))] : [];
   save.fragments = Array.isArray(raw.fragments) ? [...new Set(raw.fragments.filter((s) => typeof s === 'string'))] : [];
   // v2.5: el antiguo "Sonido" (muted) se separa en Música y Efectos; quien lo tenía apagado arranca con ambos apagados
@@ -220,6 +227,14 @@ export function loadSave() {
   save.mapAll = raw.mapAll === true;
   const nextOpen = STG.find((id) => !stg.has(id)) || '3-3';
   save.stageSel = STG.includes(raw.stageSel) && (stg.has(raw.stageSel) || raw.stageSel === nextOpen || save.mapAll) ? raw.stageSel : nextOpen;
+  // v1.0 Campaña Parte 3: Escudo Prismático (nodo 1-2), colores por nodo (2-1 Violeta, 2-2 Esmeralda),
+  // Compañero Activo y Maestría de Alquimia. Nada se quita: solo se suman desbloqueos ya merecidos.
+  save.pshield = raw.pshield === true || save.stages.includes('1-2');
+  if (save.stages.includes('2-1') || save.reina) save.violet = true;
+  if (save.stages.includes('2-2') || save.reina) save.emerald = true;
+  save.companion = typeof raw.companion === 'string' && save.rescued.includes(raw.companion) ? raw.companion : '';
+  save.parries = int(raw.parries, 0, 1e7);
+  for (const k of ALCH_ALL) save.alchMastery[k] = int(raw.alchMastery?.[k], 0, 1e7);
   save.abyssMs = Array.isArray(raw.abyssMs) ? [...new Set(raw.abyssMs.filter((n) => [5, 10, 15, 20, 25].includes(n)))] : [];
   if (firstSets) {
     const done = { king: save.boss, crystal: save.reina, seraph: save.abyssBest >= 10 };

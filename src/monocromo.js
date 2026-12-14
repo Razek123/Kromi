@@ -14,6 +14,7 @@ import { area } from './world.js';
 import { collideWalls } from './walls.js';
 import { fireInk, INK_SPEAR, INK_SPEAR_GOLD, INK_ORB } from './projectiles.js';
 import { hurtPlayer } from './player.js';
+import { postureHit, breakPosture } from './posture.js';
 import { enemies, spawnEnemy } from './enemies.js';
 import { burst, haptic, emit } from './fx.js';
 import { addShake } from './camera.js';
@@ -100,7 +101,7 @@ function breakTheft(e, crit) {
   for (const col of RAINBOW) burst(e.x, e.y - e.r, col, 4, 360, { size: 5 });
   burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: e.r * 4, life: 0.4 });
   sfxShieldBreak(); addShake(0.6); haptic([30, 20, 40]);
-  if (crit) { e.stun = 1.6; setSt(e, 'stunned', 1.6); }
+  if (crit) postureHit(e, e.pstMax * 0.4);   // la Reacción de los otros 2 colores le arranca 40 % de Postura
   e.cdTheft = A.theft.every;
 }
 
@@ -205,9 +206,8 @@ export function updateLord(e, dt, pl) {
       // Canaliza: absorbe el color de la arena. Si termina, estalla en toda la arena.
       if (Math.random() < 0.8) { const a = rand(0, TAU), R = rand(200, 520); emit(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.7, RAINBOW[(Math.random() * 6) | 0], { vx: -Math.cos(a) * R * 1.4, vy: -Math.sin(a) * R, life: 0.6, size: 4, drag: 0.5 }); }
       if (e.interrupt >= A.collapse.interrupt) {
-        setSt(e, 'stunned', A.collapse.stun); e.stun = A.collapse.stun;
-        shoutText(e.x, e.y - e.r * 3, '¡COLAPSO INTERRUMPIDO!', '#FFFFFF', AMBER);
-        showBanner('¡ATURDIDO!', '¡Es tu momento!', 1.6);
+        breakPosture(e, Math.max(4, A.collapse.stun || 0));   // interrumpir el Colapso quiebra la Postura al instante
+        shoutText(e.x, e.y - e.r * 3.4, '¡COLAPSO INTERRUMPIDO!', '#FFFFFF', AMBER);
         for (const c of RAINBOW) burst(e.x, e.y - e.r, c, 6, 420, { size: 6 });
         sfxShieldBreak(); addShake(0.8); haptic([40, 30, 80]);
         break;
@@ -245,7 +245,6 @@ export function updateLord(e, dt, pl) {
 // Daño (enemies.js → damageEnemy): Robo de Paleta y la interrupción del Colapso
 export function lordAbsorb(e, amt, o) {
   if (e.bs === 'collapse' && (o.reaction || o.beam)) e.interrupt += amt * (o.beam ? 1 : 1.6);
-  if (e.bs === 'stunned') amt *= 1.5;
   if (!e.theft) return amt;
   if (o.elem === e.theft) {   // resiste el color robado por completo
     e.tshieldHit = 1;

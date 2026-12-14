@@ -23,6 +23,7 @@ import { collideProps } from './props.js';
 import { makeTrail, updateTrail, trailBurst, clearTrail, trailColors } from './trails.js';
 import { mythicShotFx, mythicAmbient } from './aspectFx.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
+import { buddyFireMul } from './companions.js';
 
 export const player = makeKromiState({
   vx: 0, vy: 0, speed: 0, aimX: 0, aimY: 1, aimManual: false,   // aimManual: stick derecho arrastrado o mouse
@@ -80,6 +81,8 @@ export function revivePlayer(x, y) {
 export function hurtPlayer(dmg, dx, dy, force = 1) {
   const p = player;
   if (p.dead || p.invuln > 0) return false;
+  // Escudo Prismático (shield.js): la cúpula bloquea el golpe entero y estalla en un pulso
+  if (shieldHook?.(dmg, dx, dy)) return true;
   // Escudo de Cristal: absorbe primero; si se traga el golpe entero el Combo no se rompe
   if (p.cshield > 0) {
     const a = Math.min(p.cshield, dmg);
@@ -178,7 +181,7 @@ export const rainbowOnKill = (e) => addRainbowCharge(e?.elite || e?.king ? PRISM
 export const rainbowOnClean = (n) => addRainbowCharge(RAINBOW_ON_CLEAN * n);   // main.js lo conecta a inkpools
 
 // Parry "Tragar Tinta": el Dash intercepta una bola de tinta enemiga
-export function swallowInk(x, y) {
+export function swallowInk(x, y, kind = 0) {
   const p = player;
   shoutText(p.x, p.y - p.r * 2.2, '¡TRAGADO!', '#FFFFFF', '#9B5DE5');
   addRainbowCharge(RAINBOW_ON_SWALLOW);
@@ -193,8 +196,10 @@ export function swallowInk(x, y) {
   haptic([10, 20, 30]);
   sfxSwallow();
   addCrystalShield();
-  swallowHook?.();
+  swallowHook?.(x, y, kind);
 }
+let shieldHook = null;         // shield.js: la cúpula del Escudo Prismático bloquea el golpe
+export function setShieldHook(fn) { shieldHook = fn; }
 let hurtHook = null;           // main.js: corta el Combo
 export function setHurtHook(fn) { hurtHook = fn; }
 let swallowHook = null;
@@ -237,7 +242,7 @@ function shoot() {
   if (Math.abs(ax) > 0.05) p.facing = ax < 0 ? -1 : 1;
   mythicShotFx(p, ax, ay);
   sfxShot(shot);
-  p.cd = d.cd * perk.shotCd();
+  p.cd = d.cd * perk.shotCd() * buddyFireMul();   // Maestro Pincel: zona de pintura
   p.vx -= ax * d.recoil; p.vy -= ay * d.recoil;
   p.squashV -= d.kick;        // se estira al escupir
   p.shootFlash = 1;

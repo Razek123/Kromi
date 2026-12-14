@@ -13,6 +13,7 @@ import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { sfxBuddy } from './audio.js';
+import { equipped as buddyEquipped } from './companions.js';
 
 // dx/dy: posición relativa a la base del pedestal (unidades lógicas × escala del Santuario).
 // h: alto en pantalla. float: flota en vez de rebotar (Búho de Cristal).
@@ -90,6 +91,7 @@ export function checkRescues(notify) {
   if (names.length === 1) notify?.('¡NUEVO COMPAÑERO!', `${names[0]} llegó al Santuario. ¡Tócalo para saludar!`);
   else notify?.('¡NUEVOS COMPAÑEROS!', `${names.slice(0, -1).join(', ')} y ${names.at(-1)} llegaron al Santuario. ¡Tócalos!`);
   writeSave();
+  return fresh;
 }
 
 // st = { x, base, k, l, r, t } (centro del pedestal, base, escala y límites de la escena del Santuario)
@@ -134,6 +136,19 @@ function bubble(ctx, x, y, text, a) {
   ctx.restore();
 }
 
+// Anillo dorado bajo el compañero equipado (lo acompaña en combate)
+function equipRing(ctx, x, y, R, t) {
+  ctx.save();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#FFD23F';
+  ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 30;
+  ctx.beginPath(); ctx.ellipse(x, y, R, R * 0.26, 0, 0, TAU); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 4);
+  ctx.fillStyle = '#FFE680';
+  ctx.beginPath(); ctx.ellipse(x, y, R * 0.8, R * 0.2, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
 // Respaldo procedural: gotita del color del compañero con ojos
 function blob(ctx, x, y, h, c) {
   const r = h * 0.4;
@@ -157,6 +172,7 @@ export function drawSanctuary(ctx, st) {
     const H = n.h * k * sc;
     const sh = 1 - Math.min(0.45, lift / (90 * k));
     floorShadow(ctx, n.x, n.y + 2 * k, H * 0.34 * sh, H * 0.08 * sh);
+    if (buddyEquipped() === n.id) equipRing(ctx, n.x, n.y + 2 * k, H * 0.42, t);
     const A = n.spirit ? spiritAtlas() : npcAtlas?.[n.id];
     if (A) { drawAnimated(ctx, n, A, k, sc, lift); continue; }
     const cv = sprite(n, k);
@@ -226,7 +242,7 @@ export function tapSanctuary(x, y) {
       sparkles(n.x, cy, 5, 220);
       sfxBuddy(j);
       haptic(10);
-      return true;
+      return n.id;
     }
   }
   return false;

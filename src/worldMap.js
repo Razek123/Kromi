@@ -17,6 +17,9 @@ import { showToast } from './hud.js';
 import { haptic } from './fx.js';
 import { unlockGuide } from './unlockGuide.js';
 import { RAINBOW } from './config.js';
+import { BUDDIES, equipped as buddyEquipped, equippable, cycleBuddy } from './companions.js';
+import { reactionsAtLeast } from './alchemyMastery.js';
+import { parryUnlocked } from './alchemy.js';
 import { TAU, clamp } from './utils/math.js';
 
 // ---------- Progreso ----------
@@ -85,7 +88,7 @@ function build() {
         <div class="wc-txt"><small class="wc-w"></small><b class="wc-n"></b><span class="wc-i"></span></div>
       </div>
       <div class="wc-mast mast">${[1, 2, 3, 4].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="wc-st"></span></div>
-      <div class="wc-prep" aria-hidden="true"></div>
+      <div class="wc-prep"><button class="wc-buddy" type="button"></button><span class="wc-pills"></span></div>
       <button class="wc-go btn-big candy" type="button"><span>¡EXPLORAR!</span></button>
     </div>`;
   document.body.appendChild(root);
@@ -116,6 +119,14 @@ function build() {
     sfxTap(); paintCard();
   };
   el.card.querySelector('.wc-go').onclick = explore;
+  // Selector compacto del Compañero Activo (ninguno → 1 → … → ninguno)
+  el.card.querySelector('.wc-buddy').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!equippable().length) { sfxDeny(); showToast('🐾 COMPAÑERO ACTIVO', 'Rescata compañeros para el Santuario y llévalos a combate.', 2.4); return; }
+    const id = cycleBuddy(); sfxTap(); haptic(8);
+    if (id) unlockGuide.trigger('active_companion_intro', { name: BUDDIES[id].name, short: BUDDIES[id].short });
+    paintCard();
+  });
   addEventListener('resize', () => { if (M.open) layout(); });
 }
 
@@ -242,8 +253,23 @@ function paintCard() {
     if (l === 4) b.classList.toggle('hidden', !nightmareOpen(w));
   }
   el.card.querySelector('.wc-st').textContent = MASTERY_LV[sel].txt || '';
+  paintPrep(S.id);
   // La tarjeta se acomoda del lado contrario a Kromi para no tapar su nodo
   el.card.classList.toggle('right', px(NODE_POS[S.id][0]) < innerWidth * 0.5);
+}
+
+// Preparación Recomendada de los nodos de jefe (bloqueo suave: solo avisa, nunca impide entrar)
+const PREP = {
+  '1-3': () => [['Escudo Prismático', save.pshield], ['1 Reacción Nv. 2', reactionsAtLeast(2) >= 1]],
+  '2-3': () => [['Violeta o Esmeralda', save.violet || save.emerald], ['2 Reacciones Nv. 2', reactionsAtLeast(2) >= 2], ['Maestría de Parry', parryUnlocked() && save.parries >= 10]],
+  '3-3': () => [['Los 5 colores', save.violet && save.emerald], ['Escudo Nv. 2+', save.pshield && (save.upgrades.shield || 0) >= 2], ['1 Reacción Nv. 3', reactionsAtLeast(3) >= 1]],
+};
+function paintPrep(id) {
+  const b = el.card.querySelector('.wc-buddy'), cur = buddyEquipped(), B = BUDDIES[cur];
+  b.textContent = B ? `${B.icon} ${B.name}` : equippable().length ? '🐾 Sin compañero' : '🐾 —';
+  b.classList.toggle('on', !!B);
+  const P = PREP[id]?.() || [];
+  el.card.querySelector('.wc-pills').innerHTML = P.map(([t, ok]) => `<i class="pill ${ok ? 'ok' : 'warn'}">${ok ? '✓' : '⚠'} ${t}</i>`).join('');
 }
 
 // ---------- Bucle (solo mientras el mapa está abierto) ----------

@@ -66,6 +66,22 @@ export function cleanInkAt(x, y, r) {
   return n;
 }
 
+// Aspiradora de Tinta del Tintero Mayor: arrastra los charcos hacia (x, y); devuelve cuántos se tragó
+export function suckInk(x, y, dt, speed, R) {
+  let n = 0;
+  for (const p of pools) {
+    if (!p.on) continue;
+    const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1;
+    if (d > R) continue;
+    if (d < 46) { p.on = false; n++; burst(x, y, COLORS.ink, 8, 160, { size: 4, life: 0.35 }); continue; }
+    const st = Math.min(d, speed * dt);
+    p.x += (dx / d) * st; p.y += (dy / d) * st;
+    p.r = Math.max(16, p.r - 5 * dt);
+    if (Math.random() < 0.3) burst(p.x, p.y, '#9B5DE5', 1, 60, { size: 3, life: 0.3 });
+  }
+  return n;
+}
+
 export function clearInkPools() { for (const p of pools) p.on = false; }
 
 export function updateInkPools(dt) {

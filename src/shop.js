@@ -3,8 +3,8 @@
 //  - ALQUIMIA: fórmulas ilustradas de las Reacciones + mejora permanente (Daño/Radio) con Esencia.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
 //  - EVOLUCIONES (x/4): las Cartas Dúo Doradas descubiertas y sus 2 requisitos (antes en el Códice).
-import { UPGRADES, UPGRADE_IDS, MAX_LEVEL, level, nextCost, buyUpgrade } from './upgrades.js';
-import { ESSENCE_URL, REAC_IMG, DASH_IMG, imgOr } from './assets.js';
+import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade } from './upgrades.js';
+import { ESSENCE_URL, REAC_IMG, DASH_IMG, ADV_ICON, imgOr } from './assets.js';
 import { COLORS } from './config.js';
 import { sfxFanfare, sfxDeny, sfxTap } from './audio.js';
 import { haptic } from './fx.js';
@@ -20,6 +20,7 @@ const ICON = {
   magnet: `<svg viewBox="-20 -20 40 40"><path d="M-12 10V-2A12 12 0 0 1 12-2V10H4V-2A4 4 0 0 0-4-2V10Z" fill="#FF4D6D" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-12 4H-4V10H-12ZM4 4H12V10H4Z" fill="#fff" stroke="${O}" stroke-width="3" stroke-linejoin="round"/><path d="M-16-12L-12-8M16-12L12-8M0-18V-14" stroke="#29C5F6" stroke-width="3" stroke-linecap="round"/></svg>`,
   rainbow: `<svg viewBox="-24 -22 48 36"><g fill="none" stroke-linecap="round"><path d="M-18 8A18 18 0 0 1 18 8" stroke="${O}" stroke-width="16"/><path d="M-18 8A18 18 0 0 1 18 8" stroke="#FF4D6D" stroke-width="4.5"/><path d="M-13.5 8A13.5 13.5 0 0 1 13.5 8" stroke="#FFD23F" stroke-width="4.5"/><path d="M-9 8A9 9 0 0 1 9 8" stroke="#29C5F6" stroke-width="4.5"/></g></svg>`,
   heart: `<svg viewBox="-20 -20 40 40"><path d="M0 15C-20 2-16-14-6-14C-2-14 0-10 0-8C0-10 2-14 6-14C16-14 20 2 0 15Z" fill="#FF7AA8" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-3 0H3M0-3V3" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="-8" cy="-7" rx="3.5" ry="2" fill="#fff" transform="rotate(-30 -8 -7)"/></svg>`,
+  shield: imgOr(ADV_ICON.shield, '🛡'),
   speed: `<svg viewBox="-22 -20 44 40"><path d="M4-14C11-4 14 1 14 6A10 10 0 0 1-6 6C-6 1-3-4 4-14Z" fill="#57D9A3" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-19-4H-9M-21 3H-10M-18 10H-8" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="1" cy="0" rx="2" ry="3.5" fill="#fff"/></svg>`,
 };
 
@@ -52,7 +53,7 @@ export function initShop(playerRef) {
             <div class="info">
               <div class="nm">${UPGRADES[id].name}</div>
               <div class="fx"></div>
-              <div class="lv"><span class="segs">${'<i></i>'.repeat(MAX_LEVEL)}</span><b></b></div>
+              <div class="lv"><span class="segs">${'<i></i>'.repeat(maxLevel(id))}</span><b></b></div>
             </div>
             <button class="buy candy" type="button"><img src="${ESSENCE_URL}" alt=""><b></b></button>
           </div>`).join('')}
@@ -127,13 +128,14 @@ function render() {
   const p = getPlayer();
   root.querySelector('.bal b').textContent = p.essence;
   for (const id of UPGRADE_IDS) {
-    const c = cards[id], l = level(id), cost = nextCost(id), U = UPGRADES[id];
-    c.fx.textContent = cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
+    const c = cards[id], l = level(id), cost = nextCost(id), U = UPGRADES[id], lock = !!U.locked?.();
+    c.fx.textContent = lock ? U.lockTxt : cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
     c.segs.forEach((s, i) => s.classList.toggle('on', i < l));
-    c.lv.textContent = `NV ${l}/${MAX_LEVEL}`;
-    c.el.classList.toggle('max', cost === null);
+    c.lv.textContent = `NV ${l}/${maxLevel(id)}`;
+    c.el.classList.toggle('max', cost === null && !lock);
+    c.el.classList.toggle('lock', lock);
     c.buy.classList.toggle('poor', cost !== null && p.essence < cost);
-    c.cost.textContent = cost === null ? 'MÁX' : cost;
+    c.cost.textContent = lock ? '🔒' : cost === null ? 'MÁX' : cost;
   }
 }
 

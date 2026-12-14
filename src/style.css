@@ -664,6 +664,11 @@ button#ess { padding: calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 7);
 #shop .buy.no { animation: shake .35s ease; }
 #shop .up.max .buy { background: #57D9A3; box-shadow: 0 calc(var(--u) * 5) 0 var(--out), inset 0 calc(var(--u) * -5) 0 #2FA86F; pointer-events: none; }
 #shop .up.max .buy img { display: none; }
+#shop .ico img { width: 88%; height: 88%; object-fit: contain; display: block; pointer-events: none; }
+#shop .up.lock { background: #F1EEF8; }
+#shop .up.lock .ico img { filter: grayscale(.8) opacity(.7); }
+#shop .up.lock .buy { background: #C9C3DA; box-shadow: 0 calc(var(--u) * 5) 0 var(--out), inset 0 calc(var(--u) * -5) 0 #A9A2BF; pointer-events: none; }
+#shop .up.lock .buy img { display: none; }
 
 /* Pausa */
 #pause .panel { padding: calc(var(--u) * 22) calc(var(--u) * 22) calc(var(--u) * 18); gap: calc(var(--u) * 14); }
@@ -763,6 +768,38 @@ body.bossfight #toast { top: calc(var(--sat) + var(--u) * 56); }
 /* Listo: pequeño latido al terminar la recarga */
 #btn-dash.ready { animation: dashReady .35s var(--elastic); }
 @keyframes dashReady { 50% { transform: scale(1.14); } }
+
+/* Parte 3 · Escudo Prismático: botón compacto arriba-izquierda del Dash, con arco radial de recarga */
+#btn-shield {
+  width: calc(var(--u) * 54);
+  height: calc(var(--u) * 54);
+  right: calc(var(--sar) + var(--u) * 254);
+  bottom: calc(var(--sab) + var(--u) * 78);
+  background: #E6F8FF;
+  overflow: hidden;
+  animation: popIn .6s var(--elastic);
+}
+#btn-shield.hidden { display: none; }
+#btn-shield .cd {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, #7FDBFF, #B79CFF, #FFFFFF, #8FE3FF, #7FDBFF);
+}
+#btn-shield .cd::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(rgba(35, 33, 54, .72) calc(var(--cd, 0) * 360deg), transparent 0);
+}
+#btn-shield .icon {
+  position: absolute; inset: 14%; border-radius: 50%;
+  background: #F4FCFF; border: calc(var(--u) * 3) solid var(--out); box-sizing: border-box;
+  display: grid; place-items: center;
+}
+#btn-shield .icon img { width: 96%; height: 96%; object-fit: contain; display: block; pointer-events: none; }
+#btn-shield.cool .icon img { filter: grayscale(.75) opacity(.7); }
+#btn-shield.on { animation: shieldOn .5s ease-in-out infinite alternate; }
+#btn-shield.ready { animation: dashReady .35s var(--elastic); }
+@keyframes shieldOn { to { transform: scale(1.08); } }
+#bossbar.stun .posture { animation: pstStun .25s steps(2) infinite; }
+@keyframes pstStun { 50% { background: rgba(255, 184, 46, .55); } }
 
 /* [AUTO]: auto-disparo opcional junto a Pausa */
 #btn-auto {
@@ -1504,8 +1541,8 @@ button.btn-big.share-run.hidden { display: none; }
 body.bossfight #toast { top: calc(var(--sat) + var(--u) * 62); }
 
 /* Controles táctiles: en reposo al 78 %, al 100 % al tocarlos */
-#aim, #btn-dash, #btn-rainbow, #pigs .orb { opacity: .78; }
-#aim.active, #btn-dash.pressed, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active, #pigs .orb.pressed, #pigs .orb.sel { opacity: 1; }
+#aim, #btn-dash, #btn-rainbow, #btn-shield, #pigs .orb { opacity: .78; }
+#aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active, #pigs .orb.pressed, #pigs .orb.sel { opacity: 1; }
 body.kbm #aim { opacity: 0; }
 
 /* ===================== Campaña v1.0 · Parte 1: cinemática de jefe ===================== */

@@ -1,7 +1,7 @@
 // Mejoras permanentes (GDD §8): costos, textos y aplicación a las estadísticas reales de Kromi.
 import { cosPerk } from './customization.js';
 import { TUNING } from './config.js';
-import { save, writeSave, UPGRADE_IDS } from './storage.js';
+import { save, writeSave, UPGRADE_IDS, UPGRADE_MAX } from './storage.js';
 
 export const MAX_LEVEL = 5;
 
@@ -16,11 +16,16 @@ export const UPGRADES = {
     fx: (l) => `Vida máxima ${TUNING.maxHp + l * 25} PV` },
   speed: { name: 'Rebote Veloz', color: '#57D9A3', costs: [30, 60, 100, 160, 240],
     fx: (l) => `Velocidad +${l * 8}%` },
+  // v1.0 Campaña Parte 3 · Escudo Prismático (se gana en el nodo 1-2): 3 niveles para llegar listo al Mundo 3
+  shield: { name: 'Escudo Prismático', color: '#7FDBFF', costs: [60, 120, 200],
+    locked: () => !save.pshield, lockTxt: '🔒 Completa el nodo 1-2 (Corazón del Prisma) del Mapa',
+    fx: (l) => ['Cúpula 1,5 s · recarga 12 s', 'Recarga 11 s', 'Recarga 10 s · cúpula 1,75 s', 'Recarga 9 s · pulso que rompe +50 % de Postura'][l] },
 };
+export const maxLevel = (id) => UPGRADE_MAX[id] || MAX_LEVEL;
 export { UPGRADE_IDS };
 
 export const level = (id) => save.upgrades[id];
-export const nextCost = (id) => (save.upgrades[id] >= MAX_LEVEL ? null : UPGRADES[id].costs[save.upgrades[id]]);
+export const nextCost = (id) => (UPGRADES[id].locked?.() || save.upgrades[id] >= maxLevel(id) ? null : UPGRADES[id].costs[save.upgrades[id]]);
 
 // Vuelca los niveles guardados sobre el jugador (se llama al arrancar y tras cada compra).
 export function applyUpgrades(p) {

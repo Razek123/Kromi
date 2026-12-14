@@ -65,6 +65,10 @@ export const REST_EVENTS = {
   // v1.0 Campaña Parte 2 · Sala de Forja (roomChoice.js): 2 de estos 3 altares tras despejarla
   forge_hp: { name: 'Corazón Forjado', desc: '+15 vida máxima', icon: '❤', color: '#FF4D6D', forge: true },
   forge_heal: { name: 'Brasa Curativa', desc: 'Cura 50 % de vida', icon: '✚', color: '#4AE3B5', forge: true },
-  forge_cd: { name: 'Engranaje Veloz', desc: 'Dash −20 % de recarga', icon: '⚙', color: '#FFD23F', forge: true },   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
+  forge_cd: { name: 'Engranaje Veloz', desc: 'Dash −20 % de recarga', icon: '⚙', color: '#FFD23F', forge: true },
+  // Parte 3 · Forjas del Escudo Prismático (solo si ya lo tienes)
+  forge_sh_dur: { name: 'Cúpula Templada', desc: 'Escudo +0,5 s de duración', icon: '🛡', color: '#7FDBFF', forge: true },
+  forge_sh_cd: { name: 'Prisma Afilado', desc: 'Escudo −2 s de recarga', icon: '⏱', color: '#5BB8E8', forge: true },
+  forge_sh_break: { name: 'Onda de Ruptura', desc: 'El estallido del Escudo rompe ×2 Postura', icon: '💥', color: '#FFB82E', forge: true },   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
 };
 export const REST = { pickR: 62, gap: 250, after: 1.3 };   // radio para elegir, separación de altares, espera

@@ -50,6 +50,13 @@ import { roomType, ROUTE } from './rooms.js';
 import { MASTERY_LV } from './mastery.js';
 import { altars, drawAltar, drawAltarShadow } from './events.js';
 import { addCombo, breakCombo, updateCombo, comboMul, setComboHook, drawComboAura } from './combo.js';
+import { initShield, updateShield, drawShield, shield, shieldUnlocked } from './shield.js';
+import { updateBuddy, drawBuddy, drawBuddyGround } from './companions.js';
+import { updatePosture, drawPosture, parryReturn } from './posture.js';
+import { recordReaction, masteryLevelTxt } from './alchemyMastery.js';
+import { ALCH_INFO } from './alchemy.js';
+import { mirrorDeflect } from './queen.js';
+import { setShotDeflect } from './projectiles.js';
 import { initReactions, setReactionHooks, updateReactions, drawReactionGround, drawReactionOverlay, drawReactionTexts, shoutText } from './reactions.js';
 import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } from './inkpools.js';
 import { tickPaint, freshPaintAt } from './world.js';
@@ -143,11 +150,24 @@ setSeasonLevelHook((lv) => { sfxFanfare(true); showToast(`★ TEMPORADA · NIVEL
 setRankUpHook((R) => { sfxFanfare(true); haptic([20, 40, 20, 40, 80]); showToast(`🏅 ¡RANGO ${R.roman}: ${R.name.toUpperCase()}!`, `${R.pts} Puntos de Rango · tu nueva medalla brilla en el Santuario`, 3); if (lobbyOpen()) refreshLobby(); });
 // v2.2: Reacciones Cromáticas, escudos y Guerra de Pintura
 initReactions();
+initShield();                  // Parte 3: la cúpula del Escudo Prismático bloquea golpes
+setShotDeflect(mirrorDeflect); // Parte 3: los Espejos de la Reina rebotan los disparos básicos
 setInkCleanHook(rainbowOnClean);
 setInkRate(0.4);
 setReactionHooks({
   reaction: (kind) => {
-    if (dungeon.mode !== 'practice') unlockGuide.later('reaction_' + kind);   // Guía: al terminar la pelea
+    if (dungeon.mode !== 'practice') {
+      unlockGuide.later('reaction_' + kind);   // Guía: al terminar la pelea
+      // Maestría de Alquimia por metas: aviso celebratorio al subir a Nv. 2 / Nv. 3 (y su guía al calmarse)
+      const up = recordReaction(kind);
+      if (up) {
+        shoutText(player.x, player.y - player.r * 3, `¡${ALCH_INFO[kind].name.toUpperCase()} NV. ${up}!`, '#FFFFFF', up === 3 ? '#FFB82E' : '#9B5DE5');
+        showToast(up === 3 ? '★ ¡MAESTRÍA DE ALQUIMIA!' : '¡ALQUIMIA NV. 2!', `${ALCH_INFO[kind].name}: ${masteryLevelTxt(up)}`, 3);
+        sfxFanfare(true); haptic([20, 30, 20, 30, 60]);
+        for (const c of RAINBOW) burst(player.x, player.y - player.r, c, 3, 300, { size: 5 });
+        unlockGuide.later(`mastery_${kind}_${up}`);
+      }
+    }
     track('react');
     countReaction();
     addCombo(1);
@@ -163,7 +183,11 @@ setReactionHooks({
 });
 // Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
 setHurtHook(() => breakCombo('hurt'));
-setSwallowHook(() => addCombo(1));
+setSwallowHook((x, y, kind) => {
+  addCombo(1);
+  if (dungeon.mode !== 'practice') save.parries++;   // Maestría de Parry (se guarda con el resto al terminar la etapa)
+  if (dungeon.active && hudInfo.bossFight) parryReturn(x, y, kind);   // Parry devuelto: el orbe vuelve al jefe (Postura)
+});
 setComboHook((ev, a, b) => {
   if (ev === 'break') { comboBroken(a, b); if (b === 'hurt' && a >= 5) sfxDeny(); return; }
   // ev === 'tier': a = nivel (1 x2 · 2 x5 · 3 x10)
@@ -198,6 +222,7 @@ setDungeonHooks({
       showToast(`🏆 HITO · OLEADA ${d.wave}`, `+${d.ess} Esencia · +${d.gems} Gemas Beta · +${d.rankWaves * 6} Puntos de Rango`, 3.2);
     }
     else if (name === 'queen' || name === 'lord') { addSeasonXp('boss'); addRank('boss'); }
+    else if (name === 'pshield') unlockGuide.later('prismatic_shield_unlock');   // nodo 1-2 completado
   },
 });
 
@@ -445,6 +470,9 @@ function update(dt) {
 
   if (!frozen) {
     updatePlayer(dt, control, time);
+    updateShield(dt, control);
+    updateBuddy(dt, dungeon.active && aliveCount() > 0);
+    updatePosture(dt);
     updatePigments(dt, player, absorbTracked, control, !dungeon.active);
     updateEnemies(dt, player, dungeon.active ? 'arena' : 'world');
     updateProjectiles(dt);
@@ -499,6 +527,7 @@ function render() {
   drawDungeonGround(ctx, time);
   drawInkPools(ctx, time);
   drawReactionGround(ctx, time);
+  drawBuddyGround(ctx, time);
   if (state === 'play') drawComboAura(ctx, player, time);
   drawAimGuide(ctx, player, time, beam.active);   // línea guía de puntería (stick derecho / mouse)
   buildDrawList();
@@ -545,9 +574,11 @@ function render() {
       case 'beam': drawBeam(ctx, time); break;
     }
   }
+  if (dungeon.active) { drawShield(ctx, time); drawBuddy(ctx); }
   drawProjectiles(ctx);
   drawInk(ctx);
   drawDungeonFx(ctx, time);
+  drawPosture(ctx, time);
   drawEnemyBars(ctx);
   if (state === 'play') drawStatusBar(ctx, player, time, dungeon.active && !dungeon.busy);
   drawReactionOverlay(ctx, time);
@@ -562,7 +593,10 @@ function render() {
     hudInfo.nearPortal = !!near;
     hudInfo.nearBoss = !!near?.boss;
     hudInfo.shopOk = canShop();
+    hudInfo.shield = shieldUnlocked() && dungeon.active && dungeon.mode !== 'practice' ? shield : null;
     updateHud(player, playTime, fps, lastDt, hudInfo);
+    // Primera vez que aparece la Barra de Postura de un jefe (tras su entrada cinematográfica)
+    if (hudInfo.bossPst != null && !dungeon.cine && !dungeon.busy && !player.dead && !unlockGuide.seen('boss_posture_intro')) unlockGuide.trigger('boss_posture_intro');
   }
 }
 

@@ -155,6 +155,9 @@ function bossPose(e, a, loop) {
     case 'slamAir': return pose(a, 'slam', 1);                               // salto con los brazos arriba
     case 'dashTell': return pose(a, 'slam', 0);
     case 'dash': return pose(a, 'move', loop);                               // carrera a 16 FPS
+    case 'stunned': return pose(a, 'hurt', 1);                               // Postura rota: mareado
+    case 'vacuum': return pose(a, 'barrage', 2);                             // Aspiradora de Tinta (boca abierta)
+    case 'rainTell': return pose(a, 'barrage', 1);
     case 'burstTell': return pose(a, 'barrage', tellFrame(e.bt, e.burstTellDur));
     case 'burst': case 'spiral': return pose(a, 'barrage', 2);              // escupe (ráfaga / espiral)
     case 'recover':
@@ -178,6 +181,10 @@ function queenPose(e, a, loop) {
     case 'nova': return pose(a, 'nova', 1);
     case 'fanTell': return pose(a, 'beam', 1);
     case 'recover': return pose(a, e.rec === 'nova' ? 'nova' : 'beam', 3);
+    case 'stunned': return pose(a, 'hurt', 0);                               // Postura rota
+    case 'bounceTell': case 'sweepTell': case 'wallTell': return pose(a, 'beam', 1);
+    case 'bounce': case 'sweep': return pose(a, 'beam', 2);
+    case 'mirrorTell': return pose(a, 'nova', 0);
   }
   if (a.hurtT > 0) return pose(a, 'hurt', 0);
   pose(a, 'move', loop);

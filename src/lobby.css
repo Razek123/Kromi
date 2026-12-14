@@ -384,6 +384,23 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #codex .beast .pic img { max-width: 88%; max-height: 88%; }
 #codex .beast.boss .pic { background: #FFE0EA; }
 #codex .beast.lock .pic img { filter: brightness(0) opacity(.55); }
+#codex .alch { display: flex; align-items: center; gap: calc(var(--u) * 12); background: #fff; border: calc(var(--u) * 3) solid var(--out); border-radius: calc(var(--u) * 16); padding: calc(var(--u) * 10) calc(var(--u) * 12); }
+#codex .alch .rec { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 3); }
+#codex .alch .rec .ic { font-size: calc(var(--u) * 22); margin-right: calc(var(--u) * 4); }
+#codex .alch .rec em { font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; font-style: normal; color: #6B6585; }
+#codex .alch .dot { width: calc(var(--u) * 18); height: calc(var(--u) * 18); border-radius: 50%; background: var(--c); border: calc(var(--u) * 2.5) solid var(--out); }
+#codex .alch .t { flex: 1; min-width: 0; }
+#codex .alch .tree { display: flex; align-items: center; }
+#codex .alch .tier { font: 900 calc(var(--u) * 10) / 1 system-ui, sans-serif; padding: calc(var(--u) * 3) calc(var(--u) * 7); border-radius: 999px; background: #E4DEF2; color: #8E89A3; border: calc(var(--u) * 2) solid var(--out); }
+#codex .alch .tier.on { background: #9B5DE5; color: #fff; }
+#codex .alch .tier.on:last-child { background: #FFB82E; color: var(--out); }
+#codex .alch .lnk { width: calc(var(--u) * 14); height: calc(var(--u) * 3); background: var(--out); }
+#codex .alch .mbar { position: relative; height: calc(var(--u) * 14); border-radius: 999px; background: #EEE9F7; border: calc(var(--u) * 2) solid var(--out); overflow: hidden; }
+#codex .alch .mbar i { position: absolute; inset: 0 auto 0 0; background: #9B5DE5; }
+#codex .alch .mbar.max i { background: #FFB82E; }
+#codex .alch .mbar small { position: relative; display: block; text-align: center; font: 900 calc(var(--u) * 9) / calc(var(--u) * 10) system-ui, sans-serif; color: var(--out); }
+#codex .alch.lock { background: #EEE9F7; }
+#codex .alch.lock .dot { filter: grayscale(1) opacity(.5); }
 #codex .beast .blob { width: 60%; height: 60%; border-radius: 50% 50% 45% 45%; background: #3B2D54; }
 
 #settings .tog {
@@ -1146,7 +1163,16 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 .wm-card .wc-mast .mst { padding: calc(var(--u) * 3) calc(var(--u) * 6); font-size: calc(var(--u) * 9); }
 .wm-card .wc-mast .mst.hidden { display: none; }
 .wc-st { font: 800 calc(var(--u) * 7.5) / 1.1 system-ui, sans-serif; color: #fff; max-width: calc(var(--u) * 90); }
-.wc-prep { grid-area: prep; min-height: 0; }   /* Parte 3: píldoras de «Preparación Recomendada» */
+.wc-prep { grid-area: prep; min-height: 0; display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 4); }   /* Parte 3: compañero + «Preparación Recomendada» */
+.wc-buddy { pointer-events: auto; flex: none; border: calc(var(--u) * 2.5) solid var(--out); border-radius: 999px; background: #fff; color: var(--out);
+  font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; padding: calc(var(--u) * 4) calc(var(--u) * 8); box-shadow: 0 calc(var(--u) * 2.5) 0 var(--out); }
+.wc-buddy.on { background: #FFE680; }
+.wc-buddy:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * .5) 0 var(--out); }
+.wc-pills { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 3); }
+.wc-pills .pill { font: 900 calc(var(--u) * 7.5) / 1 system-ui, sans-serif; font-style: normal; padding: calc(var(--u) * 3) calc(var(--u) * 6); border-radius: 999px;
+  border: calc(var(--u) * 2) solid var(--out); }
+.wc-pills .pill.ok { background: #57D9A3; color: #123D2E; }
+.wc-pills .pill.warn { background: #FFC24B; color: #4A2D00; }
 .wm-card .wc-go { grid-area: go; width: auto; padding: calc(var(--u) * 11) calc(var(--u) * 12) calc(var(--u) * 14); font-size: calc(var(--u) * 14);
   background: #57D9A3; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #2FBF93; animation: wmGo 1.6s ease-in-out infinite; }
 @keyframes wmGo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }

@@ -77,6 +77,7 @@ export function initHud() {
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
     <button id="btn-dash" class="btn candy" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${imgOr(DASH_IMG, ICONS.bolt)}</span></button>
+    <button id="btn-shield" class="btn candy hidden" aria-label="Escudo Prismático"><span class="cd"></span><span class="icon">${imgOr(ADV_ICON.shield, '🛡')}</span></button>
     <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span><span class="cd"></span></button>
     <div id="fps"></div>`;
   el.root = root;
@@ -91,6 +92,8 @@ export function initHud() {
   el.label = root.querySelector('#rb-label');
   el.dash = root.querySelector('#btn-dash');
   addButton('dash', el.dash);
+  el.shield = root.querySelector('#btn-shield');
+  addButton('shield', el.shield);
   el.boss = root.querySelector('#bossbar');
   el.joy = root.querySelector('#joy');
   el.knob = root.querySelector('#joy-knob');
@@ -313,7 +316,7 @@ export function comboBroken(n, reason) {
 
 export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (!el.boss) return;
-  if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); }
+  if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); last.bps = undefined; }
   el.boss.classList.toggle('hidden', !on);
   document.body.classList.toggle('bossfight', on);
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
@@ -519,6 +522,10 @@ export function updateHud(player, playTime, fps, dt, info) {
     if (bossGhost < info.bossFrac) bossGhost = info.bossFrac;
     setVar(el.boss, '--bg', bossGhost.toFixed(3), 'bg');
     toggle(el.boss, 'p2', !!info.bossP2, 'bp2');
+    // Barra de Postura (dorada-cristalina): null = oculta
+    const ps = info.bossPst == null ? null : info.bossPst.toFixed(3);
+    if (last.bps !== ps) { last.bps = ps; setBossPosture(ps == null ? null : +ps); }
+    toggle(el.boss, 'stun', !!info.bossStun, 'bstun');
   } else bossGhost = 1;
   // Combo / Flujo
   {
@@ -547,6 +554,17 @@ export function updateHud(player, playTime, fps, dt, info) {
     // Al terminar la recarga, latido corto del botón
     if (last.dcool && player.dashCd <= 0) { el.dash.classList.remove('ready'); void el.dash.offsetWidth; el.dash.classList.add('ready'); }
     toggle(el.dash, 'cool', player.dashCd > 0, 'dcool');
+  }
+  // Escudo Prismático: visible solo una vez desbloqueado (arco radial de recarga)
+  {
+    const S = info.shield;
+    toggle(el.shield, 'hidden', !S, 'shH');
+    if (S) {
+      setVar(el.shield, '--cd', S.cd > 0 ? (S.cd / S.cdMax).toFixed(2) : '0', 'shcd');
+      if (last.shcool && S.cd <= 0) { el.shield.classList.remove('ready'); void el.shield.offsetWidth; el.shield.classList.add('ready'); }
+      toggle(el.shield, 'cool', S.cd > 0, 'shcool');
+      toggle(el.shield, 'on', S.t > 0, 'shon');
+    }
   }
   if (info.inDungeon) {
     if (last.wn !== info.wave || last.wbf !== !!info.bossFight) {

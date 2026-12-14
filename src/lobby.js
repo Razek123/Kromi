@@ -25,6 +25,8 @@ import { openCodex } from './codex.js';
 import { showToast } from './hud.js';
 import { exportCode, checkCode, importCode, copyText } from './backup.js';
 import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
+import { BUDDIES, equipBuddy, equipped as buddyEquipped, equippable, buddyImg } from './companions.js';
+import { unlockGuide } from './unlockGuide.js';
 import { buildSeasonSheet, renderSeason, openSeason } from './season.js';
 import { claimableCount as seasonClaimable } from './seasonpass.js';
 import { openGemShop } from './gemshop.js';
@@ -284,7 +286,9 @@ export function openLobby(tab = 'home') {
   L.z = 0; L.vz = 0;
   setTab(tab);
   refreshLobby();
-  checkRescues((k, m) => showToast(k, m, 3));   // Santuario Vivo: aviso del primer rescate
+  const fresh = checkRescues((k, m) => showToast(k, m, 3));   // Santuario Vivo: aviso del primer rescate
+  if (fresh?.length) buddyIntro(fresh[0].id);
+  if (save.pshield) unlockGuide.trigger('prismatic_shield_unlock');   // perfiles migrados que ya tenían el 1-2
 }
 export function closeLobby() {
   L.open = false;
@@ -816,10 +820,26 @@ function sparkAround(color, n) {
   sparkles(p.x, y, 4, 260);
 }
 
+// Compañero Activo: tocarlo en el Santuario lo equipa (tocarlo de nuevo lo deja en casa)
+function buddyIntro(id) {
+  const B = BUDDIES[id];
+  if (B) unlockGuide.trigger('active_companion_intro', { name: B.name, img: buddyImg(id) ? spriteUrl(buddyImg(id)) : '', short: B.short });
+}
+function tapBuddy(id) {
+  const B = BUDDIES[id];
+  if (!B || !equippable().includes(id)) return;
+  if (buddyEquipped() === id) { equipBuddy(''); showToast('COMPAÑERO', `${B.name} se queda en el Santuario.`, 2); return; }
+  equipBuddy(id);
+  showToast('¡COMPAÑERO ACTIVO!', `${B.icon} ${B.name} te acompaña: ${B.short}.`, 2.6);
+  sfxJoy();
+  buddyIntro(id);
+}
+
 function onCanvasTap(e) {
   if (!L.open) return;
   const x = e.clientX / view.scale, y = e.clientY / view.scale;
-  if (L.tab === 'home' && tapSanctuary(x, y)) return;   // compañeros del Santuario Vivo
+  const tapped = L.tab === 'home' && tapSanctuary(x, y);   // compañeros del Santuario Vivo
+  if (tapped) { tapBuddy(tapped); return; }
   const p = L.kromi, W = p.r * 2.55, base = kromiBaseY(p) - L.z;
   if (Math.abs(x - p.x) < W * 0.55 && y > base - W * 1.05 && y < base + 14) {
     // ¡Toque a Kromi! salto con squash & stretch, cara de ataque, chispas de color y sonido feliz
