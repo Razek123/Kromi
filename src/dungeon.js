@@ -8,8 +8,8 @@
 import { TUNING, COLORS, RAINBOW, PIGMENT_KEYS, OUTLINE_W, LIMITS } from './config.js';
 import { TAU, rand, pick } from './utils/math.js';
 import { setArea, resetArena, purifyZone, arenaZones, area, setArenaSkin, floorRect, paintCoverage, resetCoverage } from './world.js';
-import { saveWalls, loadWalls, clearWalls, addWallH, hitsWall } from './walls.js';
-import { saveProps, loadProps, makeProp, hitsProp, props } from './props.js';
+import { saveWalls, loadWalls, clearWalls, hitsWall } from './walls.js';
+import { saveProps, loadProps, hitsProp, props } from './props.js';
 import { spawnArenaBarrels, clearHearts } from './barrels.js';
 import { ROUTE, ROOM_INFO, INTENSE, roomType, roomCycle, isLastRoom, roomEnemies, abyssEnemies, abyssHp, setRoomPlan, roomPlan, setPlannedRoom, routeLen, waveIndex, setAbyssRoute } from './rooms.js';
 import { resetRunXp, takeLevelUp } from './abyssXp.js';
@@ -18,10 +18,10 @@ import { showBetaFinale } from './ui/founderUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { IS_BETA_FINAL } from './appStage.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
-import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, frameCorners } from './arenaLayouts.js';
-import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml, ARCH } from './roomChoice.js';
+import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, roundCorners, spawnPoint as layoutSpawn } from './arenaLayouts.js';
+import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml } from './roomChoice.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
-import { BIOME, JARDIN, fromEdge } from './data/biomes.js';
+import { BIOME, JARDIN } from './data/biomes.js';
 import { startBossCine, updateBossCine, cancelBossCine } from './bossIntro.js';
 import { FORTALEZA, LORD, HAZARDS, FORT_REWARDS } from './data/fortress.js';
 import { startFortress, stopFortress, updateHazards, drawHazardsGround, drawDarkness, spawnSiphons, clearHazards } from './hazards.js';
@@ -37,7 +37,7 @@ import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
 import { player, revivePlayer, addRainbowCharge } from './player.js';
 import { applyUpgrades } from './upgrades.js';
 import { introFoe } from './foeIntro.js';
-import { beastName } from './codex.js';
+import { beastName, endingCount, ENDING_TOTAL } from './codex.js';
 import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, setBossPair } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
@@ -51,12 +51,12 @@ import { EVOS, withEvolution, isEvo, discoverEvo } from './evolutions.js';
 import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
-import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/routes.js';
+import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS } from './data/routes.js';
 import { setDifficulty } from './difficulty.js';
 import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } from './mastery.js';
 import { checkUnlocks, showCard } from './unlocks.js';
 import { unlockGuide } from './unlockGuide.js';
-import { CARD_IMG } from './assets.js';
+import { CARD_IMG, EPILOGUE_TRUE } from './assets.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
 import { checkCostumeGoals } from './customization.js';
@@ -144,14 +144,15 @@ function setupArena() {
   setAbyssRoute(dungeon.mode === 'abyss');   // Abismo: altares cada 3.ª oleada
   resetRunXp(dungeon.mode === 'abyss');      // XP de Incursión (solo Abismo)
   setArea('arena');
-  // Cámara de Sala Completa (estilo Isaac): el suelo ilustrado entero (con su muro) + la cima de los arcos del Muro Norte
+  // Cámara de Arena Abierta 21:9: el panorama ilustrado cubre la pantalla entera; el claro caminable siempre visible
   const FRr = floorRect();
-  setRoomFrame({ x0: FRr.x, y0: Math.min(FRr.y, area.wall + ARCH.base - ARCH.h), x1: FRr.x + FRr.w, y1: FRr.y + FRr.h });
+  setRoomFrame({ cover: true, x0: FRr.x, y0: FRr.y, x1: FRr.x + FRr.w, y1: FRr.y + FRr.h,
+    walk: { x0: area.wall, y0: Math.min(area.wall, FRr.y + FRr.h * 0.12), x1: area.w - area.wall, y1: area.h - area.wall } });
   setBossPair(null);
   resetArena();
   clearWalls();
   // Coberturas y arbustos según la plantilla de arena del bioma (data/biomes.js)
-  const cxA = area.w / 2, A = BIOME.arena;
+  const cxA = area.w / 2;
   // v1.0 Campaña Parte 2: etapa del Mapa de Cromalia (plan de salas propio + geometrías de arena)
   const S = stageById(dungeon.portal?.stage);
   dungeon.stage = S; dungeon.stageDone = null;
@@ -161,10 +162,9 @@ function setupArena() {
   if (S) buildLayout(layoutFor(dungeon.portal?.dev?.room || 0), arenaSkin());
   else {
     clearLayout();
-    frameCorners();   // rincones del muro ilustrado
-    if (!practice) for (const [x, y, len] of A.walls) addWallH(fromEdge(x, area.w), fromEdge(y, area.h), len);
+    roundCorners();   // esquinas redondeadas del claro caminable
   }
-  loadProps(bossFight || practice ? [] : arenaBushes());
+  loadProps([]);      // la arena abierta sólo usa props de arte (pilares/rompibles de la formación)
   clearHearts();
   clearEnemies(); clearNodes(); clearProjectiles(); clearCoins(); clearFx();
   endRunState();          // cada intento es una run nueva: sin bendiciones
@@ -191,7 +191,8 @@ function setupArena() {
   bossBar(bossFight);
   queue.length = 0;
   applyUpgrades(player);   // el disfraz equipado puede cambiar la vida máxima (Caballero Cristal)
-  revivePlayer(cxA, area.h - (bossFight ? 270 : 160));
+  const sp0 = layoutSpawn();
+  revivePlayer(bossFight ? cxA : sp0.x, bossFight ? area.h - 270 : sp0.y);
   if (practice) clearBuddy(); else resetBuddy();   // Compañero Activo equipado (Parte 3)
   if (!bossFight && !practice) spawnArenaBarrels(barrelCount(), breakSkin());   // 3–6 barriles por sala
   player.regen = false;
@@ -208,20 +209,16 @@ function setupArena() {
 
 // ---------- Etapas (Mapa de Cromalia) ----------
 const arenaSkin = () => (isFortress() ? 'obsidian' : isGarden() ? 'crystal' : 'pradera');
-function arenaBushes() {
-  const A = BIOME.arena, cover = isGarden() || isFortress() ? JARDIN.props.cover : BIOME.props.cover;
-  return A.bushes.map(([x, y, sc]) => [fromEdge(x, area.w), fromEdge(y, area.h), sc]).filter(([x, y]) => !hitsWall(x, y, 70)).map(([x, y, sc]) => makeProp(cover, x, y, sc));
-}
 // Geometría de la sala i: la 1.ª y la del Jefe abiertas; el resto, una de las otras 3 sin repetir seguida
 function layoutFor(i) {
   const dev = dungeon.portal?.dev?.layout;
   if (dev) return dev;
   if (dungeon.layouts[i]) return dungeon.layouts[i];
   const t = roomType(i);
-  let id = 'open_arena';
+  let id = 'open_clearing';
   if (i > 0 && t !== 'boss') {
     const prev = dungeon.layouts[i - 1];
-    const opts = LAYOUTS.filter((l) => l !== 'open_arena' && l !== prev);
+    const opts = LAYOUTS.filter((l) => l !== 'open_clearing' && l !== prev);
     id = opts[(Math.random() * opts.length) | 0];
   }
   dungeon.layouts[i] = id;
@@ -234,10 +231,11 @@ function rebuildRoom(i) {
   resetArena();
   clearWalls();
   buildLayout(layoutFor(i), arenaSkin());
-  loadProps(arenaBushes());
+  loadProps([]);
   clearHearts(); clearNodes(); clearProjectiles(); clearInkPools();
   clearAltars(); clearDoors(); clearTreasure();
-  player.x = area.w / 2; player.y = area.h - 160; player.vx = player.vy = 0;
+  const sp = layoutSpawn();
+  player.x = sp.x; player.y = sp.y; player.vx = player.vy = 0;
   player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, player.y);
 }
@@ -421,7 +419,7 @@ function queueWave() {
 // Hace aparecer un enemigo de la cola (con su charco ya cumplido)
 function spawnQueued(q) {
   const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen && !q.foe, elite: q.elite });
-  if (e?.pstMax) setBossPair(e);
+  if (e?.pstMax) { if (q.queen || q.foe) setBossPair(e); }   // zoom Jefe+Kromi sólo en duelos: en salas normales se ve toda la arena
   else if (e && dungeon.mode !== 'practice') introFoe(e, beastName(e.type));   // criatura nueva: placa misteriosa   // Duelo: zoom adaptativo Jefe + Kromi
   if (e && q.queen) { dungeon.queen = e; bossBar(true, JARDIN.roomBoss.hpBarName); }
   if (e && q.foe) { dungeon.foe = e; dungeon.foeDown = false; bossBar(true, q.type === 'lord_monocromo' ? LORD.hpBarName : 'CENTINELA DE CUARZO NEGRO'); }
@@ -605,6 +603,7 @@ function lordWin(q) {
   save.monocromo = true;
   dungeon.lordNews = [];
   if (!save.trueEnding) { save.trueEnding = true; dungeon.lordNews.push('ending'); }
+  if (!save.endings.includes('verdadero')) save.endings.push('verdadero');   // se sincroniza en «finales» (progressSync)
   if (grantAspect(FORT_REWARDS.aspect)) dungeon.lordNews.push('aspect');
   if ((dungeon.mastery?.lvl || 1) >= 3 && !save.titles.includes('arquitecto')) { save.titles.push('arquitecto'); dungeon.lordNews.push('title'); }
   masteryStar('fortress');
@@ -630,7 +629,7 @@ function lordCards() {
   dungeon.lordNews = null;
   if (news.includes('title')) showCard({ tag: 'TÍTULO', title: FORT_REWARDS.title, imgFb: '🏛️', txt: 'Venciste a Lord Monocromo en Maestría ★★★. Cromalia ya tiene arquitecto.', btn: '¡A LA ALTURA!' });
   if (news.includes('aspect')) showCard({ tag: 'ASPECTO MÍTICO', title: 'Obsidiana Forja', imgFb: '🔥', txt: 'Kromi de obsidiana con vetas de oro fundido y brasas de forja. Ya está en tu Vestidor.', btn: '¡ME LO PONGO!' });
-  if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, imgFb: '🌈', txt: FORT_REWARDS.ending.txt,
+  if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, img: EPILOGUE_TRUE, imgFb: '🌈', txt: FORT_REWARDS.ending.txt,
     extra: 'Vuelve a leerlo en el Códice › Epílogos. Nuevo: Maestría ★★★★ Pesadilla al conseguir ★★★ en cada mundo.', btn: '¡CROMALIA VIVE!' });
 }
 
@@ -882,7 +881,7 @@ function cleared() {
   if (end) {
     dungeon.newEnding = null;
     const R = ROUTES[end], E = ENDINGS[end];
-    showCard({ tag: `EPÍLOGO DESBLOQUEADO (${save.endings.length}/${ROUTE_IDS.length})`, title: E.title, img: R.img, imgFb: R.icon,
+    showCard({ tag: `EPÍLOGO DESBLOQUEADO (${endingCount()}/${ENDING_TOTAL})`, title: E.title, img: R.img, imgFb: R.icon,
       txt: E.txt, extra: 'Vuelve a leerlo en el Códice › Epílogos.', btn: '¡LO TENGO!' });
   }
 }

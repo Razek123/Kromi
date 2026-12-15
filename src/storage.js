@@ -196,7 +196,7 @@ export function loadSave() {
   const veteran = fought || save.purified.length > 0 || save.essence > 0;
   save.tutorialDone = typeof raw.tutorialDone === 'boolean' ? raw.tutorialDone : veteran;
   save.lobbyTour = typeof raw.lobbyTour === 'boolean' ? raw.lobbyTour : veteran;
-  save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
+  save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta', 'verdadero'].includes(k));
   // Beta Final · Fundadores
   save.unlockedSkins = strs(raw.unlockedSkins).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
   save.founderCloudPending = raw.founderCloudPending === true;
@@ -248,6 +248,9 @@ export function loadSave() {
   [save.boss, save.reina, save.monocromo].forEach((won, w) => { if (won) for (const k of [1, 2, 3]) stg.add(`${w + 1}-${k}`); });
   save.stages = STG.filter((id) => stg.has(id));
   save.mapAll = raw.mapAll === true;
+  // Final Verdadero: también quien ya cerró la 3-3, tiene a Kromi Prisma 01 o terminó la campaña Beta
+  if (save.stages.includes('3-3') || save.unlockedSkins.includes('skin_prisma01') || raw.betaCampaignCleared === true || save.betaFinaleSeen) save.trueEnding = true;
+  if (save.trueEnding && !save.endings.includes('verdadero')) save.endings.push('verdadero');
   const nextOpen = STG.find((id) => !stg.has(id)) || '3-3';
   save.stageSel = STG.includes(raw.stageSel) && (stg.has(raw.stageSel) || raw.stageSel === nextOpen || save.mapAll) ? raw.stageSel : nextOpen;
   // v1.0 Campaña Parte 3: Escudo Prismático (nodo 1-2), colores por nodo (2-1 Violeta, 2-2 Esmeralda),

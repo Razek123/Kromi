@@ -1,13 +1,14 @@
-// v1.0 Campaña Parte 2 — 4 geometrías de arena por mundo (rompen el rectángulo plano):
-//   open_arena         sala 1 de cada etapa y salas finales de Jefe (sin obstáculos interiores)
-//   twin_pillars       2 pilares simétricos (piedra con musgo M1 · monolitos de cristal M2 · columnas de obsidiana y ámbar M3)
-//   chamfered_octagon  las 4 esquinas cortadas en diagonal por muros del bioma
-//   central_bridge     2 fosos laterales (arroyo M1 · grieta de cristal M2 · canal de lava ámbar M3) con un
-//                      puente central ancho y pasos arriba/abajo. Kromi lo cruza con Dash; voladores y disparos pasan.
-// Colisión: walls.js (pilar = círculo suave que también bloquea disparos; foso = solo bloquea el paso por tierra).
-// Dibujo: pilares y bloques de esquina como piezas 'wall' con Y-sorting (draw propio); fosos y rincones en el suelo.
+// Arenas abiertas panorámicas (21:9): el claro ilustrado de cada Mundo es la zona caminable y la variedad de salas
+// sale SOLO de props con arte real (pilares exclusivos por Mundo + rompibles: barril M1 · geoda M2 · urna M3):
+//   open_clearing    claro despejado (sala 1 de cada etapa, Jefes y modos sin etapas)
+//   twin_pillars     2 pilares simétricos a media arena
+//   diamond_pillars  4 pilares en rombo con el centro libre sobre el emblema
+//   diagonal_cover   2 pilares en diagonal + rompibles en las esquinas opuestas
+// Ninguna formación tapa los dos balcones de portales del norte (roomChoice.js) ni el punto de aparición de Kromi.
+// Colisión: walls.js (pilar = círculo suave que también bloquea disparos). Las esquinas del claro se redondean con
+// colisión escalonada (roundCorners) para que nadie camine sobre el agua, la lava o los arbustos ilustrados.
 import { area } from './world.js';
-import { walls, addCircleCollider, addMoat, addCollider } from './walls.js';
+import { walls, addCircleCollider, addCollider } from './walls.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { OUTLINE_W } from './config.js';
@@ -16,120 +17,76 @@ import { sprites } from './assets.js';
 // Pilares ilustrados exclusivos por mundo (Pulido Isaac): piedra con musgo · cristal · obsidiana con ámbar
 const PILLAR_SPR = { pradera: 'pillarMoss', crystal: 'pillarCrystal', obsidian: 'pillarObsidian' };
 
-export const LAYOUTS = ['open_arena', 'twin_pillars', 'chamfered_octagon', 'central_bridge'];
-export const LAYOUT_NAMES = { open_arena: 'Arena Abierta', twin_pillars: 'Pilares Gemelos', chamfered_octagon: 'Octágono', central_bridge: 'Puente Central' };
+export const LAYOUTS = ['open_clearing', 'twin_pillars', 'diamond_pillars', 'diagonal_cover'];
+export const LAYOUT_NAMES = { open_clearing: 'Claro Abierto', twin_pillars: 'Pilares Gemelos', diamond_pillars: 'Rombo', diagonal_cover: 'Diagonal' };
 
-// Paletas por bioma: piedra con musgo · cristal · obsidiana con ámbar
+// Paletas por bioma (solo para el pilar de respaldo si el sprite no cargó)
 const PAL = {
-  pradera: { body: '#9AA394', dark: '#6F7A6B', top: '#6CC46A', topHi: '#9BE38A', vein: null, moat: '#29C5F6', moatHi: '#BDF3FF', moatDeep: '#1B86C9', bank: '#7C6A4E', bridge: '#B98A57', bridgeHi: '#DDB27C', void: '#3F5A3A' },
-  crystal: { body: '#B79CFF', dark: '#7E62D6', top: '#E6DBFF', topHi: '#FFFFFF', vein: '#7FE3FF', moat: '#2A1E4A', moatHi: '#B79CFF', moatDeep: '#140E28', bank: '#8E7CE0', bridge: '#CFC2FF', bridgeHi: '#F1ECFF', void: '#3A2F66' },
-  obsidian: { body: '#3A2F5C', dark: '#221A3A', top: '#4E4277', topHi: '#6C5FA0', vein: '#FFB82E', moat: '#FF7A1A', moatHi: '#FFD23F', moatDeep: '#B8420E', bank: '#2B2140', bridge: '#4E4277', bridgeHi: '#6C5FA0', void: '#120E20' },
+  pradera: { body: '#9AA394', dark: '#6F7A6B', top: '#6CC46A', topHi: '#9BE38A', vein: null },
+  crystal: { body: '#B79CFF', dark: '#7E62D6', top: '#E6DBFF', topHi: '#FFFFFF', vein: '#7FE3FF' },
+  obsidian: { body: '#3A2F5C', dark: '#221A3A', top: '#4E4277', topHi: '#6C5FA0', vein: '#FFB82E' },
 };
 
-const S = { id: 'open_arena', skin: 'pradera', pillars: [], channels: [], corners: [], L: 0, t: 0 };
+// Posiciones en fracción de la zona caminable (0..1 entre los bordes del claro)
+const FORMS = {
+  open_clearing: { pillars: [], spawn: [0.5, 0.86], breaks: [] },
+  twin_pillars: { pillars: [[0.27, 0.5], [0.73, 0.5]], spawn: [0.5, 0.86], breaks: [] },
+  diamond_pillars: { pillars: [[0.22, 0.5], [0.78, 0.5], [0.5, 0.25], [0.5, 0.72]], spawn: [0.38, 0.88], breaks: [] },
+  diagonal_cover: { pillars: [[0.29, 0.69], [0.71, 0.5]], spawn: [0.5, 0.86], breaks: [[0.1, 0.24], [0.9, 0.86]] },
+};
+
+const S = { id: 'open_clearing', skin: 'pradera', pillars: [], t: 0 };
 export const layoutId = () => S.id;
+// Zona caminable → mundo
+const wx = (f) => area.wall + f * (area.w - 2 * area.wall), wy = (f) => area.wall + f * (area.h - 2 * area.wall);
+// Punto de aparición de Kromi en la formación actual (nunca encima de un pilar)
+export function spawnPoint(id = S.id) { const F = FORMS[id] || FORMS.open_clearing; return { x: Math.round(wx(F.spawn[0])), y: Math.round(wy(F.spawn[1])) }; }
+// Esquinas donde la formación pide rompibles (barrels.js los coloca primero)
+export function breakSpots(id = S.id) { return (FORMS[id] || FORMS.open_clearing).breaks.map(([fx, fy]) => [Math.round(wx(fx)), Math.round(wy(fy))]); }
 
 // Arma la geometría en la arena actual (los muros ya se limpiaron). skin: 'pradera' | 'crystal' | 'obsidian'
 export function buildLayout(id, skin) {
-  S.id = LAYOUTS.includes(id) ? id : 'open_arena';
+  S.id = FORMS[id] ? id : 'open_clearing';
   S.skin = PAL[skin] ? skin : 'pradera';
-  S.pillars.length = 0; S.channels.length = 0; S.corners.length = 0;
-  const W = area.w, H = area.h, M = area.wall, P = PAL[S.skin];
-  if (S.id !== 'chamfered_octagon') frameCorners();
-  if (S.id === 'twin_pillars') {
-    const cr = 58;
-    for (const fx of [0.3, 0.7]) {
-      const cx = Math.round(W * fx), cy = Math.round(H * 0.5);
-      addCircleCollider(cx, cy, cr * 0.92);
-      S.pillars.push({ cx, cy, cr });
-      walls.push({ kind: 'wall', x: cx, y: cy + cr * 0.5, w: cr * 2.3, h: 190, sortY: cy + cr * 0.35, cr, P, draw: drawPillar, shadow: pillarShadow });
-    }
-  } else if (S.id === 'chamfered_octagon') {
-    const L = 240, st = 24;
-    S.L = L;
-    for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-      const ox = sx > 0 ? M : W - M, oy = sy > 0 ? M : H - M;   // vértice de la esquina
-      S.corners.push({ ox, oy, sx, sy });
-      // Relleno escalonado del triángulo (nada aparece ni camina detrás del muro diagonal)
-      for (let k = 0; k * st < L; k++) {
-        const ext = L - k * st, y0 = oy + sy * k * st, y1 = oy + sy * (k + 1) * st;
-        addCollider(Math.min(ox, ox + sx * ext), Math.min(y0, y1), Math.max(ox, ox + sx * ext), Math.max(y0, y1));
-      }
-      // Bloques del muro a lo largo de la diagonal (dibujo con Y-sorting)
-      const n = 7;
-      for (let i = 0; i <= n; i++) {
-        const f = i / n, bx = ox + sx * L * (1 - f), by = oy + sy * L * f;
-        walls.push({ kind: 'wall', x: bx, y: by + 10, w: 62, h: 70, sortY: by + 10, P, seed: i * 7 + (sx > 0 ? 1 : 3) + (sy > 0 ? 0 : 5), draw: drawBlock, shadow: blockShadow });
-      }
-    }
-  } else if (S.id === 'central_bridge') {
-    const cw = 96, cy = Math.round(H * 0.5), gap = 98, y0 = M + 150, y1 = H - M - 150;
-    for (const fx of [0.3, 0.7]) {
-      const x = Math.round(W * fx);
-      addMoat(x - cw / 2, y0, x + cw / 2, cy - gap);
-      addMoat(x - cw / 2, cy + gap, x + cw / 2, y1);
-      S.channels.push({ x, w: cw, y0, y1, gy0: cy - gap, gy1: cy + gap, cy });
-    }
+  S.pillars.length = 0;
+  const P = PAL[S.skin], cr = 56;
+  roundCorners();
+  for (const [fx, fy] of FORMS[S.id].pillars) {
+    const cx = Math.round(wx(fx)), cy = Math.round(wy(fy));
+    addCircleCollider(cx, cy, cr * 0.92);
+    S.pillars.push({ cx, cy, cr });
+    walls.push({ kind: 'wall', x: cx, y: cy + cr * 0.5, w: cr * 2.3, h: 190, sortY: cy + cr * 0.35, cr, P, draw: drawPillar, shadow: pillarShadow });
   }
   return S.id;
 }
-// Rincones achaflanados del muro ilustrado (los 3 fondos de arena los traen en las 4 esquinas): colisión
-// escalonada a lo largo de la diagonal para que Kromi no se meta "dentro" del muro dibujado.
-export function frameCorners(L = 96, st = 16) {
+// Esquinas redondeadas del claro ilustrado: colisión escalonada en cuarto de círculo (radio R, escalones de st)
+export function roundCorners(R = 130, st = 12) {
   const W = area.w, H = area.h, M = area.wall;
   for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     const ox = sx > 0 ? M : W - M, oy = sy > 0 ? M : H - M;
-    for (let k = 0; k * st < L; k++) {
-      const ext = L - k * st, y0 = oy + sy * k * st, y1 = oy + sy * (k + 1) * st;
+    for (let k = 0; k * st < R; k++) {
+      const d = R - (k + 0.5) * st, ext = R - Math.sqrt(Math.max(0, R * R - d * d));   // hueco hasta el arco
+      if (ext < 2) continue;
+      const y0 = oy + sy * k * st, y1 = oy + sy * (k + 1) * st;
       addCollider(Math.min(ox, ox + sx * ext), Math.min(y0, y1), Math.max(ox, ox + sx * ext), Math.max(y0, y1));
     }
   }
 }
-export function clearLayout() { S.id = 'open_arena'; S.pillars.length = 0; S.channels.length = 0; S.corners.length = 0; }
+export function clearLayout() { S.id = 'open_clearing'; S.pillars.length = 0; }
 
 // Fila segura para altares y cofres: el paso inferior (libre en las 4 geometrías)
 export const safeRowY = () => area.h - area.wall - 120;
 
-// ---------- IA: rodear pilares y buscar el puente ----------
+// ---------- IA: rodear pilares ----------
 // Ajusta la velocidad deseada (tx, ty) de un enemigo de tierra que persigue a Kromi. Sin asignaciones.
-const segHitsRect = (ax, ay, bx, by, x0, y0, x1, y1) => {
-  // Liang–Barsky
-  let t0 = 0, t1 = 1;
-  const dx = bx - ax, dy = by - ay;
-  const p = [-dx, dx, -dy, dy], q = [ax - x0, x1 - ax, ay - y0, y1 - ay];
-  for (let i = 0; i < 4; i++) {
-    if (p[i] === 0) { if (q[i] < 0) return false; continue; }
-    const r = q[i] / p[i];
-    if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
-  }
-  return true;
-};
 export function steerAround(e, pl, tx, ty, out) {
   out.x = tx; out.y = ty;
-  if (S.id === 'open_arena' || S.id === 'chamfered_octagon' || e.fly) return out;
+  if (!S.pillars.length || e.fly) return out;
   const sp = Math.hypot(tx, ty);
   if (sp < 1) return out;
   let dx = pl.x - e.x, dy = pl.y - e.y;
   const d = Math.hypot(dx, dy) || 1;
   if ((tx * dx + ty * dy) / (sp * d) < 0.3) return out;   // solo cuando va hacia Kromi (no al retroceder o rodear)
-  // Fosos: si el camino recto cruza un canal, ir al cruce más corto (puente central o pasos arriba/abajo)
-  for (const c of S.channels) {
-    const m = e.r + 6, hit = segHitsRect(e.x, e.y, pl.x, pl.y, c.x - c.w / 2 - m, c.y0 - m, c.x + c.w / 2 + m, c.gy0 + m)
-      || segHitsRect(e.x, e.y, pl.x, pl.y, c.x - c.w / 2 - m, c.gy1 - m, c.x + c.w / 2 + m, c.y1 + m);
-    if (!hit) continue;
-    let best = 1e9, wy = c.cy;
-    for (const y of [c.cy, c.y0 - e.r - 34, c.y1 + e.r + 34]) {
-      const L = Math.hypot(c.x - e.x, y - e.y) + Math.hypot(pl.x - c.x, pl.y - y);
-      if (L < best) { best = L; wy = y; }
-    }
-    // Primero alinearse con el cruce desde su lado del canal, luego cruzarlo
-    const side = e.x < c.x ? -1 : 1, ax = c.x + side * (c.w / 2 + e.r + 18);
-    const aligned = Math.abs(e.y - wy) < (wy === c.cy ? c.gy1 - c.cy - e.r - 4 : 40);
-    dx = (aligned ? c.x - side * 40 : ax) - e.x; dy = wy - e.y;
-    const k = sp / (Math.hypot(dx, dy) || 1);
-    out.x = dx * k; out.y = dy * k;
-    return out;
-  }
   // Pilares: si el pilar está delante en la línea hacia Kromi, desviarse por el lado más cercano
   let ux = dx / d, uy = dy / d;
   for (const p of S.pillars) {
@@ -149,7 +106,6 @@ export function steerAround(e, pl, tx, ty, out) {
 
 // ---------- Dibujo ----------
 function pillarShadow(ctx, w) { floorShadow(ctx, w.x, w.y - w.cr * 0.45, w.cr * 1.15, w.cr * 0.42); }
-function blockShadow(ctx, w) { floorShadow(ctx, w.x, w.y - 4, 34, 11); }
 
 function drawPillar(ctx, w) {
   const spr = sprites[PILLAR_SPR[S.skin]];
@@ -201,101 +157,5 @@ function drawPillar(ctx, w) {
   ctx.restore();
 }
 
-function drawBlock(ctx, w) {
-  const P = w.P, x = w.x, b = w.y - 6, bw = w.w, bh = w.h - (w.seed % 3) * 8;
-  ctx.save();
-  ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
-  if (S.skin === 'crystal') {
-    ctx.fillStyle = P.dark;
-    ctx.beginPath(); ctx.moveTo(x - bw * 0.45, b); ctx.lineTo(x - bw * 0.3, b - bh); ctx.lineTo(x - bw * 0.05, b - bh * 0.7); ctx.lineTo(x + bw * 0.15, b - bh * 1.15); ctx.lineTo(x + bw * 0.45, b - bh * 0.5); ctx.lineTo(x + bw * 0.45, b); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = P.body;
-    ctx.beginPath(); ctx.moveTo(x - bw * 0.05, b); ctx.lineTo(x - bw * 0.05, b - bh * 0.7); ctx.lineTo(x + bw * 0.15, b - bh * 1.15); ctx.lineTo(x + bw * 0.45, b - bh * 0.5); ctx.lineTo(x + bw * 0.45, b); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = P.topHi; ctx.globalAlpha = 0.7;
-    ctx.beginPath(); ctx.moveTo(x + bw * 0.08, b - bh * 0.75); ctx.lineTo(x + bw * 0.15, b - bh * 1.05); ctx.lineTo(x + bw * 0.2, b - bh * 0.7); ctx.closePath(); ctx.fill();
-  } else {
-    ctx.fillStyle = P.dark;
-    ctx.beginPath(); ctx.roundRect(x - bw / 2, b - bh, bw, bh, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = P.body;
-    ctx.beginPath(); ctx.roundRect(x - bw / 2 + 5, b - bh + 14, bw - 10, bh - 20, 7); ctx.fill();
-    ctx.fillStyle = P.top;
-    ctx.beginPath(); ctx.roundRect(x - bw / 2, b - bh, bw, 18, [10, 10, 4, 4]); ctx.fill(); ctx.stroke();
-    if (P.vein) {
-      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(S.t * 2.2 + w.seed);
-      ctx.strokeStyle = P.vein; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x - bw * 0.25, b - bh + 22); ctx.lineTo(x, b - bh * 0.5); ctx.lineTo(x + bw * 0.2, b - 8); ctx.stroke();
-    } else {
-      ctx.fillStyle = P.topHi;
-      ctx.beginPath(); ctx.ellipse(x - bw * 0.15, b - bh + 6, bw * 0.22, 4, 0, 0, TAU); ctx.fill();
-    }
-  }
-  ctx.restore();
-}
-
-// Capa de suelo: rincones cortados (zona muerta) y fosos animados con su puente
-export function drawLayoutGround(ctx, time) {
-  S.t = time;
-  if (S.id === 'open_arena' || S.id === 'twin_pillars') return;
-  const P = PAL[S.skin];
-  ctx.save();
-  if (S.id === 'chamfered_octagon') {
-    for (const c of S.corners) {
-      ctx.beginPath(); ctx.moveTo(c.ox - c.sx * 60, c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy - c.sy * 60); ctx.lineTo(c.ox + c.sx * (S.L + 10), c.oy); ctx.lineTo(c.ox, c.oy + c.sy * (S.L + 10)); ctx.lineTo(c.ox - c.sx * 60, c.oy + c.sy * (S.L + 10)); ctx.closePath();
-      rim(ctx);   // sombra de contacto: la esquina se despega limpia del suelo ilustrado
-      ctx.fillStyle = P.void; ctx.fill();
-    }
-  } else if (S.id === 'central_bridge') {
-    for (const c of S.channels) {
-      for (const [a, b] of [[c.y0, c.gy0], [c.gy1, c.y1]]) drawMoat(ctx, c.x - c.w / 2, a, c.w, b - a, P, time);
-      // Puente central ancho: tablones (M1), losa de cristal (M2) u obsidiana (M3)
-      const bx = c.x - c.w / 2 - 14, bw = c.w + 28, by = c.gy0 - 10, bh = c.gy1 - c.gy0 + 20;
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10);
-      rim(ctx);
-      ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT;
-      ctx.fillStyle = P.bridge;
-      ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = P.bridgeHi; ctx.lineWidth = 3;
-      for (let y = by + 22; y < by + bh - 10; y += 24) { ctx.beginPath(); ctx.moveTo(bx + 8, y); ctx.lineTo(bx + bw - 8, y); ctx.stroke(); }
-    }
-  }
-  ctx.restore();
-}
-
-// Halo oscuro translúcido bajo el trazo actual (más barato que shadowBlur en móvil): contraste sobre el piso ilustrado
-function rim(ctx) {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(20,16,40,0.32)'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 16; ctx.stroke();
-  ctx.strokeStyle = 'rgba(20,16,40,0.22)'; ctx.lineWidth = 28; ctx.stroke();
-  ctx.restore();
-}
-
-function drawMoat(ctx, x, y, w, h, P, t) {
-  ctx.beginPath(); ctx.roundRect(x - 8, y - 6, w + 16, h + 12, 16);
-  rim(ctx);
-  ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT;
-  ctx.fillStyle = P.bank;
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = P.moatDeep;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
-  ctx.fillStyle = P.moat;
-  ctx.beginPath(); ctx.roundRect(x + 6, y + 4, w - 12, h - 8, 10); ctx.fill();
-  if (S.skin === 'crystal') {   // Grieta de cristal: esquirlas a ambos lados del borde
-    ctx.fillStyle = P.top; ctx.strokeStyle = OUT; ctx.lineWidth = 3;
-    for (let yy = y + 18; yy < y + h - 10; yy += 46) for (const sx of [-1, 1]) {
-      const bx = sx < 0 ? x - 4 : x + w + 4, hh = 18 + ((yy * 7) % 11);
-      ctx.beginPath(); ctx.moveTo(bx - 7, yy + 8); ctx.lineTo(bx + sx * 3, yy - hh); ctx.lineTo(bx + 7, yy + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
-  // Ondas / destellos que fluyen (arroyo, brillo de cristal o burbujas de lava)
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x + 6, y + 4, w - 12, h - 8); ctx.clip();
-  ctx.strokeStyle = P.moatHi; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  const sp = S.skin === 'obsidian' ? 14 : 38;
-  for (let k = 0; k < h / 42 + 1; k++) {
-    const yy = y + ((k * 42 + t * sp) % (h + 20)) - 10, xx = x + w * (0.3 + 0.4 * ((k * 37) % 10) / 10);
-    ctx.globalAlpha = 0.65;
-    if (S.skin === 'obsidian') { ctx.fillStyle = P.moatHi; ctx.beginPath(); ctx.arc(xx, yy, 4 + 3 * Math.abs(Math.sin(t * 2 + k)), 0, TAU); ctx.fill(); }
-    else { ctx.beginPath(); ctx.moveTo(xx - 10, yy); ctx.quadraticCurveTo(xx, yy - 5, xx + 10, yy); ctx.stroke(); }
-  }
-  ctx.restore();
-}
+// Capa de suelo: las arenas abiertas ya traen todo ilustrado (sin fosos ni puentes dibujados por código)
+export function drawLayoutGround(ctx, time) { S.t = time; }

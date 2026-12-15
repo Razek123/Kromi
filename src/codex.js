@@ -4,7 +4,7 @@
 // Maestría por detonaciones y mejoras con Esencia) y las Evoluciones viven juntas en MEJORAS › ALQUIMIA.
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
-import { spriteThumb, imgOr } from './assets.js';
+import { spriteThumb, imgOr, EPILOGUE_TRUE } from './assets.js';
 import { sfxTap } from './audio.js';
 import { ROUTES, ROUTE_IDS, ENDINGS } from './data/routes.js';
 import { FORT_REWARDS } from './data/fortress.js';
@@ -27,11 +27,14 @@ const BEASTS = [
 export const beastName = (id) => BEASTS.find((b) => b.id === id)?.name || id;
 let beastFilter = 'all';   // 'all' | 'done' (solo con Logro cumplido)
 
-// v1.0 — Final Verdadero (Fortaleza de Obsidiana)
+// v1.0 — Final Verdadero (Fortaleza de Obsidiana). El contador suma los 3 Epílogos de Ruta + el Final Verdadero
+export const ENDING_TOTAL = ROUTE_IDS.length + 1;
+export const endingCount = () => save.endings.filter((k) => ROUTE_IDS.includes(k)).length + (save.trueEnding ? 1 : 0);
 function trueEnding() {
   const got = save.trueEnding, E = FORT_REWARDS.ending;
   const title = save.titles.includes('arquitecto') ? `<i>Título: ${FORT_REWARDS.title}</i>` : '';
-  return `<div class="frag end ${got ? '' : 'lock'}" style="--c:#FFB82E"><div class="pic">🌈</div><div class="t"><b>${got ? '★ FINAL VERDADERO · ' + E.title : '??? · Final Verdadero'}</b>
+  // Ícono ilustrado del Renacer de Cromalia: silueta con candado mientras está bloqueado, a todo color al conseguirlo
+  return `<div class="frag end te ${got ? '' : 'lock'}" style="--c:#FFB82E"><div class="pic">${imgOr(EPILOGUE_TRUE, '🌈')}${got ? '' : '<i class="lk">🔒</i>'}</div><div class="t"><b>${got ? '★ FINAL VERDADERO · ' + E.title : '??? · Final Verdadero'}</b>
     <span>${got ? E.txt : 'Vence a Lord Monocromo en la Fortaleza de Obsidiana.'}</span>${title}</div></div>`;
 }
 // Títulos de los fragmentos (el texto vive en lore.js)
@@ -68,7 +71,7 @@ const thumb = spriteThumb;
 
 function render() {
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
-  root.querySelector('.seg [data-t="end"]').textContent = `Epílogos ${save.endings.length}/${ROUTE_IDS.length}`;
+  root.querySelector('.seg [data-t="end"]').textContent = `Epílogos ${endingCount()}/${ENDING_TOTAL}`;
   const body = root.querySelector('.body');
   if (tab === 'frag') {
     const ids = Object.keys(FRAGMENTS);
@@ -78,7 +81,7 @@ function render() {
         <span>${got ? FRAGMENTS[id] : 'Explora la Pradera Prisma: tótems brillantes y Grietas guardan recuerdos.'}</span></div></div>`;
     }).join('');
   } else if (tab === 'end') {
-    body.innerHTML = `<div class="count">Epílogos <b>${save.endings.length}/${ROUTE_IDS.length}</b> · completa una Grieta o un Asalto eligiendo una Ruta tras la Sala 2</div>` + ROUTE_IDS.map((id) => {
+    body.innerHTML = `<div class="count">Epílogos <b>${endingCount()}/${ENDING_TOTAL}</b> · completa una Grieta o un Asalto eligiendo una Ruta tras la Sala 2</div>` + ROUTE_IDS.map((id) => {
       const got = save.endings.includes(id), R = ROUTES[id], E = ENDINGS[id];
       return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, R.icon)}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;

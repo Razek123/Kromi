@@ -8,6 +8,7 @@ import { PIGMENTS, PIGMENT_KEYS, RAINBOW, OUTLINE_W } from './config.js';
 import { props, makeProp, hitsProp } from './props.js';
 import { hitsWall } from './walls.js';
 import { area } from './world.js';
+import { spawnPoint, breakSpots } from './arenaLayouts.js';
 import { player, refillPigment } from './player.js';
 import { dropCoins } from './loot.js';
 import { burst, splash, sparkles, haptic, hitStop } from './fx.js';
@@ -159,9 +160,18 @@ export function clearHearts() { hearts.length = 0; }
 
 // Coloca n rompibles en la arena (lejos de Kromi, muros y otros props). skin: 'wood' (M1) · 'geode' (M2) · 'urn' (M3)
 // Zona prohibida: la franja del Muro Norte (ahí se empotran las puertas) y el punto de aparición de Kromi.
-export function spawnArenaBarrels(n, skin = 'wood') {
-  const M = area.wall + 80, top = area.wall + 210, sx = area.w / 2, sy = area.h - 160;
+export function spawnArenaBarrels(n, skin = 'wood', spots = breakSpots()) {
+  const M = area.wall + 80, top = area.wall + 210, sp = spawnPoint(), sx = sp.x, sy = sp.y;
   let placed = 0;
+  // Primero, las esquinas que pide la formación (p. ej. Diagonal): rompibles en rincones opuestos
+  for (const [x, y] of spots) {
+    if (placed >= n) break;
+    if (Math.hypot(x - player.x, y - player.y) < 150 || hitsWall(x, y, 30) || hitsProp(x, y, 40)) continue;
+    const b = ensure(makeProp('barrel', x, y, rand(0.95, 1.1)));
+    b.skin = SKIN[skin] ? skin : 'wood';
+    props.push(b);
+    placed++;
+  }
   for (let i = 0; i < 80 && placed < n; i++) {
     const x = rand(M, area.w - M), y = rand(top, area.h - M);
     if (Math.hypot(x - player.x, y - player.y) < 180 || Math.hypot(x - sx, y - sy) < 200) continue;

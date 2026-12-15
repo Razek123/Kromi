@@ -591,6 +591,8 @@ export function floorRect(m = maps.arena) {
   FR.x = wl - F.l * FR.w; FR.y = wl - F.t * FR.h;
   return FR;
 }
+// Punto de la imagen del panorama (fracción 0..1) → coordenadas del mundo de la arena (balcones de portales)
+export function floorPt(fx, fy) { const R = floorRect(); return { x: R.x + fx * R.w, y: R.y + fy * R.h }; }
 export const hasArenaFloor = () => !!curFloor();
 export const arenaSkinId = () => arenaSkin;
 

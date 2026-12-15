@@ -15,7 +15,8 @@ import { dropCoins } from './loot.js';
 import { addShake } from './camera.js';
 import { sfxFanfare, sfxChest } from './audio.js';
 import { safeRowY } from './arenaLayouts.js';
-import { area } from './world.js';
+import { area, floorPt } from './world.js';
+import { OPEN_ARENA } from './data/biomes.js';
 
 const PICK_R = 66;
 // Arcos del Muro Norte: la base queda dentro de la sala, el arco sube sobre el muro (camera.js encuadra ese margen)
@@ -43,12 +44,15 @@ export function rollDoors(weights, last) {
 
 // ids: 2 tipos de puerta, o [] con final = tipo de la sala final (Puerta Monumental)
 export function placeDoors(ids, final = '') {
-  const y = area.wall + ARCH.base, cx = area.w / 2;
-  const xs = final ? [cx] : [cx - ARCH.gap, cx + ARCH.gap];
+  // Arena abierta 21:9: cada portal se ancla a un balcón norte del panorama; el disparador queda al pie de sus escaleras
+  const pts = (final ? [OPEN_ARENA.final] : OPEN_ARENA.balconies).map(([fx, fy]) => floorPt(fx, fy));
+  const y = area.wall + 26;
   doors.forEach((d, i) => {
-    if (xs[i] == null) { d.on = false; return; }
-    Object.assign(d, mk(), { on: true, id: final ? '' : ids[i], final, x: xs[i], y, sortY: y - 30, t: i * 0.6, rise: 0 });
-    sparkles(d.x, d.y - 70, 5, 180);
+    const P = pts[i];
+    if (!P) { d.on = false; return; }
+    const x = Math.round(P.x), ay = Math.round(P.y) + ARCH.base;
+    Object.assign(d, mk(), { on: true, id: final ? '' : ids[i], final, x, y, ax: x, ay, sortY: ay - 30, t: i * 0.6, rise: 0 });
+    sparkles(d.x, ay - 70, 5, 180);
   });
   picked = null;
 }
@@ -69,15 +73,15 @@ export function updateDoors(dt) {
       else if (dist < (d.final ? PICK_R * 1.25 : PICK_R)) { d.chosen = true; picked = d.final ? 'final' : d.id; now = picked; absorb(d); }
     }
     // Entrada: Kromi camina dentro del arco, hacia el norte
-    if (d.chosen && d.pickT < 0.8) { player.x += (d.x - player.x) * Math.min(1, dt * 6); player.y += (d.y - 34 - player.y) * Math.min(1, dt * 4); player.facing = 1; player.aimX = 0; player.aimY = -1; }
+    if (d.chosen && d.pickT < 0.8) { player.x += (d.x - player.x) * Math.min(1, dt * 6); player.y += ((d.ay ?? d.y) - 34 - player.y) * Math.min(1, dt * 4); player.facing = 1; player.aimX = 0; player.aimY = -1; }
   }
   return now;
 }
 function absorb(d) {
   const c = d.final ? '#FFD23F' : DOORS[d.id].color;
-  for (const col of RAINBOW) burst(d.x, d.y - 60, col, 3, 280, { size: 5, life: 0.7 });
-  burst(d.x, d.y - 60, c, 14, 320, { size: 6, life: 0.8 });
-  burst(d.x, d.y - 60, '#ffffff', 1, 0, { kind: 2, size: 160, life: 0.5 });
+  for (const col of RAINBOW) burst(d.ax ?? d.x, (d.ay ?? d.y) - 60, col, 3, 280, { size: 5, life: 0.7 });
+  burst(d.ax ?? d.x, (d.ay ?? d.y) - 60, c, 14, 320, { size: 6, life: 0.8 });
+  burst(d.ax ?? d.x, (d.ay ?? d.y) - 60, '#ffffff', 1, 0, { kind: 2, size: 160, life: 0.5 });
   addShake(0.3);
   haptic([20, 30, 60]);
   sfxFanfare(true);
@@ -149,7 +153,7 @@ export function drawDoor(ctx, d) {
   if (alpha <= 0) return;
   const big = d.final ? 1.18 : 1, rise = 1 - Math.pow(1 - (d.rise ?? 1), 3);
   const pulse = d.chosen ? 1 + Math.min(1, d.pickT * 2.5) * 0.08 : 1;
-  const H = ARCH.h * big * pulse * (0.6 + 0.4 * rise), x = d.x, y = d.y + 4;
+  const H = ARCH.h * big * pulse * (0.6 + 0.4 * rise), x = d.ax ?? d.x, y = (d.ay ?? d.y) + 4;
   const s = sprites[d.final ? 'archElite' : ARCH_SPR[d.id]];
   ctx.save();
   ctx.globalAlpha = alpha * rise;
@@ -170,7 +174,7 @@ export function drawDoor(ctx, d) {
     ctx.fillStyle = D.color;
     ctx.beginPath(); ctx.moveTo(x - Wd * 0.36, y - 4); ctx.lineTo(x - Wd * 0.36, top + Wd / 2 + 6); ctx.arc(x, top + Wd / 2 + 6, Wd * 0.36, Math.PI, 0); ctx.lineTo(x + Wd * 0.36, y - 4); ctx.closePath(); ctx.fill();
   }
-  if (!d.chosen && !picked && rise > 0.6) tag(ctx, d.final ? FINAL_TAG[d.final] || 'JEFE' : D.name.toUpperCase(), x, y + 20, D.color);
+  if (!d.chosen && !picked && rise > 0.6) tag(ctx, d.final ? FINAL_TAG[d.final] || 'JEFE' : D.name.toUpperCase(), x, Math.max(y + 20, d.y - 2), D.color);
   ctx.restore();
 }
 // Etiqueta limpia bajo el arco: una sola palabra, tipografía pequeña con contorno (sin descripciones)

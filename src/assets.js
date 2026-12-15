@@ -149,6 +149,8 @@ const DISPLAY = {
 export const spriteUrl = (file) => BASE + file;
 // Recompensas de Fundador (Bóveda del Santuario, cierre de la Beta)
 export const FOUNDER_CHEST_URL = BASE + 'ui/founder_chest.webp', FOUNDER_BADGE_URL = BASE + 'ui/founder_badge.webp';
+// Final Verdadero «El Renacer de Cromalia» (npm run slice-open → ui/epilogue_true.webp): Códice › Epílogos y tarjeta de victoria
+export const EPILOGUE_TRUE = 'ui/epilogue_true.webp';
 
 export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (img: original, para el logo)
 // Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):

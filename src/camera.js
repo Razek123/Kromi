@@ -26,14 +26,30 @@ export function setRoomFrame(r) {
 // Duelo de Jefe: mantiene al Jefe y a Kromi en cuadro con un zoom suave (null = sala completa)
 export function setBossPair(boss) { camera.pair = boss || null; }
 
-// Zoom que hace caber la sala entera bajo el HUD superior
+// Zoom que hace caber la sala entera bajo el HUD superior.
+// Arena abierta (r.cover): el panorama 21:9 cubre la pantalla de borde a borde (escala «cover», sin franjas);
+// en pantallas más cuadradas que 16:9 se aleja lo justo para que el claro caminable (r.walk) quepa SIEMPRE entero.
 function roomFit() {
   const r = camera.room;
+  if (r.cover) {
+    const W = r.walk, cover = Math.max(view.w / (r.x1 - r.x0), view.h / (r.y1 - r.y0));
+    const fitWalk = Math.min(view.w / (W.x1 - W.x0 + 2 * SIDE), (view.h - TOP_HUD - BOT) / (W.y1 - W.y0));
+    return Math.min(cover, fitWalk);
+  }
   return Math.min(1, (view.w - SIDE * 2) / (r.x1 - r.x0), (view.h - TOP_HUD - BOT) / (r.y1 - r.y0));
 }
 // Centro de pantalla en coordenadas del mundo para que la sala quede centrada bajo el HUD
 function roomCenter(z = roomFit()) {
   const r = camera.room;
+  if (r.cover) {
+    // Centrado en el panorama; si recorta arriba/abajo (pantallas > 21:9), el claro y el HUD mandan
+    const hh = view.h / 2 / z, W = r.walk;
+    let y = (r.y0 + r.y1) / 2;
+    y = Math.min(y, W.y0 - TOP_HUD / z + hh);   // el borde norte del claro queda bajo el HUD
+    y = Math.max(y, W.y1 + BOT / z - hh);       // el borde sur del claro, dentro de la pantalla
+    if (r.y1 - r.y0 >= hh * 2) y = clamp(y, r.y0 + hh, r.y1 - hh);   // nunca se ve fuera del panorama
+    return { x: (r.x0 + r.x1) / 2, y };
+  }
   return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 - (TOP_HUD - BOT) / 2 / z };
 }
 

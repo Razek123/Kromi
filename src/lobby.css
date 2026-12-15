@@ -655,6 +655,10 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 #codex .frag.end .pic { flex: none; width: calc(var(--u) * 62); height: calc(var(--u) * 62); display: grid; place-items: center; border-radius: calc(var(--u) * 14); background: #FFF8E8; border: calc(var(--u) * 3) solid var(--c); font-size: calc(var(--u) * 28); }
 #codex .frag.end .pic img { max-width: 92%; max-height: 92%; }
 #codex .frag.end.lock .pic img { filter: grayscale(1) brightness(.7); opacity: .6; }
+#codex .frag.end.te .pic { position: relative; overflow: hidden; background: #2A2340; }
+#codex .frag.end.te .pic img { max-width: 100%; max-height: 100%; }
+#codex .frag.end.te.lock .pic img { filter: brightness(0) opacity(.55); }
+#codex .frag.end.te .lk { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 1); font-style: normal; font-size: calc(var(--u) * 16); }
 
 /* Vestidor Pro · DISFRACES: tarjetas horizontales en 2 columnas (retrato · nombre · ventaja · estado) */
 .sheet.wardrobe .item.set {
