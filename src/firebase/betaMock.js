@@ -57,6 +57,20 @@ export async function resetPassword(email) {
   if (isOffline()) return { ok: false, error: OFFLINE_MSG };
   return { ok: true, message: RESET_SENT_MSG };
 }
+export async function deleteAccount(password) {
+  await wait(500);
+  if (!password) return { ok: false, error: 'Escribe tu contraseña para confirmar.' };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
+  if (password !== PASS) return { ok: false, error: 'Contraseña incorrecta.' };
+  const d = db(), uid = mockUid(d);
+  for (const [k, v] of Object.entries(d.usernames)) if (v === uid) delete d.usernames[k];
+  for (const [k, v] of Object.entries(d.vault || {})) if (v.uid === uid) delete d.vault[k];
+  if (d.users) delete d.users[uid];
+  delete d.progress[uid];
+  if (d.session) { const t = d.testers[d.session]; if (t) t.username = null; }
+  d.session = null; put(d); forgetAccess();
+  return { ok: true };
+}
 export async function logoutBeta() { forgetAccess(); const d = db(); d.session = null; put(d); }
 export async function checkUsernameAvailable(name) {
   const v = validateUsername(name);

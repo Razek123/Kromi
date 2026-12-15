@@ -92,7 +92,7 @@ export function openLinkModal(o = {}) {
       </div>
       <form class="bg-col fd-form" novalidate>
         <label class="bg-lbl">Tu @usuario<span class="bg-at"><b>@</b><input class="bg-in" name="username" autocomplete="username" maxlength="16" value="${esc(uname)}" ${locked ? 'readonly' : ''} placeholder="minusculas_y_numeros"></span></label>
-        <label class="bg-lbl">Correo electrónico real<input class="bg-in" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" value="${esc(save.founderLink?.email || '')}" placeholder="tu@correo.com"></label>
+        <label class="bg-lbl">Correo electrónico real<input class="bg-in" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" value="${esc(save.founderLink?.email || beta.email || '')}" placeholder="tu@correo.com"></label>
         <label class="bg-lbl">Contraseña (mín. ${PASS_MIN})<input class="bg-in" name="password" type="password" autocomplete="new-password" maxlength="64" placeholder="••••••"></label>
         <p class="bg-note fd-mini">¿Ya vinculaste en otro dispositivo? Usa el mismo correo y contraseña para iniciar sesión.</p>
         <div class="bg-err" role="alert"></div>

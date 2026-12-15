@@ -8,9 +8,9 @@
 //   player_progress/{uid}      progreso de la beta (se puede borrar en la v1.0 sin tocar lo anterior)
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, linkWithCredential,
-  EmailAuthProvider, updatePassword, verifyBeforeUpdateEmail, sendPasswordResetEmail,
+  EmailAuthProvider, verifyBeforeUpdateEmail, sendPasswordResetEmail, reauthenticateWithCredential, deleteUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
+import { doc, getDoc, setDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
 import { getFirebaseAuth, getDb, isFirebaseConfigured } from './firebaseConfig.js';
 import {
   APP_VERSION, FOUNDER_REWARDS, DENIED_MSG, validateUsername, rememberAccess, recallAccess, forgetAccess,
@@ -204,10 +204,11 @@ export async function loadPlayerProgress() {
 function linkAuthError(e) {
   switch (e?.code) {
     case 'auth/email-already-in-use': case 'auth/credential-already-in-use': return 'Ese correo ya tiene una cuenta. Inicia sesión con él o usa otro.';
+    case 'kromi/wrong-current': return 'Esa no es la contraseña de tu cuenta. Escribe la misma con la que entras a la Beta, o toca «¿Olvidaste tu contraseña?».';
     case 'kromi/wrong-pass': return 'Ese correo ya tiene una cuenta y la contraseña no coincide. Toca «¿Olvidaste tu contraseña?» para crear una nueva.';
     case 'auth/invalid-email': return 'Ese correo no es válido.';
     case 'auth/weak-password': return 'La contraseña es muy débil: usa al menos 6 caracteres.';
-    case 'auth/requires-recent-login': return 'Por seguridad, cierra sesión, vuelve a entrar y repite la vinculación.';
+    case 'auth/requires-recent-login': return 'Por seguridad, cierra sesión (Ajustes › Cuenta), vuelve a entrar y repite la vinculación.';
     case 'auth/provider-already-linked': return 'Tu cuenta ya tiene un correo vinculado.';
     case 'auth/operation-not-allowed': return 'La vinculación por correo no está habilitada todavía.';
     case 'auth/network-request-failed': return 'Sin conexión a internet. Revisa tu red y vuelve a intentar.';
@@ -228,8 +229,14 @@ export async function linkFounderAccount({ username, email, password }) {
   try {
     if (user?.isAnonymous) user = (await linkWithCredential(user, EmailAuthProvider.credential(mail, password))).user;
     else if (user) {
-      if (lower(user.email) !== mail) { await verifyBeforeUpdateEmail(user, mail); pendingVerify = true; }
-      await updatePassword(user, password);
+      // Cuenta de la Beta ya abierta: la contraseña escrita debe ser la de la cuenta (se confirma sin cambiarla)
+      const cur = lower(user.email);
+      try { await reauthenticateWithCredential(user, EmailAuthProvider.credential(cur || mail, password)); } catch (e) {
+        if (/invalid-credential|wrong-password|invalid-login-credentials|user-mismatch/.test(e?.code || '')) throw Object.assign(new Error('cur'), { code: 'kromi/wrong-current' });
+        throw e;
+      }
+      // Correo distinto al de la cuenta: Firebase envía un enlace para confirmarlo antes de cambiarlo
+      if (cur !== mail) { await verifyBeforeUpdateEmail(user, mail); pendingVerify = true; }
     } else {
       // Sin sesión: Crear cuenta; si el correo ya existe, Iniciar sesión con esa contraseña (otro dispositivo)
       try { user = (await createUserWithEmailAndPassword(auth, mail, password)).user; } catch (e) {
@@ -259,12 +266,46 @@ export async function linkFounderAccount({ username, email, password }) {
     });
   } catch (e) {
     if (e?.code === 'kromi/has-name') return { ok: false, error: `Tu cuenta ya está vinculada a @${e.name}. Usa ese usuario.`, code: e.code };
-    const msg = e?.code === 'kromi/taken' || e?.code === 'permission-denied' ? 'Ese @usuario ya está ocupado. Prueba con otro.'
+    const msg = e?.code === 'kromi/taken' ? 'Ese @usuario ya está ocupado. Prueba con otro.'
+      : e?.code === 'permission-denied' ? 'El servidor rechazó la vinculación (permisos). Avísanos con «Enviar Opinión» y lo arreglamos.'
       : isNetErr(e) ? 'Sin conexión. Vuelve a intentar.' : 'No se pudieron guardar tus recompensas. Inténtalo de nuevo.';
     return { ok: false, error: msg, code: e?.code };
   }
   rememberAccess({ uid: user.uid, email: mail, username: name });
   return { ok: true, username: name, email: mail, skinsEarned, pendingVerify };
+}
+
+// ---------- Eliminar cuenta (Ajustes › Cuenta) ----------
+// Pide la contraseña (Firebase exige un inicio de sesión reciente), borra los documentos propios y luego la
+// cuenta de Auth. La whitelist beta_testers/{correo} la administra ARKADEN y no se toca.
+// → { ok } | { ok: false, error }
+export async function deleteAccount(password) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Vuelve a entrar e inténtalo otra vez.' };
+  if (!password) return { ok: false, error: 'Escribe tu contraseña para confirmar.' };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
+  try { await reauthenticateWithCredential(user, EmailAuthProvider.credential(lower(user.email), password)); } catch (e) {
+    if (/invalid-credential|wrong-password|invalid-login-credentials|user-mismatch/.test(e?.code || '')) return { ok: false, error: 'Contraseña incorrecta.' };
+    return { ok: false, error: e?.code === 'auth/network-request-failed' ? OFFLINE_MSG : authError(e) };
+  }
+  const db = getDb(), uid = user.uid;
+  const gone = async (ref, mine = true) => {
+    try { if (mine) { const s = await getDoc(ref); if (!s.exists() || s.data().uid !== uid) return; } await deleteDoc(ref); } catch { /* reglas viejas: se limpia a mano */ }
+  };
+  let handle = '';
+  try { const p = await getDoc(doc(db, 'users', uid)); handle = p.exists() ? lower(p.data().username) : ''; } catch { /* sin perfil */ }
+  for (const h of new Set([handle, lower(recallAccess(uid)?.username)].filter(Boolean))) {
+    await gone(doc(db, 'founder_rewards', h));
+    await gone(doc(db, 'usernames', h));
+  }
+  await gone(doc(db, 'player_progress', uid), false);
+  await gone(doc(db, 'founder_rewards', uid), false);
+  await gone(doc(db, 'users', uid), false);
+  try { await deleteUser(user); } catch (e) {
+    return { ok: false, error: e?.code === 'auth/requires-recent-login' ? 'Por seguridad, cierra sesión, vuelve a entrar y repite.' : 'No pudimos eliminar la cuenta. Inténtalo de nuevo.' };
+  }
+  forgetAccess();
+  return { ok: true };
 }
 
 // Bóveda: lee founder_rewards/{username_lower} → { skinsEarned, claimedInV1 } | null

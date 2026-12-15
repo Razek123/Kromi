@@ -67,7 +67,8 @@ service cloud.firestore {
     // ---------- @usuario único ----------
     match /usernames/{usernameLower} {
       allow get: if authed();                         // comprobar disponibilidad en vivo
-      allow list, update, delete: if false;           // nadie puede listar, robar ni liberar nombres
+      allow list, update: if false;                   // nadie puede listar ni robar nombres
+      allow delete: if authed() && resource.data.uid == request.auth.uid;   // Eliminar cuenta: libera el propio
       // create falla si el documento ya existe (sería update): reserva atómica y única
       // a) Vincular correo (Beta Final): junto con users/{uid}, que fija ese mismo @usuario para siempre
       allow create: if authed()
@@ -99,7 +100,8 @@ service cloud.firestore {
     //   {usernameLower}  Bóveda de Fundadores de la Beta Final (vinculación de correo + skinsEarned)
     match /founder_rewards/{key} {
       allow get: if authed() && (request.auth.uid == key || resource == null || resource.data.uid == request.auth.uid);
-      allow list, delete: if false;
+      allow list: if false;
+      allow delete: if authed() && resource.data.uid == request.auth.uid;   // Eliminar cuenta
       // Bóveda: crear con la vinculación (solo skin_proto/skin_prisma01, sin canjear) y solo sumar aspectos después
       allow create: if authed() && key != request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'claimedInV1', 'skinsEarned', 'updatedAt'])
@@ -147,8 +149,8 @@ service cloud.firestore {
         && getAfter(usernamePath(request.resource.data.username.lower())).data.uid == uid;
     }
     match /users/{uid} {
-      allow get: if isOwner(uid);
-      allow list, delete: if false;
+      allow get, delete: if isOwner(uid);
+      allow list: if false;
       allow create: if isOwner(uid) && validProfile(uid) && request.resource.data.createdAt == request.time;
       // el @usuario queda fijo: solo se puede renovar correo y fecha de vinculación
       allow update: if isOwner(uid) && validProfile(uid)
@@ -158,11 +160,11 @@ service cloud.firestore {
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
     match /player_progress/{uid} {
-      allow get: if isOwner(uid);
+      allow get, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
         && request.resource.data.uid == uid
         && request.resource.data.size() <= 40;
-      allow list, delete: if false;
+      allow list: if false;
     }
 
     // ---------- Feedback in-game ----------

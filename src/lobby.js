@@ -32,7 +32,7 @@ import { claimableCount as seasonClaimable } from './seasonpass.js';
 import { openGemShop } from './gemshop.js';
 import { rankInfo } from './ranks.js';
 import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
-import { founderBadge, betaLogout } from './ui/betaGateUI.js';
+import { founderBadge, betaLogout, betaDeleteAccount } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { founderLobbyNode } from './ui/founderUI.js';
 import { beta } from './firebase/betaShared.js';
@@ -680,26 +680,42 @@ function buildSettings() {
   set.innerHTML = `
     <div class="panel candy">
       <div class="head"><div class="ttl toon-text">AJUSTES</div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
-      <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
-      <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
-      <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
-      <div class="backup">
-        <div class="bk-h">RESPALDO DE PARTIDA</div>
-        <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
-        <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
-        <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
-        <div class="bk-msg"></div>
+      <div class="set-col set-l">
+        <div class="set-h">SONIDO Y CONTROLES</div>
+        <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
+        <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
+        <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
+        <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
+        <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
+        <div class="set-h">HISTORIA</div>
+        <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
       </div>
-      <button class="reset" type="button">Reiniciar progreso</button>
-      <div class="confirm hidden">
-        <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
-        <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
+      <div class="set-col set-r">
+        <div class="acct beta-acct">
+          <div class="bk-h">CUENTA</div>
+          <div class="ac-who"><b class="ba-user"></b><small class="ba-mail"></small></div>
+          <div class="two"><button class="btn-big candy beta-out" type="button"><span>CERRAR SESIÓN</span></button><button class="btn-big candy ac-del" type="button"><span>ELIMINAR CUENTA</span></button></div>
+          <div class="ac-confirm hidden">
+            <div class="q">Se borrarán para siempre tu cuenta, tu @usuario, tus recompensas de Fundador y el progreso de este dispositivo.</div>
+            <input class="ac-pw" type="password" autocomplete="current-password" maxlength="128" placeholder="Escribe tu contraseña para confirmar">
+            <div class="two"><button class="btn-big candy ac-yes" type="button"><span>ELIMINAR</span></button><button class="btn-big candy ac-no" type="button"><span>CANCELAR</span></button></div>
+            <div class="ac-msg"></div>
+          </div>
+        </div>
+        <div class="backup">
+          <div class="bk-h">RESPALDO DE PARTIDA</div>
+          <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
+          <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
+          <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
+          <div class="bk-msg"></div>
+        </div>
+        <button class="reset" type="button">Reiniciar progreso</button>
+        <div class="confirm hidden">
+          <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
+          <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
+        </div>
+        <div class="dev-slot"></div>
       </div>
-      <div class="dev-slot"></div>
-      <div class="beta-acct"><span>Beta Cerrada · <b class="ba-user"></b></span><button class="beta-out" type="button">Cerrar sesión</button></div>
       <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
     </div>`;
   document.body.appendChild(set);
@@ -737,12 +753,25 @@ function buildSettings() {
   set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
   set.querySelector('.yes').onclick = () => resetSave();
   // Cerrar sesión de la Beta (2 toques): al recargar vuelve la pantalla de acceso; el guardado local se queda
-  const out = set.querySelector('.beta-out');
+  const out = set.querySelector('.beta-out'), outL = out.querySelector('span');
   out.onclick = () => {
     sfxTap();
-    if (out.dataset.sure !== '1') { out.dataset.sure = '1'; out.textContent = '¿Cerrar sesión? Toca de nuevo'; return; }
-    out.textContent = 'Cerrando…';
+    if (out.dataset.sure !== '1') { out.dataset.sure = '1'; outL.textContent = '¿SEGURO? TOCA DE NUEVO'; return; }
+    outL.textContent = 'CERRANDO…';
     betaLogout();
+  };
+  // Eliminar cuenta: contraseña + confirmación → borra la cuenta en la nube y el progreso local
+  const del = set.querySelector('.ac-del'), acc = set.querySelector('.ac-confirm'), pw = set.querySelector('.ac-pw'), am = set.querySelector('.ac-msg'), yes = set.querySelector('.ac-yes');
+  del.onclick = () => { sfxTap(); acc.classList.remove('hidden'); del.parentElement.classList.add('hidden'); am.textContent = ''; pw.value = ''; setTimeout(() => pw.focus({ preventScroll: true }), 50); };
+  set.querySelector('.ac-no').onclick = () => { sfxTap(); acc.classList.add('hidden'); del.parentElement.classList.remove('hidden'); };
+  pw.addEventListener('input', () => { am.textContent = ''; });
+  yes.onclick = async () => {
+    if (yes.disabled) return;
+    sfxTap(); yes.disabled = true; yes.querySelector('span').textContent = 'ELIMINANDO…';
+    const r = await betaDeleteAccount(pw.value);
+    if (r.ok) { am.textContent = 'Cuenta eliminada. ¡Gracias por jugar KROMI!'; setTimeout(resetSave, 900); return; }
+    yes.disabled = false; yes.querySelector('span').textContent = 'ELIMINAR';
+    sfxDeny(); am.textContent = r.error;
   };
   // Respaldo de Partida
   const txt = set.querySelector('.bk-txt'), go = set.querySelector('.bk-go'), msg = set.querySelector('.bk-msg');
@@ -779,8 +808,11 @@ function paintSettings() {
   set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
   set.querySelector('.beta-acct').classList.toggle('hidden', !beta.username);
   set.querySelector('.ba-user').textContent = '@' + beta.username;
+  set.querySelector('.ba-mail').textContent = beta.email || '';
   const out = set.querySelector('.beta-out');
-  out.dataset.sure = ''; out.textContent = 'Cerrar sesión';
+  out.dataset.sure = ''; out.querySelector('span').textContent = 'CERRAR SESIÓN';
+  set.querySelector('.ac-confirm').classList.add('hidden');
+  set.querySelector('.ac-del').parentElement.classList.remove('hidden');
 }
 function openSettings() {
   paintSettings();

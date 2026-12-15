@@ -295,6 +295,11 @@ export async function betaLogout() {
   location.reload();
 }
 
+// Eliminar cuenta desde Ajustes › Cuenta → { ok } | { ok: false, error }
+export async function betaDeleteAccount(password) {
+  try { return await (await authApi()).deleteAccount(password); } catch { return { ok: false, error: 'Sin conexión a internet. Revisa tu red y vuelve a intentar.' }; }
+}
+
 // ---------- Santuario: @usuario + insignia de Fundador ----------
 // Devuelve el nodo (se agrega al #lobby). El botón de canje queda montado, oculto hasta la v1.0.
 export function founderBadge(onFeedback) {
