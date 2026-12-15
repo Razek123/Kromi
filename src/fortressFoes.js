@@ -9,6 +9,7 @@
 //  - sifon: Sifón del Vacío, quieto en una esquina (hazards.js aplica su drenaje). Romperlo con una
 //                    Reacción de Alquimia da +12 % de Rayo.
 // Las poses salen de world3-atlas: move (2), telegraph, attack, special, hurt, defeat.
+import { cdK, tellK } from './difficulty.js';
 import { COLORS, PIGMENT_KEYS, OUTLINE_W, RAINBOW } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
 import { area } from './world.js';
@@ -82,9 +83,9 @@ export function updateW3(e, dt, pl) {
         tx = nx * sp; ty = ny * sp;
         if (Math.abs(dx) > 10) e.face = dx > 0 ? 1 : -1;
         e.lungeCd -= dt;
-        if (T.quake && (e.quakeCd -= dt) <= 0) { setSt(e, 'quakeTell', T.quake.tell); sfxCharge(false); }
+        if (T.quake && (e.quakeCd -= dt) <= 0) { setSt(e, 'quakeTell', tellK(T.quake.tell)); sfxCharge(false); }
         else if (e.lungeCd <= 0 && d < C.range && pl.dead === false) {
-          e.ldx = nx; e.ldy = ny; setSt(e, 'tell', C.tell);
+          e.ldx = nx; e.ldy = ny; setSt(e, 'tell', tellK(C.tell));
           sfxCharge(false);
         }
         break;
@@ -100,7 +101,7 @@ export function updateW3(e, dt, pl) {
           if (e.bt > 0) { addShake(0.3); burst(e.x + e.ldx * e.r, e.y, AMBER, 10, 220, { size: 4.5 }); e.stun = 0.5; }
           e.vx *= 0.2; e.vy *= 0.2;
           setSt(e, 'rec', C.rec);
-          e.lungeCd = rand(...C.cd);
+          e.lungeCd = cdK(rand(...C.cd));
         }
         e.x = clamp(e.x + e.vx * dt, area.wall + 30, area.w - area.wall - 30);
         e.y = clamp(e.y + e.vy * dt, area.wall + 30, area.h - area.wall - 30);
@@ -118,7 +119,7 @@ export function updateW3(e, dt, pl) {
           burst(e.x, e.y + e.r * 0.5, '#2A2342', 22, 360, { size: 6, life: 0.6 });
           burst(e.x, e.y, '#ffffff', 1, 0, { kind: 2, size: 200, life: 0.4 });
           addShake(0.7); haptic([30, 20, 50]); sfxSlam();
-          e.quakeCd = Q.cd;
+          e.quakeCd = cdK(Q.cd);
           setSt(e, 'rec', 0.6);
         }
         break;
@@ -131,7 +132,7 @@ export function updateW3(e, dt, pl) {
         const rad = d < T.near ? -1 : d > T.far ? 1 : 0;
         tx = (nx * rad - ny * e.strafe * 0.7) * sp; ty = (ny * rad + nx * e.strafe * 0.7) * sp;
         e.shootCd -= dt;
-        if (e.shootCd <= 0 && d < T.far + 200) { setSt(e, 'tell', T.tell); sfxCharge(false); }
+        if (e.shootCd <= 0 && d < T.far + 200) { setSt(e, 'tell', tellK(T.tell)); sfxCharge(false); }
         break;
       }
       case 'tell':
@@ -139,7 +140,7 @@ export function updateW3(e, dt, pl) {
           const a0 = Math.atan2(ny, nx);
           for (let i = -1; i <= 1; i += 2) { const a = a0 + i * 0.16; fireInk(e.x + Math.cos(a) * e.r, e.y - e.r * 0.6, Math.cos(a), Math.sin(a), T.orbSpeed, T.dmg, INK_ORB); }
           sfxBossShot(); e.hit = 0.6;
-          e.shootCd = rand(T.cdMin, T.cdMax);
+          e.shootCd = cdK(rand(T.cdMin, T.cdMax));
           setSt(e, 'shot', 0.3);
         }
         break;
@@ -192,7 +193,7 @@ export function updateW3(e, dt, pl) {
       case 'retreat':
         e.spin += dt * 22;
         tx = e.ldx * T.speed * 1.9; ty = e.ldy * T.speed * 1.9;
-        if (e.bt <= 0) { e.spin = 0; e.lungeCd = rand(...T.cd); setSt(e, 'walk', 0); }
+        if (e.bt <= 0) { e.spin = 0; e.lungeCd = cdK(rand(...T.cd)); setSt(e, 'walk', 0); }
         break;
     }
   }

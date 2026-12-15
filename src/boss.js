@@ -3,6 +3,7 @@
 //  Fase 1 (100–50%): avance pesado, aplastón con círculo rojo (1 s) + anillo de 6 gotas, invoca Goteros.
 //  Fase 2 (<55%):    más rápido, ráfagas de 3 proyectiles, embestidas con carril rojo de aviso y (v3.8)
 //                    doble salto con anillo de tinta en cada aterrizaje + ráfaga en espiral.
+import { diff, scaledAi } from './difficulty.js';
 import { BOSS, COLORS, RAINBOW, OUTLINE_W } from './config.js';
 import { TAU, rand, clamp, easeOutBack } from './utils/math.js';
 import { sprites, silhouette, atlases } from './assets.js';
@@ -21,13 +22,22 @@ import { showBanner } from './hud.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { sfxSlam, sfxRoar, sfxCharge, sfxBossShot } from './audio.js';
 
+// El Tintero Mayor escalado por Maestría (difficulty.js): ritmo, avisos, anillos/espirales, embestida y esbirros
+const BOSS_SPEC = {
+  cd: ['slamCd', 'summonCd', 'burstCd', 'dashCd', 'jump2Cd', 'spiralCd', 'rainCd', 'vacuumCd'],
+  tell: ['slamTell', 'burstTell', 'dashTell', 'jump2Tell', 'jump2TellB', 'spiralTell', 'rainTell'],
+  dashSpeed: ['dashSpeed'], dashTime: ['dashTime'],
+  shots: ['ringN', 'jump2Ring', 'spiralN', 'rainN'], adds: ['maxAdds'],
+};
+const bossAi = () => scaledAi(BOSS, BOSS_SPEC);
+
 export function initBoss(e) {
   Object.assign(e, {
     bs: 'intro', bt: 1.2, p2: false, invul: true, z: 0, sx: 0, sy: 0, tx: 0, ty: 0, ddx: 0, ddy: 1,
     cdSlam: 2.2, cdSummon: 4.5, cdBurst: 1.5, cdDash: 3, shots: 0, shotT: 0, stepT: 0, lean: 0, moved: 0,
     // Animación (animator.js): impacto del aplastón (frame 3 de slam), cierre de la ráfaga y mareo tras chocar
-    slamHit: 0, burstRec: 0, dazed: false, burstTellDur: BOSS.burstTell,
-    jumps: 0, slamTellDur: BOSS.slamTell, cdJump2: 2.5, cdSpiral: 4, spiralLeft: 0, spiralA: 0,
+    slamHit: 0, burstRec: 0, dazed: false, burstTellDur: bossAi().burstTell,
+    jumps: 0, slamTellDur: bossAi().slamTell, cdJump2: 2.5, cdSpiral: 4, spiralLeft: 0, spiralA: 0,
     // Parte 3: Lluvia de Goterones, Aspiradora de Tinta (al 60 %) y 2.º anillo concéntrico del doble salto
     cdRain: 4.5, vacDone: false, cdVac: 0, ring2T: 0, ring2X: 0, ring2Y: 0, ring2N: 0, vacK: 0,
   });
@@ -36,7 +46,7 @@ export function initBoss(e) {
 // ---------- Lluvia de Goterones: sombras telegrafiadas 0,9 s antes de caer ----------
 const drops = Array.from({ length: 8 }, () => ({ on: false, x: 0, y: 0, t: 0, T: 1 }));
 function rain(pl) {
-  const B = BOSS;
+  const B = bossAi();
   for (let i = 0; i < B.rainN; i++) {
     const d = drops.find((q) => !q.on);
     if (!d) break;
@@ -48,7 +58,7 @@ function rain(pl) {
   }
 }
 function updateRain(dt, pl) {
-  const B = BOSS;
+  const B = bossAi();
   for (const d of drops) {
     if (!d.on || (d.t -= dt) > 0) continue;
     d.on = false;
@@ -65,7 +75,7 @@ export function clearBossExtras() { for (const d of drops) d.on = false; }
 // Aspiradora cortada (Escudo Prismático cerca o Alquimia Nv. 2+): daño masivo de Postura y se marea
 export function cutVacuum(e, x, y) {
   if (e?.bs !== 'vacuum' || Math.hypot(e.x - x, e.y - y) > 440) return false;
-  const B = BOSS;
+  const B = bossAi();
   shoutText(e.x, e.y - e.r * 2.8, '¡SUCCIÓN CORTADA!', '#FFFFFF', '#FFB82E');
   showBanner('¡SUCCIÓN CORTADA!', 'Postura del Tintero muy dañada', 1.4);
   burst(e.x, e.y - e.r * 0.5, '#FFB82E', 20, 360, { size: 5.5, life: 0.55 });
@@ -81,8 +91,8 @@ const addsAlive = () => { let n = 0; for (const e of enemies) if (e.alive && e.t
 
 function setState(e, s, t) { e.bs = s; e.bt = t; }
 
-function landSlam(e, pl, ringN = BOSS.ringN) {
-  const B = BOSS;
+function landSlam(e, pl, ringN = bossAi().ringN) {
+  const B = bossAi();
   e.slamHit = 0.24;   // frame 3 (impacto) exactamente al aterrizar
   addShake(0.75);
   haptic([40, 30, 40]);
@@ -110,8 +120,10 @@ function markSlam(e, pl, tell) {
 }
 
 function summon(e) {
-  for (const side of [-1, 1]) {
-    const x = clamp(e.x + side * (e.r + 70), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 40, area.wall + 60, area.h - area.wall - 60);
+  const n = 2 + diff.extraAdds;   // Maestría: esbirros extra por invocación
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1, row = i >> 1;
+    const x = clamp(e.x + side * (e.r + 70 + row * 50), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 40 + row * 60, area.wall + 60, area.h - area.wall - 60);
     const g = spawnEnemy('gotero', x, y);
     if (g) { burst(x, y, COLORS.ink, 12, 200, { size: 4.5, up: 90 }); splash(x, y + 10, 22, COLORS.ink); }
   }
@@ -119,14 +131,14 @@ function summon(e) {
 }
 
 export function updateBoss(e, dt, pl) {
-  const B = BOSS, T = e.T;
+  const B = bossAi(), T = e.T;
   e.bt -= dt;
   e.slamHit = Math.max(0, e.slamHit - dt);
   e.burstRec = Math.max(0, e.burstRec - dt);
   updateRain(dt, pl);
   if (e.ring2T > 0 && (e.ring2T -= dt) <= 0) {   // Doble Salto Entintado: anillo concéntrico desfasado
     const off = rand(0, TAU);
-    for (let i = 0; i < e.ring2N; i++) { const a = off + ((i + 0.5) / e.ring2N) * TAU; fireInk(e.ring2X + Math.cos(a) * e.r * 0.6, e.ring2Y + Math.sin(a) * e.r * 0.4, Math.cos(a), Math.sin(a), BOSS.ringSpeed * 0.8, BOSS.inkDmg); }
+    for (let i = 0; i < e.ring2N; i++) { const a = off + ((i + 0.5) / e.ring2N) * TAU; fireInk(e.ring2X + Math.cos(a) * e.r * 0.6, e.ring2Y + Math.sin(a) * e.r * 0.4, Math.cos(a), Math.sin(a), B.ringSpeed * 0.8, B.inkDmg); }
   }
   const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
   let tx = 0, ty = 0;
@@ -240,7 +252,7 @@ export function updateBoss(e, dt, pl) {
     case 'burstTell':
       if (e.bt <= 0) {
         if (e.spiral) { e.spiralLeft = B.spiralN; e.spiralA = Math.atan2(ny, nx); e.shotT = 0; setState(e, 'spiral', 3); sfxRoar(); }
-        else { e.shots = 3; e.shotT = 0; setState(e, 'burst', 1); }
+        else { e.shots = 3 + (diff.extraShots >> 1); e.shotT = 0; setState(e, 'burst', 1); }
       }
       break;
     case 'spiral':   // Ráfaga en espiral: 2 brazos que giran (huecos regulares para colarse)
@@ -323,7 +335,7 @@ export function drawBossGround(ctx, e, time) {
     ctx.restore();
   }
   if (!e || !e.alive) return;
-  const B = BOSS;
+  const B = bossAi();
   if (e.bs === 'vacuum') {   // remolino de la Aspiradora
     ctx.save();
     ctx.translate(e.x, e.y + e.r * 0.5); ctx.scale(1, 0.6);
@@ -378,7 +390,7 @@ export function drawBoss(ctx, e, time) {
   if (!e.alive) return;
   const spr = sprites.tintero;
   const g = Math.max(0.01, easeOutBack(e.grow));
-  const B = BOSS;
+  const B = bossAi();
   let sx = 1, sy = 1, jx = 0;
   if (e.bs === 'slamTell') { const k = 1 - e.bt / e.slamTellDur; sx = 1 + 0.18 * k; sy = 1 - 0.16 * k; jx = Math.sin(time * 50) * 2 * k; }
   else if (e.bs === 'slamAir') { sx = 0.88; sy = 1.14; }
@@ -409,7 +421,7 @@ export function drawBoss(ctx, e, time) {
 // gesto: el squash procedural se reduce a la mitad para no exagerarlo.
 function drawBossFrame(ctx, e, time, A) {
   const a = e.an, list = A[a.state] || A.move, fr = list[Math.min(a.f, list.length - 1)];
-  const B = BOSS, live = e.alive;
+  const B = bossAi(), live = e.alive;
   const g = live ? Math.max(0.01, easeOutBack(e.grow)) : 1;
   let sx = 1, sy = 1, jx = 0;
   if (live) {

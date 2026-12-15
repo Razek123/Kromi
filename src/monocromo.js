@@ -9,6 +9,7 @@
 //                     el Colapso de Color: se interrumpe con Alquimia o con el Rayo Arcoíris → aturdido 4 s.
 import { ENEMY, COLORS, PIGMENT_KEYS, RAINBOW, OUTLINE_W } from './config.js';
 import { LORD } from './data/fortress.js';
+import { scaledAi, tellK } from './difficulty.js';
 import { TAU, rand, clamp } from './utils/math.js';
 import { area } from './world.js';
 import { collideWalls } from './walls.js';
@@ -25,11 +26,20 @@ import { OTHER_PAIR } from './fortressFoes.js';
 import { OUT } from './render/toon.js';
 import { sfxRoar, sfxCharge, sfxBossShot, sfxShieldBreak, sfxShieldTink, sfxSlam, sfxDash } from './audio.js';
 
-const A = LORD.ai, AMBER = '#FFB82E', VOID = '#2A2342';
+// Lord Monocromo escalado por Maestría (difficulty.js): ritmo, avisos, embestidas, anillos/espiral y Cazadores
+const A_SPEC = {
+  cd: ['hammer.cd', 'spears.cd', 'cross.cd', 'dash.cd', 'adds.cd', 'spiral.cd'],
+  tell: ['hammer.tell', 'spears.tell', 'dash.tell'],
+  dashSpeed: ['dash.speed'], dashTime: ['dash.time'],
+  shots: ['hammer.ringN', 'spiral.n'], adds: ['adds.n', 'adds.max'],
+};
+let A = scaledAi(LORD.ai, A_SPEC);
+const AMBER = '#FFB82E', VOID = '#2A2342';
 const ELEM = { red: COLORS.red, cyan: COLORS.cyan, gold: COLORS.gold };
 const ELEM_NAME = { red: 'ROJO', cyan: 'CIAN', gold: 'ORO' };
 
 export function initLord(e) {
+  A = scaledAi(LORD.ai, A_SPEC);
   Object.assign(e, {
     bs: 'intro', bt: 1.3, tellDur: 1.3, phase: 1, p2: false, invul: true, z: 0, zv: 0,
     cdHammer: 2.2, cdSpears: 3.5, cdCross: 2, cdDash: 3, cdAdds: 6, cdSpiral: 2, cdTheft: 1.5,
@@ -107,6 +117,7 @@ function breakTheft(e, crit) {
 
 export function updateLord(e, dt, pl) {
   const T = ENEMY.lord_monocromo;
+  A = scaledAi(LORD.ai, A_SPEC);
   e.bt -= dt;
   e.tshieldHit = Math.max(0, e.tshieldHit - dt * 4);
   const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
@@ -137,11 +148,12 @@ export function updateLord(e, dt, pl) {
         setSt(e, 'collapse', A.collapse.time);
         showBanner('¡COLAPSO DE COLOR!', '¡Interrúmpelo con Alquimia o el Rayo!', 2.2);
         sfxCharge(true); addShake(0.6);
-      } else if (e.phase === 2 && !e.theft && e.cdTheft <= 0) { setSt(e, 'theftTell', 0.8); sfxCharge(false); }
+      } else if (e.phase === 2 && !e.theft && e.cdTheft <= 0) { setSt(e, 'theftTell', tellK(0.8)); sfxCharge(false); }
       else if (e.phase >= 2 && e.cdAdds <= 0 && huntersAlive() < A.adds.max) {
         e.cdAdds = A.adds.cd;
-        for (const s of [-1, 1]) {
-          const x = clamp(e.x + s * 160, area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 90, area.wall + 80, area.h - area.wall - 60);
+        for (let i = 0; i < A.adds.n; i++) {   // Maestría: Cazadores extra (adds.n escalado)
+          const s = i % 2 ? 1 : -1, row = i >> 1;
+          const x = clamp(e.x + s * (160 + row * 60), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 90 + row * 60, area.wall + 80, area.h - area.wall - 60);
           if (spawnEnemy('cazador_relampago', x, y)) burst(x, y, AMBER, 12, 220, { size: 4.5, up: 90 });
         }
         setSt(e, 'summon', 0.6);

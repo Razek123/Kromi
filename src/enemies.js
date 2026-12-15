@@ -7,6 +7,7 @@
 // Animación frame-by-frame desde sus atlas (animator.js): el golpe/disparo cae justo en el frame 3, y al
 // morir reproducen la salpicadura y el charco antes de desvanecerse. Sin atlas: sprite fijo o vectorial.
 // Parpadeo blanco (silueta cacheada), rebote de escala al impacto y números de daño flotantes.
+import { cdK, tellK } from './difficulty.js';
 import { BRUTO_REY } from './data/bosses.js';
 import { ELITE } from './data/rooms.js';
 import { ENEMY, TUNING, RAINBOW, COLORS, OUTLINE_W, LIMITS } from './config.js';
@@ -174,10 +175,10 @@ export function updateEnemies(dt, pl, mode) {
           for (let i = 0; i < KING.n; i++) { const a = a0 + (i / KING.n) * TAU; fireInk(e.x + Math.cos(a) * e.r, e.y - e.r * 0.3 + Math.sin(a) * e.r * 0.7, Math.cos(a), Math.sin(a), KING.speed, KING.dmg); }
           burst(e.x, e.y, COLORS.ink, 16, 300, { size: 5, life: 0.5 });
           burst(e.x, e.y, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.4 });
-          addShake(0.4); e.hit = 1; e.kingCd = KING.cd;
+          addShake(0.4); e.hit = 1; e.kingCd = cdK(KING.cd);
           attackGo(e, 0.16, 0.3);
         }
-      } else if ((e.kingCd -= dt) <= 0) { e.kingTell = KING.tell; burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.3 }); }
+      } else if ((e.kingCd -= dt) <= 0) { e.kingTell = e.kingTellDur = tellK(KING.tell); burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.3 }); }
     }
     const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
     // ¿Agresivo?
@@ -208,7 +209,7 @@ export function updateEnemies(dt, pl, mode) {
             if (T.burst) { e.burstLeft = T.burst - 1; e.burstT = T.gap; }
             e.vx -= nx * 90; e.vy -= ny * 90; e.hit = 0.8;
             attackGo(e, 0.14, 0.24);   // frame 3 (escupe) justo ahora, luego frame 4
-            e.shootCd = rand(T.cdMin, T.cdMax);
+            e.shootCd = cdK(rand(T.cdMin, T.cdMax));
           }
         } else if (e.burstLeft > 0) {   // resto de la ráfaga del Prismato (apunta de nuevo a Kromi)
           tx = ty = 0;
@@ -219,7 +220,7 @@ export function updateEnemies(dt, pl, mode) {
           }
         } else {
           e.shootCd -= dt;
-          if (e.shootCd <= 0 && d < T.far + 160) { e.tell = e.tellDur = T.tell; burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 34, life: 0.3 }); }
+          if (e.shootCd <= 0 && d < T.far + 160) { e.tell = e.tellDur = tellK(T.tell); burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 34, life: 0.3 }); }
         }
       } else {
         // Embestida (Gotero: saltito · Bruto: cuernos abajo): aviso quieto → impulso en el frame 3
@@ -237,7 +238,7 @@ export function updateEnemies(dt, pl, mode) {
         } else if (!(L && e.goT > 0)) {
           tx = nx * sp; ty = ny * sp;
           if (L && (e.lungeCd -= dt) <= 0 && d < L.range && d > e.r + pl.r && e.kingTell <= 0) {
-            e.tell = e.tellDur = L.tell; e.lungeCd = rand(L.cd[0], L.cd[1]);
+            e.tell = e.tellDur = tellK(L.tell); e.lungeCd = cdK(rand(L.cd[0], L.cd[1]));
             burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: e.r * 1.3, life: 0.3 });
           }
         }
@@ -266,7 +267,7 @@ export function updateEnemies(dt, pl, mode) {
     // Daño por contacto
     if (e.aggro && !T.shotSpeed && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
       if (hurtPlayer(e.king ? T.dmg + KS.dmgBonus : T.dmg, nx, ny, T.mass)) {
-        e.atkCd = 0.9;
+        e.atkCd = cdK(0.9);
         e.vx -= nx * 160 / T.mass; e.vy -= ny * 160 / T.mass;
         e.hit = 1;
       }
@@ -395,7 +396,7 @@ export function drawEnemyShadow(ctx, t) {
 }
 
 const tellAmt = (t) => (t.tell > 0 ? Math.sin((1 - t.tell / (t.tellDur || 1)) * Math.PI * 0.5) * 0.32
-  : t.kingTell > 0 ? Math.sin((1 - t.kingTell / KING.tell) * Math.PI * 0.5) * 0.22 : 0);
+  : t.kingTell > 0 ? Math.sin((1 - t.kingTell / (t.kingTellDur || KING.tell)) * Math.PI * 0.5) * 0.22 : 0);
 
 // Frame del atlas anclado en su pivote: crece al aparecer, respira, rebota al impacto, brilla rosa al
 // telegrafiar (los cuadros ya se inflan: la escala extra es solo un toque) y se desvanece al morir.
@@ -484,7 +485,7 @@ function drawExtras(ctx, t, time, top) {
 // Barra de vida tipo píldora (después del Y-sort para que no la tapen los props).
 // v3.8 — Aviso claro antes de atacar: globo «!» amarillo que late sobre la cabeza durante el aviso
 function drawTellMark(ctx, t) {
-  const k = t.tell > 0 ? 1 - t.tell / (t.tellDur || 1) : 1 - t.kingTell / KING.tell;
+  const k = t.tell > 0 ? 1 - t.tell / (t.tellDur || 1) : 1 - t.kingTell / (t.kingTellDur || KING.tell);
   const s = (t.king ? 1.25 : 1) * (0.85 + 0.25 * Math.sin(k * Math.PI * 3)), x = t.x, y = enemyTop(t) - (t.hp < t.max ? 30 : 18);
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);

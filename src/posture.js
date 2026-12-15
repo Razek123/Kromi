@@ -6,6 +6,7 @@
 //    (ventana perfecta para el Rayo) y luego recupera la Postura con un pulso defensivo.
 //  - Sin golpes de postura un rato, se regenera despacio.
 // Pools fijos (orbes devueltos) y nada se crea por frame.
+import { diff } from './difficulty.js';
 import { RAINBOW, OUTLINE_W } from './config.js';
 import { TAU } from './utils/math.js';
 import { enemies, damageEnemy } from './enemies.js';
@@ -32,7 +33,7 @@ export const PST = {
 };
 
 export function initPosture(e) {
-  e.pstMax = PST_MAX[e.type] || 0;
+  e.pstMax = Math.round((PST_MAX[e.type] || 0) * diff.pst);   // Maestría ★★★+: Postura más dura
   e.pst = e.pstMax; e.pstun = 0; e.pstIdle = 9; e.pstFlash = 0;
 }
 

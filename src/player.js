@@ -1,6 +1,7 @@
 // Kromi: movimiento, física gelatinosa, estómago de pigmentos, disparo y Rayo Arcoíris.
 import { cosPerk } from './customization.js';
 import { save } from './storage.js';
+import { diff } from './difficulty.js';
 import { TUNING, PIGMENTS, PIGMENT_KEYS, COLORS, RAINBOW, DASH } from './config.js';
 import { input, isHeld, keyHeld, consumePress } from './input.js';
 import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
@@ -80,6 +81,7 @@ export function revivePlayer(x, y) {
 export function hurtPlayer(dmg, dx, dy, force = 1) {
   const p = player;
   if (p.dead || p.invuln > 0) return false;
+  if (diff.dmg !== 1) dmg = Math.round(dmg * diff.dmg);   // Maestría: todo golpe enemigo pega más
   // Escudo Prismático (shield.js): la cúpula bloquea el golpe entero y estalla en un pulso
   if (shieldHook?.(dmg, dx, dy)) return true;
   // Escudo de Cristal: absorbe primero; si se traga el golpe entero el Combo no se rompe

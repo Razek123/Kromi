@@ -52,6 +52,7 @@ import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS, ROUTE_IDS } from './data/routes.js';
+import { setDifficulty } from './difficulty.js';
 import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } from './mastery.js';
 import { checkUnlocks, showCard } from './unlocks.js';
 import { unlockGuide } from './unlockGuide.js';
@@ -180,6 +181,7 @@ function setupArena() {
   dungeon.cine = false;
   dungeon.bossFight = bossFight;
   dungeon.mastery = masteryFor(dungeon.mode);
+  setDifficulty(dungeon.mastery?.lvl || 1);   // Maestría ★–★★★★: daño, ritmo, proyectiles, embestidas y esbirros (difficulty.js)
   dungeon.boss = bossFight ? spawnEnemy('tintero', cxA, 330) : null;
   setBossPair(dungeon.boss);
   if (dungeon.boss && dungeon.mastery?.enemy > 1) { dungeon.boss.max = Math.round(dungeon.boss.max * dungeon.mastery.enemy); dungeon.boss.hp = dungeon.boss.max; }
@@ -930,6 +932,7 @@ function retry() { transition(setupArena); }
 
 // Devuelve el mapa del mundo tal como estaba (las monedas del piso se cuentan igual: no se pierde Esencia)
 function restoreWorld() {
+  setDifficulty(1);
   player.essence += coinsValue();
   setArea('world');
   setRoomFrame(null);

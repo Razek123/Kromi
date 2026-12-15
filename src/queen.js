@@ -8,6 +8,7 @@
 // Telegrafiados: carril/círculo lila en el piso (capa de suelo) y el rayo encima de todo (drawQueenFx).
 import { ENEMY, COLORS, RAINBOW, OUTLINE_W } from './config.js';
 import { REINA } from './data/bosses.js';
+import { diff, scaledAi, tellK } from './difficulty.js';
 import { TAU, rand, clamp, distToSegment } from './utils/math.js';
 import { area } from './world.js';
 import { collideWalls } from './walls.js';
@@ -24,10 +25,17 @@ import { OUT } from './render/toon.js';
 import { atlases, silhouette } from './assets.js';
 import { sfxRoar, sfxCharge, sfxBossShot, sfxShieldBreak, sfxShieldTink } from './audio.js';
 
-const Q = REINA.ai;
+// La Reina escalada por Maestría (difficulty.js): ritmo, avisos, abanicos/novas/barridos y esbirros
+const Q_SPEC = {
+  cd: ['fanCd', 'beamCd', 'novaCd', 'summonCd', 'bounceCd', 'mirrorCd', 'sweepCd', 'wallCd', 'mirrorFanCd'],
+  tell: ['fanTell', 'beamTell', 'novaTell', 'bounceTell', 'sweepTell', 'wallTell'],
+  shots: ['fanN', 'novaN', 'sweepN'], adds: ['maxAdds'],
+};
+let Q = scaledAi(REINA.ai, Q_SPEC);
 const LILAC = '#B79CFF', ICE = '#8FE3FF';
 
 export function initQueen(e) {
+  Q = scaledAi(REINA.ai, Q_SPEC);
   Object.assign(e, {
     bs: 'intro', bt: 1.2, tellDur: 1, p2: false, invul: true, z: 0, rec: '', beamLen: Q.beamLen, qshield: 0, qshieldMax: 0, qshieldHit: 0,
     cdFan: 1.6, cdBeam: 3, cdNova: 2.5, cdSummon: 5, ddx: 0, ddy: 1, beamHit: false, beamT: 0, drift: Math.random() < 0.5 ? 1 : -1,
@@ -167,8 +175,10 @@ function nova(e, pl) {
 }
 
 function summon(e) {
-  for (const side of [-1, 1]) {
-    const x = clamp(e.x + side * (e.r + 90), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 60, area.wall + 80, area.h - area.wall - 60);
+  const n = 2 + diff.extraAdds;   // Maestría: esbirros extra por invocación
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1, row = i >> 1;
+    const x = clamp(e.x + side * (e.r + 90 + row * 50), area.wall + 60, area.w - area.wall - 60), y = clamp(e.y + 60 + row * 60, area.wall + 80, area.h - area.wall - 60);
     const s = spawnEnemy('prismato', x, y);
     if (s) { burst(x, y, LILAC, 12, 220, { size: 4.5, up: 90 }); sparkles(x, y, 3, 180); }
   }
@@ -216,6 +226,7 @@ function spawnMirrors(e) {
 
 export function updateQueen(e, dt, pl) {
   const T = ENEMY.reina;
+  Q = scaledAi(REINA.ai, Q_SPEC);
   e.bt -= dt;
   queenRef = e;
   updateExtras(e, dt, pl);
@@ -253,7 +264,7 @@ export function updateQueen(e, dt, pl) {
       if (Math.random() < dt * 0.25) e.drift = -e.drift;
       e.cdFan -= dt; e.cdBeam -= dt; e.cdBounce -= dt; e.cdSweep -= dt;
       if (e.p2) { e.cdNova -= dt; e.cdSummon -= dt; e.cdMirror -= dt; e.cdWall -= dt; }
-      if (e.p2 && e.cdMirror <= 0 && !mirrorsUp()) { e.cdMirror = Q.mirrorCd; setState(e, 'mirrorTell', 0.9); sfxCharge(false); }
+      if (e.p2 && e.cdMirror <= 0 && !mirrorsUp()) { e.cdMirror = Q.mirrorCd; setState(e, 'mirrorTell', tellK(0.9)); sfxCharge(false); }
       else if (e.p2 && e.cdWall <= 0 && !wall.on) { e.cdWall = Q.wallCd; setState(e, 'wallTell', Q.wallTell); sfxCharge(false); wallDir(e, pl); }
       else if (e.cdBounce <= 0 && d < 900) { e.cdBounce = Q.bounceCd; bounceAim(e, pl); setState(e, 'bounceTell', Q.bounceTell); sfxCharge(false); }
       else if (e.cdSweep <= 0 && d < 760) { e.cdSweep = Q.sweepCd; sweepAim(e, nx, ny); setState(e, 'sweepTell', Q.sweepTell); }
