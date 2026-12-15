@@ -147,7 +147,7 @@ function setupArena() {
   // Cámara de Arena Abierta 21:9: el panorama ilustrado cubre la pantalla entera; el claro caminable siempre visible
   const FRr = floorRect();
   setRoomFrame({ cover: true, x0: FRr.x, y0: FRr.y, x1: FRr.x + FRr.w, y1: FRr.y + FRr.h,
-    walk: { x0: area.wall, y0: Math.min(area.wall, FRr.y + FRr.h * 0.12), x1: area.w - area.wall, y1: area.h - area.wall } });
+    walk: { x0: area.wall, y0: area.wall, x1: area.w - area.wall, y1: area.h - area.wall } });
   setBossPair(null);
   resetArena();
   clearWalls();

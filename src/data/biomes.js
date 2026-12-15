@@ -38,7 +38,7 @@ export const PRADERA = {
   },
   // Plantilla de la arena de combate (Grietas, Asalto, Abismo, Jefe)
   arena: {
-    size: { w: 1530, h: 720, wall: 48 },   // Arena abierta: el claro caminable del panorama 21:9 (OPEN_ARENA) entre los muros de colisión
+    size: { w: 1530, h: 740, wall: 48 },   // Arena abierta: el claro caminable del panorama 21:9 (OPEN_ARENA) entre los muros de colisión
     seed: 777001,
     decor: { patches: 60, tufts: 360, flowers: 120 },
     inkCorners: [[180, 200], [-180, 200], [180, -210], [-180, -210]],   // negativos = desde el borde derecho/inferior
@@ -101,11 +101,12 @@ export const mapPt = ([x, y]) => [x * mapScale(), y * (BIOME.map.size.h / BIOME.
 export const fromEdge = (v, size) => (v < 0 ? size + v : v);
 
 // Arenas abiertas panorámicas 21:9 (world1/2/3-floor.webp, scripts/slice-open-arenas.mjs): los 3 escenarios
-// comparten encuadre. FLOOR_FRAME = fracción de la imagen FUERA del claro caminable en cada lado (17–83 % en X,
-// 24–91 % en Y); world.js coloca el panorama para que ese claro caiga EXACTO sobre la zona de colisión
-// (area.wall … area.w − area.wall), y camera.js lo encuadra en modo «cover» a pantalla completa.
-// arena.size.w sale de esa proporción (claro de 0,66 × 0,67 de una imagen 2,333:1 → 1434 × 624 + muros).
-export const FLOOR_FRAME = { l: 0.17, r: 0.17, t: 0.24, b: 0.09 };
+// comparten encuadre. FLOOR_FRAME = fracción de la imagen FUERA del claro caminable en cada lado (19–81 % en X,
+// 24–89 % en Y: la franja segura que una pantalla 16:9 en cover siempre ve); world.js coloca el panorama
+// (BG = 2313 × 991 unidades, 21:9 sin deformar) para que ese claro caiga EXACTO sobre la zona de colisión
+// (area.wall … area.w − area.wall), y camera.js lo encuadra en «cover» estricto a pantalla completa.
+// arena.size sale de esa proporción (claro de 0,62 × 0,65 de una imagen 2,333:1 → 1434 × 644 + muros).
+export const FLOOR_FRAME = { l: 0.19, r: 0.19, t: 0.24, b: 0.11 };
 // Balcones del norte (fracción de la imagen): ahí se anclan los 2 portales; FINAL = Puerta Monumental al centro
-export const OPEN_ARENA = { aspect: 2560 / 1097, balconies: [[0.32, 0.17], [0.68, 0.17]], final: [0.5, 0.165] };
+export const OPEN_ARENA = { aspect: 2560 / 1097, balconies: [[0.32, 0.19], [0.68, 0.19]], final: [0.5, 0.185] };
 export const ARENA_FLOOR = { pradera: 'world1-floor.webp', crystal: 'world2-floor.webp', obsidian: 'world3-floor.webp' };

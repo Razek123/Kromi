@@ -10,7 +10,7 @@ export const vis = { w: 1066, h: 600 };
 const TOP_HUD = 54, SIDE = 18, BOT = 6;
 const AIM_LEAD = 0.035;   // adelanto máximo hacia donde apunta Kromi (fracción de la vista)
 
-export function snapCamera(x, y) { camera.x = x; camera.y = y; if (camera.room) { camera.zoom = camera.zoomT = roomFit(); const c = roomCenter(); camera.x = c.x; camera.y = c.y; } }
+export function snapCamera(x, y) { camera.x = x; camera.y = y; if (camera.room) { camera.zoom = camera.zoomT = roomFit(); const c = roomCenter(camera.zoom, x, y); camera.x = c.x; camera.y = c.y; } }
 export function addShake(a) { camera.trauma = Math.min(1, camera.trauma + a); }
 // Cinemática: centra la cámara en (x, y) con zoom z; null la devuelve a Kromi (o a la sala)
 export function setCameraFocus(x, y, z = 1) {
@@ -27,28 +27,30 @@ export function setRoomFrame(r) {
 export function setBossPair(boss) { camera.pair = boss || null; }
 
 // Zoom que hace caber la sala entera bajo el HUD superior.
-// Arena abierta (r.cover): el panorama 21:9 cubre la pantalla de borde a borde (escala «cover», sin franjas);
-// en pantallas más cuadradas que 16:9 se aleja lo justo para que el claro caminable (r.walk) quepa SIEMPRE entero.
+// Arena abierta (r.cover): el panorama 21:9 (r = su rectángulo BG en el mundo) cubre la pantalla física de
+// borde a borde con escala «cover» real + 4 % de overscan. Sin reserva para el HUD: el HUD flota encima.
+const OVERSCAN = 1.04;
+export const coverZoom = (r = camera.room) => Math.max(view.w / (r.x1 - r.x0), view.h / (r.y1 - r.y0)) * OVERSCAN;
+// Centro clampeado: el rectángulo visible [x ± halfW] × [y ± halfH] nunca sale de [x0, x1] × [y0, y1]
+function clampIn(r, x, y, z) {
+  const hw = view.w / 2 / z, hh = view.h / 2 / z;
+  return { x: clamp(x, r.x0 + hw, r.x1 - hw), y: clamp(y, r.y0 + hh, r.y1 - hh) };
+}
 function roomFit() {
   const r = camera.room;
-  if (r.cover) {
-    const W = r.walk, cover = Math.max(view.w / (r.x1 - r.x0), view.h / (r.y1 - r.y0));
-    const fitWalk = Math.min(view.w / (W.x1 - W.x0 + 2 * SIDE), (view.h - TOP_HUD - BOT) / (W.y1 - W.y0));
-    return Math.min(cover, fitWalk);
-  }
+  if (r.cover) return coverZoom(r);
   return Math.min(1, (view.w - SIDE * 2) / (r.x1 - r.x0), (view.h - TOP_HUD - BOT) / (r.y1 - r.y0));
 }
-// Centro de pantalla en coordenadas del mundo para que la sala quede centrada bajo el HUD
-function roomCenter(z = roomFit()) {
+// Centro de pantalla en coordenadas del mundo. Cover: el centro del panorama; si el claro no cabe entero en
+// un eje (pantallas 4:3), en ese eje sigue a Kromi (tx, ty) — siempre dentro del panorama.
+function roomCenter(z = roomFit(), tx = null, ty = null) {
   const r = camera.room;
   if (r.cover) {
-    // Centrado en el panorama; si recorta arriba/abajo (pantallas > 21:9), el claro y el HUD mandan
-    const hh = view.h / 2 / z, W = r.walk;
-    let y = (r.y0 + r.y1) / 2;
-    y = Math.min(y, W.y0 - TOP_HUD / z + hh);   // el borde norte del claro queda bajo el HUD
-    y = Math.max(y, W.y1 + BOT / z - hh);       // el borde sur del claro, dentro de la pantalla
-    if (r.y1 - r.y0 >= hh * 2) y = clamp(y, r.y0 + hh, r.y1 - hh);   // nunca se ve fuera del panorama
-    return { x: (r.x0 + r.x1) / 2, y };
+    const W = r.walk, hw = view.w / 2 / z, hh = view.h / 2 / z;
+    let x = (r.x0 + r.x1) / 2, y = (r.y0 + r.y1) / 2;
+    if (W && tx != null && W.x1 - W.x0 > hw * 2) x = tx;
+    if (W && ty != null && W.y1 - W.y0 > hh * 2) y = ty;
+    return clampIn(r, x, y, z);
   }
   return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 - (TOP_HUD - BOT) / 2 / z };
 }
@@ -58,7 +60,20 @@ function roomCenter(z = roomFit()) {
 export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
   const f = camera.focus;
   let k = f ? 4.2 : 7;
-  if (f) { tx = f.x; ty = f.y; }
+  const cov = camera.room?.cover ? camera.room : null;
+  if (f) { tx = f.x; ty = f.y; if (cov) camera.zoomT = Math.max(camera.zoomT, coverZoom(cov)); }
+  else if (cov) {
+    // Arena abierta: cover fijo; en duelos, zoom Jefe + Kromi (máx. +22 %) siempre dentro del panorama
+    const base = coverZoom(cov);
+    let z = base, c = roomCenter(base, tx, ty);
+    const B = camera.pair;
+    if (B && B.alive) {
+      const pad = 230, bx0 = Math.min(tx, B.x) - pad, bx1 = Math.max(tx, B.x) + pad, by0 = Math.min(ty, B.y) - pad - 60, by1 = Math.max(ty, B.y) + pad;
+      const zz = Math.min(base * 1.22, view.w / (bx1 - bx0), view.h / (by1 - by0));
+      if (zz > base) { z = zz; c = clampIn(cov, (bx0 + bx1) / 2, (by0 + by1) / 2, z); }
+    }
+    camera.zoomT = z; tx = c.x; ty = c.y; k = 3.2;
+  }
   else if (camera.room) {
     const fit = roomFit();
     let z = fit, c = roomCenter(fit);
@@ -82,12 +97,21 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
   camera.x = damp(camera.x, tx, k, dt);
   camera.y = damp(camera.y, ty, k, dt);
   camera.zoom = Math.abs(camera.zoomT - camera.zoom) < 0.001 ? camera.zoomT : damp(camera.zoom, camera.zoomT, 4.5, dt);
+  if (cov) {   // nunca por debajo del cover y el encuadre jamás sale del panorama (ni durante cinemáticas)
+    camera.zoom = Math.max(camera.zoom, coverZoom(cov));
+    const c = clampIn(cov, camera.x, camera.y, camera.zoom);
+    camera.x = c.x; camera.y = c.y;
+  }
   vis.w = view.w / camera.zoom; vis.h = view.h / camera.zoom;
 
   camera.trauma = Math.max(0, camera.trauma - dt * 1.6);
   const s = camera.trauma * camera.trauma * 14; // micro-sacudida (trauma²)
   camera.sx = (Math.random() * 2 - 1) * s;
   camera.sy = (Math.random() * 2 - 1) * s;
+  if (cov) {   // la sacudida también se recorta: el centro efectivo (x − sx/zoom) queda dentro del panorama
+    const z = camera.zoom, c = clampIn(cov, camera.x - camera.sx / z, camera.y - camera.sy / z, z);
+    camera.sx = (camera.x - c.x) * z; camera.sy = (camera.y - c.y) * z;
+  }
 }
 
 export function applyCamera(ctx) {
