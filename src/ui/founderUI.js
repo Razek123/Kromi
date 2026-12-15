@@ -11,6 +11,7 @@ import { isLinked, hasSkin, prismaEarned, linkAccount, syncFounder, retroFounder
 import { FOUNDER_CHEST_URL, FOUNDER_BADGE_URL, aspectFrame, spriteUrl } from '../assets.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
 import { haptic } from '../fx.js';
+import { FORGOT_BTN, bindForgot } from './forgotPassword.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const userName = () => save.founderLink?.username || beta.username || '';
@@ -93,19 +94,22 @@ export function openLinkModal(o = {}) {
         <label class="bg-lbl">Tu @usuario<span class="bg-at"><b>@</b><input class="bg-in" name="username" autocomplete="username" maxlength="16" value="${esc(uname)}" ${locked ? 'readonly' : ''} placeholder="minusculas_y_numeros"></span></label>
         <label class="bg-lbl">Correo electrónico real<input class="bg-in" name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" value="${esc(save.founderLink?.email || '')}" placeholder="tu@correo.com"></label>
         <label class="bg-lbl">Contraseña (mín. ${PASS_MIN})<input class="bg-in" name="password" type="password" autocomplete="new-password" maxlength="64" placeholder="••••••"></label>
+        <p class="bg-note fd-mini">¿Ya vinculaste en otro dispositivo? Usa el mismo correo y contraseña para iniciar sesión.</p>
         <div class="bg-err" role="alert"></div>
         <div class="fd-acts"><button class="bg-btn ghost" type="button" data-close>Ahora no</button><button class="bg-btn fd-go" type="submit">VINCULAR CORREO</button></div>
+        ${FORGOT_BTN}
       </form>
     </div></div>`, { onClose: o.onClose });
   const f = root.querySelector('form'), err = root.querySelector('.bg-err'), go = root.querySelector('.fd-go');
   if (!locked) f.username.addEventListener('input', () => { f.username.value = f.username.value.toLowerCase().replace(/\s/g, ''); });
-  for (const i of f.querySelectorAll('input')) i.addEventListener('input', () => err.classList.remove('show'));
+  for (const i of f.querySelectorAll('input')) i.addEventListener('input', () => err.classList.remove('show', 'ok'));
+  bindForgot(f.querySelector('.bg-forgot'), f.email, err);
   root.addEventListener('focusin', (e) => setTimeout(() => { if (e.target.tagName === 'INPUT') e.target.scrollIntoView({ block: 'center' }); }, 300));
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = { username: f.username.value.trim(), email: f.email.value.trim(), password: f.password.value };
     const bad = linkError(form);
-    const fail = (m) => { err.textContent = m; err.classList.add('show'); sfxDeny(); haptic(30); };
+    const fail = (m) => { err.textContent = m; err.classList.remove('ok'); err.classList.add('show'); sfxDeny(); haptic(30); };
     if (bad) return fail(bad);
     go.disabled = true; go.textContent = 'VINCULANDO…';
     const r = await linkAccount(form);

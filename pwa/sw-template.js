@@ -3,7 +3,7 @@
 // Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
 const VERSION = '__VERSION__';
 // Canal de versión: el activate borra toda caché `kromi-*` distinta de la actual (versiones anteriores)
-const RELEASE = 'v1-rc1';
+const RELEASE = 'beta-final-v1';   // caché: kromi-beta-final-v1-<hash del build>
 const CACHE = 'kromi-' + RELEASE + '-' + VERSION;
 const FILES = __FILES__;
 const BASE = new URL('./', self.location).href;

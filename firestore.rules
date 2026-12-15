@@ -1,18 +1,25 @@
 rules_version = '2';
 
-// KROMI · Beta Cerrada (ARKADEN Studio) — reglas de Firestore.
-// Todo está bloqueado por defecto; solo se abre lo mínimo que usa el cliente:
-//   beta_testers/{email}       whitelist (la crea scripts/seed-beta-testers.mjs con firebase-admin)
-//   usernames/{usernameLower}  @usuario único (se reserva una vez, nunca se cambia ni se borra)
-//   founder_rewards/{uid}      recompensas de Fundador (inmutables durante la Beta)
-//   player_progress/{uid}      progreso de la Beta (se reinicia en la v1.0)
-//   beta_feedback/{id}         opiniones y bugs (solo escritura)
+// KROMI · Beta Final (ARKADEN Studio) — reglas de Firestore.
+// Todo está bloqueado por defecto; solo se abre lo mínimo que usa el cliente. Nadie puede leer ni editar
+// la cuenta de otro jugador: cada documento propio se ata a request.auth.uid.
+//   beta_testers/{email}         whitelist (la crea scripts/seed-beta-testers.mjs con firebase-admin)
+//   usernames/{usernameLower}    @usuario único (se reserva una vez, nunca se cambia ni se borra)
+//   users/{uid}                  perfil de Fundador (vinculación de correo de la Beta Final)
+//   founder_rewards/{uid}        recompensas de la Beta Cerrada (inmutables)
+//   founder_rewards/{handle}     Bóveda de Fundadores (clave = @usuario en minúsculas)
+//   player_progress/{uid}        progreso de la Beta (se reinicia en la v1.0)
+//   beta_feedback/{id}           opiniones y bugs (cada uno crea y lee solo los suyos)
 // El onboarding escribe usernames + beta_testers + founder_rewards en UNA transacción: cada regla
 // comprueba con getAfter() que las otras dos escrituras llegan juntas y con los mismos datos.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // ---------- Ayudantes ----------
+    // authed(): cualquier sesión (también cuentas nuevas aún sin verificar) · signedIn(): correo verificado
+    function authed() { return request.auth != null; }
+    function isOwner(uid) { return authed() && request.auth.uid == uid; }
+    function usersPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function signedIn() {
       return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true;
     }
@@ -59,9 +66,20 @@ service cloud.firestore {
 
     // ---------- @usuario único ----------
     match /usernames/{usernameLower} {
-      allow get: if isActiveTester();                 // comprobar disponibilidad en vivo
+      allow get: if authed();                         // comprobar disponibilidad en vivo
       allow list, update, delete: if false;           // nadie puede listar, robar ni liberar nombres
       // create falla si el documento ya existe (sería update): reserva atómica y única
+      // a) Vincular correo (Beta Final): junto con users/{uid}, que fija ese mismo @usuario para siempre
+      allow create: if authed()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && validUsername(request.resource.data.username)
+        && request.resource.data.username.lower() == usernameLower
+        && request.resource.data.createdAt == request.time
+        && getAfter(usersPath(request.auth.uid)).data.username.lower() == usernameLower;
+      // b) Onboarding de la Beta Cerrada (whitelist)
       allow create: if isActiveTester()
         && noUsernameYet(tester())
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'createdAt'])
@@ -80,10 +98,10 @@ service cloud.firestore {
     //   {uid}            recompensas de la Beta Cerrada (onboarding, inmutables)
     //   {usernameLower}  Bóveda de Fundadores de la Beta Final (vinculación de correo + skinsEarned)
     match /founder_rewards/{key} {
-      allow get: if signedIn() && (request.auth.uid == key || resource == null || resource.data.uid == request.auth.uid);
+      allow get: if authed() && (request.auth.uid == key || resource == null || resource.data.uid == request.auth.uid);
       allow list, delete: if false;
       // Bóveda: crear con la vinculación (solo skin_proto/skin_prisma01, sin canjear) y solo sumar aspectos después
-      allow create: if isActiveTester() && key != request.auth.uid
+      allow create: if authed() && key != request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'claimedInV1', 'skinsEarned', 'updatedAt'])
         && request.resource.data.uid == request.auth.uid
         && validUsername(request.resource.data.username)
@@ -94,7 +112,7 @@ service cloud.firestore {
         && request.resource.data.skinsEarned.hasOnly(['skin_proto', 'skin_prisma01'])
         && request.resource.data.updatedAt == request.time
         && getAfter(usernamePath(key)).data.uid == request.auth.uid;
-      allow update: if isActiveTester() && key != request.auth.uid
+      allow update: if authed() && key != request.auth.uid
         && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'email', 'skinsEarned', 'updatedAt'])
         && request.resource.data.username.lower() == key
@@ -119,34 +137,42 @@ service cloud.firestore {
     }
 
     // ---------- Perfil de Fundador (Beta Final) ----------
-    match /users/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list, delete: if false;
-      allow create, update: if isActiveTester() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'createdAt', 'linkedAt'])
+    function validProfile(uid) {
+      return request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'createdAt', 'linkedAt'])
         && request.resource.data.uid == uid
         && request.resource.data.isFounder == true
         && validUsername(request.resource.data.username)
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
         && request.resource.data.linkedAt == request.time
         && getAfter(usernamePath(request.resource.data.username.lower())).data.uid == uid;
+    }
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list, delete: if false;
+      allow create: if isOwner(uid) && validProfile(uid) && request.resource.data.createdAt == request.time;
+      // el @usuario queda fijo: solo se puede renovar correo y fecha de vinculación
+      allow update: if isOwner(uid) && validProfile(uid)
+        && request.resource.data.username.lower() == resource.data.username.lower()
+        && request.resource.data.createdAt == resource.data.createdAt;
     }
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
     match /player_progress/{uid} {
-      allow get: if isActiveTester() && request.auth.uid == uid;
-      allow create, update: if isActiveTester() && request.auth.uid == uid
-        && request.resource.data.uid == uid;
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.size() <= 40;
       allow list, delete: if false;
     }
 
     // ---------- Feedback in-game ----------
     match /beta_feedback/{id} {
-      allow create: if isActiveTester()
+      allow create: if authed() && request.auth.token.email is string
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
         && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == myEmail()
-        && request.resource.data.username == tester().username
+        && request.resource.data.username is string && request.resource.data.username.size() <= 16
         && request.resource.data.categoria in ['bug', 'sugerencia', 'opinion']
         && request.resource.data.contexto in ['Pradera Prisma', 'Jardín de Cristal', 'Jefe: El Tintero Mayor', 'Alquimia / Cartas', 'Otro']
         && request.resource.data.rating is int
@@ -156,7 +182,9 @@ service cloud.firestore {
         && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 32
         && request.resource.data.platform is string && request.resource.data.platform.size() <= 200
         && request.resource.data.timestamp == request.time;
-      allow read, update, delete: if false;
+      // cada jugador lee solo sus propios reportes (consultas con where('uid', '==', miUid))
+      allow get, list: if authed() && resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
     }
   }
 }

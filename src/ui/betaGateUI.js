@@ -13,6 +13,7 @@ import {
   FOUNDER_REWARDS, FOUNDER_REWARD_INFO, IS_OFFICIAL_LAUNCH, canClaimOfficialLaunchRewards,
 } from '../firebase/betaShared.js';
 import { spriteUrl } from '../assets.js';
+import { FORGOT_BTN, bindForgot } from './forgotPassword.js';
 import { LOCAL_DEV, enterLocalDev } from '../firebase/localDev.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
 import { haptic } from '../fx.js';
@@ -106,13 +107,15 @@ function screenLogin(err = '', email = '') {
       <label class="bg-lbl">Contraseña<span class="bg-pw"><input class="bg-in" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="KROMI-XXXX-XXXX"><button class="bg-eye" type="button" aria-label="Mostrar contraseña">👁</button></span></label>
       <div class="bg-err" role="alert" aria-live="assertive">${esc(err)}</div>
       <button class="bg-btn bg-go" type="submit">Entrar a la Beta</button>
+      ${FORGOT_BTN}
     </form>`;
   const f = card().querySelector('form'), go = f.querySelector('.bg-go'), errEl = f.querySelector('.bg-err');
   const pw = f.password;
   f.querySelector('.bg-eye').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; };
   card().querySelector('.bg-unmock')?.addEventListener('click', () => { setMockMode(false); location.replace(location.pathname); });
   if (err) { errEl.classList.add('show'); shake(f); }
-  f.addEventListener('input', () => errEl.classList.remove('show'));
+  f.addEventListener('input', () => errEl.classList.remove('show', 'ok'));
+  bindForgot(f.querySelector('.bg-forgot'), f.email, errEl);
   const submit = async (e) => {
     e?.preventDefault();
     if (go.disabled) return;
@@ -233,7 +236,7 @@ function screenClaimed(r) {
 }
 
 // ---------- Flujo ----------
-function showErr(el, msg) { el.textContent = msg; el.classList.add('show'); }
+function showErr(el, msg) { el.textContent = msg; el.classList.remove('ok'); el.classList.add('show'); }
 function shake(n) { n.classList.remove('bg-shake'); void n.offsetWidth; n.classList.add('bg-shake'); }
 
 function route(r) {

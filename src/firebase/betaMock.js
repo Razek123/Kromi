@@ -5,7 +5,7 @@
 //   fundador@kromi.dev   activo, @Fundador_01 → entra directo al Santuario
 //   baja@kromi.dev       activo: false        → "no autorizado"
 // Usuarios ya ocupados para probar la verificación en vivo: prisma, tintero, fundador_01.
-import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess, linkError, FOUNDER_LINK_SKIN } from './betaShared.js';
+import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, OFFLINE_MSG, isOffline, RESET_SENT_MSG } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards };
 export const isFirebaseConfigured = () => true;
@@ -44,10 +44,18 @@ export async function loginBeta(email, password) {
   await wait(450);
   const e = String(email || '').trim().toLowerCase();
   if (!e || !password) return { status: 'error', message: 'Escribe tu correo y tu contraseña.' };
+  if (isOffline()) return { status: 'error', message: OFFLINE_MSG };
   const d = db();
   if (!d.testers[e] || password !== PASS) return { status: 'error', message: 'Correo o contraseña incorrectos.' };
   d.session = e; put(d);
   return access(d, e);
+}
+export async function resetPassword(email) {
+  await wait(350);
+  const e = String(email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(e)) return { ok: false, error: 'Escribe arriba el correo de tu cuenta y vuelve a tocar «¿Olvidaste tu contraseña?».' };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
+  return { ok: true, message: RESET_SENT_MSG };
 }
 export async function logoutBeta() { forgetAccess(); const d = db(); d.session = null; put(d); }
 export async function checkUsernameAvailable(name) {
@@ -89,10 +97,11 @@ const mockUid = (d) => (d.session && d.testers[d.session] ? d.testers[d.session]
 export async function linkFounderAccount({ username, email, password }) {
   const err = linkError({ username, email, password });
   if (err) return { ok: false, error: err };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
   await wait(600);
   const d = db(), uid = mockUid(d), name = username.trim(), lo = name.toLowerCase(), mail = email.trim().toLowerCase();
   d.users ||= {}; d.vault ||= {};
-  if (mail === 'ocupado@kromi.dev' || Object.values(d.users).some((u) => u.email === mail && u.uid !== uid)) return { ok: false, error: 'Ese correo ya tiene una cuenta. Inicia sesión con él o usa otro.' };
+  if ((mail === 'ocupado@kromi.dev' && password !== PASS) || Object.values(d.users).some((u) => u.email === mail && u.uid !== uid)) return { ok: false, error: 'Ese correo ya tiene una cuenta y la contraseña no coincide. Toca «¿Olvidaste tu contraseña?» para crear una nueva.' };
   if ((d.usernames[lo] && d.usernames[lo] !== uid) || (d.vault[lo] && d.vault[lo].uid !== uid)) return { ok: false, error: 'Ese @usuario ya está ocupado. Prueba con otro.' };
   d.usernames[lo] = uid;
   d.users[uid] = { uid, username: name, email: mail, isFounder: true, createdAt: d.users[uid]?.createdAt || Date.now() };

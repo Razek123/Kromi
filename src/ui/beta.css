@@ -78,6 +78,8 @@
 
 .bg-err { display: none; font: 700 calc(var(--u) * 11.5) / 1.35 system-ui, sans-serif; color: #FFB3C0; background: rgba(255, 77, 109, .14); border-left: calc(var(--u) * 4) solid #FF4D6D; border-radius: calc(var(--u) * 6); padding: calc(var(--u) * 6) calc(var(--u) * 9); }
 .bg-err.show { display: block; animation: bgFade .2s ease; }
+.bg-err.ok { color: #B9F5C9; background: rgba(46, 204, 113, .14); border-left-color: #2ECC71; }
+.bg-forgot { margin-top: calc(var(--u) * -2); }
 .bg-avail { min-height: calc(var(--u) * 13); font: 800 calc(var(--u) * 11) / 1.2 system-ui, sans-serif; color: var(--mut); }
 .bg-avail.ok { color: #57D9A3; }
 .bg-avail.bad { color: #FF8FA3; }

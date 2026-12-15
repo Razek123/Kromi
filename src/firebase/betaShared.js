@@ -59,6 +59,10 @@ export function validateUsername(name) {
 // ---------- Vinculación de correo (Fundadores · Beta Final) ----------
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const PASS_MIN = 6;
+export const OFFLINE_MSG = 'Sin conexión a internet. Revisa tu red y vuelve a intentar.';
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// Respuesta neutra (no revela si el correo tiene cuenta: protección contra enumeración de correos)
+export const RESET_SENT_MSG = 'Si ese correo tiene una cuenta, te enviamos un enlace para crear una contraseña nueva. Revisa también Spam.';
 // → '' si todo bien, o el motivo
 export function linkError({ username, email, password }) {
   const v = validateUsername(username);
