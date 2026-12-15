@@ -687,8 +687,6 @@ function buildSettings() {
         <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
         <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
         <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
-        <div class="set-h">HISTORIA</div>
-        <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
       </div>
       <div class="set-col set-r">
         <div class="acct beta-acct">
@@ -708,6 +706,10 @@ function buildSettings() {
           <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
           <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
           <div class="bk-msg"></div>
+        </div>
+        <div class="story-box">
+          <div class="bk-h">HISTORIA</div>
+          <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
         </div>
         <button class="reset" type="button">Reiniciar progreso</button>
         <div class="confirm hidden">

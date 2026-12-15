@@ -125,6 +125,7 @@ export async function linkFounderAccount({ username, email, password }) {
   put(d);
   return { ok: true, username: name, email: mail, skinsEarned, pendingVerify: false };
 }
+export async function saveFounderVault({ username }) { await wait(200); return { ok: true, skinsEarned: db().vault?.[String(username || '').toLowerCase()]?.skinsEarned || [FOUNDER_LINK_SKIN] }; }
 export async function loadFounderVault(username) { await wait(200); return db().vault?.[String(username || '').toLowerCase()] || null; }
 export async function earnFounderSkin(username, skin) {
   await wait(250);

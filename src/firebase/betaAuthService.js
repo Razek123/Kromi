@@ -14,7 +14,7 @@ import { doc, getDoc, setDoc, deleteDoc, runTransaction, serverTimestamp } from 
 import { getFirebaseAuth, getDb, isFirebaseConfigured } from './firebaseConfig.js';
 import {
   APP_VERSION, FOUNDER_REWARDS, DENIED_MSG, validateUsername, rememberAccess, recallAccess, forgetAccess,
-  canClaimOfficialLaunchRewards, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, OFFLINE_MSG, isOffline, RESET_SENT_MSG,
+  canClaimOfficialLaunchRewards, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, beta, OFFLINE_MSG, isOffline, RESET_SENT_MSG,
 } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards, isFirebaseConfigured };
@@ -249,30 +249,50 @@ export async function linkFounderAccount({ username, email, password }) {
     }
   } catch (e) { return { ok: false, error: linkAuthError(e), code: e?.code }; }
   // 2) Firestore: @usuario único + users/{uid} + founder_rewards/{username_lower}, todo o nada
-  const db = getDb(), uRef = doc(db, 'usernames', nameLower), pRef = doc(db, 'users', user.uid), fRef = doc(db, 'founder_rewards', nameLower);
-  let skinsEarned = [FOUNDER_LINK_SKIN];
   try {
-    await runTransaction(db, async (tx) => {
-      const [uSnap, fSnap, pSnap] = [await tx.get(uRef), await tx.get(fRef), await tx.get(pRef)];
-      if (uSnap.exists() && uSnap.data().uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
-      const prevName = pSnap.exists() ? lower(pSnap.data().username) : '';
-      if (prevName && prevName !== nameLower) throw Object.assign(new Error('has-name'), { code: 'kromi/has-name', name: pSnap.data().username });
-      const f = fSnap.exists() ? fSnap.data() : null;
-      if (f && f.uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
-      skinsEarned = union(f?.skinsEarned, [FOUNDER_LINK_SKIN]);
-      if (!uSnap.exists()) tx.set(uRef, { uid: user.uid, email: mail, username: name, createdAt: serverTimestamp() });
-      tx.set(pRef, { uid: user.uid, username: name, email: mail, isFounder: true, ...(pSnap.exists() ? {} : { createdAt: serverTimestamp() }), linkedAt: serverTimestamp() }, { merge: true });
-      tx.set(fRef, { uid: user.uid, username: name, email: mail, isFounder: true, claimedInV1: f?.claimedInV1 === true, skinsEarned, updatedAt: serverTimestamp() }, { merge: true });
-    });
+    const skinsEarned = await writeFounderVault(user, name, mail);
+    rememberAccess({ uid: user.uid, email: mail, username: name });
+    return { ok: true, username: name, email: mail, skinsEarned, pendingVerify };
   } catch (e) {
     if (e?.code === 'kromi/has-name') return { ok: false, error: `Tu cuenta ya está vinculada a @${e.name}. Usa ese usuario.`, code: e.code };
-    const msg = e?.code === 'kromi/taken' ? 'Ese @usuario ya está ocupado. Prueba con otro.'
-      : e?.code === 'permission-denied' ? 'El servidor rechazó la vinculación (permisos). Avísanos con «Enviar Opinión» y lo arreglamos.'
+    if (e?.code === 'kromi/taken') return { ok: false, error: 'Ese @usuario ya está ocupado. Prueba con otro.', code: e.code };
+    // El correo ya quedó validado con Auth. Si la nube no acepta aún la Bóveda (reglas sin publicar o sin red)
+    // y el @usuario es el que ya es tuyo en la Beta, la vinculación vale igual: la Bóveda se sincroniza sola
+    // después (founder.js › syncFounder → saveFounderVault).
+    const own = [recallAccess(user.uid)?.username, beta.uid === user.uid ? beta.username : ''].some((u) => u && lower(u) === nameLower);
+    if (own && (e?.code === 'permission-denied' || isNetErr(e))) return { ok: true, username: name, email: mail, skinsEarned: [FOUNDER_LINK_SKIN], pendingVerify, cloudPending: true };
+    const msg = e?.code === 'permission-denied' ? 'El servidor rechazó la vinculación (permisos). Avísanos con «Enviar Opinión» y lo arreglamos.'
       : isNetErr(e) ? 'Sin conexión. Vuelve a intentar.' : 'No se pudieron guardar tus recompensas. Inténtalo de nuevo.';
     return { ok: false, error: msg, code: e?.code };
   }
-  rememberAccess({ uid: user.uid, email: mail, username: name });
-  return { ok: true, username: name, email: mail, skinsEarned, pendingVerify };
+}
+
+// Escribe usernames + users + founder_rewards/{handle} en una transacción. → skinsEarned (o lanza)
+async function writeFounderVault(user, name, mail) {
+  const nameLower = name.toLowerCase();
+  const db = getDb(), uRef = doc(db, 'usernames', nameLower), pRef = doc(db, 'users', user.uid), fRef = doc(db, 'founder_rewards', nameLower);
+  let skinsEarned = [FOUNDER_LINK_SKIN];
+  await runTransaction(db, async (tx) => {
+    const [uSnap, fSnap, pSnap] = [await tx.get(uRef), await tx.get(fRef), await tx.get(pRef)];
+    if (uSnap.exists() && uSnap.data().uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
+    const prevName = pSnap.exists() ? lower(pSnap.data().username) : '';
+    if (prevName && prevName !== nameLower) throw Object.assign(new Error('has-name'), { code: 'kromi/has-name', name: pSnap.data().username });
+    const f = fSnap.exists() ? fSnap.data() : null;
+    if (f && f.uid !== user.uid) throw Object.assign(new Error('taken'), { code: 'kromi/taken' });
+    skinsEarned = union(f?.skinsEarned, [FOUNDER_LINK_SKIN]);
+    if (!uSnap.exists()) tx.set(uRef, { uid: user.uid, email: mail, username: name, createdAt: serverTimestamp() });
+    tx.set(pRef, { uid: user.uid, username: name, email: mail, isFounder: true, ...(pSnap.exists() ? {} : { createdAt: serverTimestamp() }), linkedAt: serverTimestamp() }, { merge: true });
+    tx.set(fRef, { uid: user.uid, username: name, email: mail, isFounder: true, claimedInV1: f?.claimedInV1 === true, skinsEarned, updatedAt: serverTimestamp() }, { merge: true });
+  });
+  return skinsEarned;
+}
+
+// Reintento de la Bóveda pendiente (sin contraseña: usa la sesión abierta). → { ok, skinsEarned? }
+export async function saveFounderVault({ username, email }) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || !username) return { ok: false };
+  try { return { ok: true, skinsEarned: await writeFounderVault(user, String(username).trim(), lower(email || user.email)) }; } catch (e) { return { ok: false, code: e?.code }; }
+
 }
 
 // ---------- Eliminar cuenta (Ajustes › Cuenta) ----------

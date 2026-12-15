@@ -29,7 +29,8 @@ export async function linkAccount(form) {
   try { r = await (await authApi()).linkFounderAccount(form); } catch { r = { ok: false, error: 'Sin conexión. Vuelve a intentar.' }; }
   if (!r?.ok) return r || { ok: false, error: 'No pudimos vincular tu correo.' };
   save.founderLink = { username: r.username, email: r.email, at: Date.now() };
-  if (!save.founderSynced.includes(FOUNDER_LINK_SKIN)) save.founderSynced.push(FOUNDER_LINK_SKIN);
+  save.founderCloudPending = !!r.cloudPending;
+  if (!r.cloudPending && !save.founderSynced.includes(FOUNDER_LINK_SKIN)) save.founderSynced.push(FOUNDER_LINK_SKIN);
   const fresh = unlockFounderSkin(FOUNDER_LINK_SKIN);
   for (const s of r.skinsEarned || []) unlockFounderSkin(s);
   writeSave();
@@ -44,6 +45,13 @@ export function syncFounder() {
   return (syncing ||= (async () => {
     try {
       const api = await authApi(), name = save.founderLink.username;
+      if (save.founderCloudPending) {   // la Bóveda aún no existe en la nube: se crea ahora (si las reglas ya lo permiten)
+        const w = await api.saveFounderVault(save.founderLink);
+        if (!w?.ok) return null;
+        save.founderCloudPending = false;
+        if (!save.founderSynced.includes(FOUNDER_LINK_SKIN)) save.founderSynced.push(FOUNDER_LINK_SKIN);
+        writeSave();
+      }
       if (prismaEarned() && !save.founderSynced.includes(FOUNDER_BOSS_SKIN) && await api.earnFounderSkin(name, FOUNDER_BOSS_SKIN)) save.founderSynced.push(FOUNDER_BOSS_SKIN);
       const v = await api.loadFounderVault(name);
       for (const s of v?.skinsEarned || []) { unlockFounderSkin(s); if (!save.founderSynced.includes(s)) save.founderSynced.push(s); }

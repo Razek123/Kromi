@@ -68,8 +68,11 @@ export function founderLobbyNode() {
   n.addEventListener('pointerdown', (e) => e.stopPropagation());
   n.querySelector('.fd-banner').onclick = () => { sfxTap(); openLinkModal(); };
   n.querySelector('.fd-vault').onclick = () => { sfxTap(); openVault(); };
+  let retryAt = 0;
   n.refresh = () => {
     retroFounder();
+    // Bóveda pendiente en la nube: reintenta al volver al Santuario (como mucho cada 60 s)
+    if (save.founderCloudPending && Date.now() - retryAt > 60000) { retryAt = Date.now(); syncFounder(); }
     n.querySelector('.fd-banner').classList.toggle('hidden', isLinked());
     n.querySelector('.dot').classList.toggle('hidden', isLinked());
   };

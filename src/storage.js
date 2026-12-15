@@ -46,7 +46,8 @@ const defaults = () => ({
   // ---- Beta Final · Fundadores ----
   unlockedSkins: [],   // Aspectos de Fundador desbloqueados: 'skin_proto' (vincular correo) · 'skin_prisma01' (Lord Monocromo)
   founderLink: null,   // { username, email, at } cuando la cuenta quedó vinculada a un correo real
-  founderSynced: [],   // skinsEarned ya escritos en founder_rewards/{username_lower}
+  founderSynced: [],
+  founderCloudPending: false,   // vinculado con Auth, pero la Bóveda de la nube aún no se pudo escribir (se reintenta)   // skinsEarned ya escritos en founder_rewards/{username_lower}
   betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
   enemyKills: {},   // Pulido Isaac: bajas por criatura (normal, élite y jefe) para los Hitos del Bestiario
@@ -198,6 +199,7 @@ export function loadSave() {
   save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta'].includes(k));
   // Beta Final · Fundadores
   save.unlockedSkins = strs(raw.unlockedSkins).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
+  save.founderCloudPending = raw.founderCloudPending === true;
   save.founderSynced = strs(raw.founderSynced).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
   const fl = raw.founderLink;
   save.founderLink = fl && typeof fl.username === 'string' && typeof fl.email === 'string' ? { username: fl.username.slice(0, 16), email: fl.email.slice(0, 120), at: +fl.at || 0 } : null;
