@@ -691,7 +691,29 @@ boot();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    const sw = navigator.serviceWorker, had = !!sw.controller;
+    let pending = false;
+    // Una versión nueva tomó el control (skipWaiting + clients.claim): la página aún corre el código viejo.
+    sw.addEventListener('controllerchange', () => { if (had) pending = true; });
+    sw.register('./sw.js').catch(() => {});
+    // Al volver a la app (desde segundo plano) se busca actualización sin esperar al próximo arranque
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sw.getRegistration().then((r) => r?.update()).catch(() => {}); });
+    // Se recarga sola sólo en un momento seguro: menú o título, sin escribir y sin el acceso de la Beta abierto
+    setInterval(() => {
+      if (!pending || !safeToReload()) return;
+      pending = false;
+      writeSave();
+      showToast('✨ Nueva versión', 'Actualizando KROMI…', 1.2);
+      setTimeout(() => location.reload(), 900);
+    }, 1500);
+  });
+}
+function safeToReload() {
+  if (state !== 'lobby' && state !== 'title') return false;
+  if (document.querySelector('input:focus, textarea:focus, select:focus')) return false;
+  const gate = document.getElementById('betagate');
+  return !(gate && gate.childElementCount && gate.getClientRects().length && getComputedStyle(gate).display !== 'none');
 }
 if (DEBUG) window.__kromi = { altars, gates, doors, run, player, camera, view, props, enemies, nodes, walls, portals, dungeon, enterDungeon, spawnEnemy, clearEnemies, damageEnemy, hurtPlayer, totems, save, openShopNow, puzzles, chests, bossPortal, activateBossPortal, clock,
   startMode, goHome, goLobby, track, addXp, state: () => state, refreshLobby, ui: { showVictory, showDefeat, showWorldClear, showToast },
