@@ -8,13 +8,13 @@
 //   player_progress/{uid}      progreso de la beta (se puede borrar en la v1.0 sin tocar lo anterior)
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, linkWithCredential,
-  EmailAuthProvider, verifyBeforeUpdateEmail, sendPasswordResetEmail, reauthenticateWithCredential, deleteUser,
+  EmailAuthProvider, verifyBeforeUpdateEmail, sendPasswordResetEmail, reauthenticateWithCredential, deleteUser, updatePassword,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
 import { getFirebaseAuth, getDb, isFirebaseConfigured } from './firebaseConfig.js';
 import {
   APP_VERSION, FOUNDER_REWARDS, DENIED_MSG, validateUsername, rememberAccess, recallAccess, forgetAccess,
-  canClaimOfficialLaunchRewards, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, beta, OFFLINE_MSG, isOffline, RESET_SENT_MSG,
+  canClaimOfficialLaunchRewards, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, beta, OFFLINE_MSG, isOffline, RESET_SENT_MSG, newPasswordError,
 } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards, isFirebaseConfigured };
@@ -117,6 +117,28 @@ export async function resetPassword(email) {
     return { ok: false, error: 'No pudimos enviar el correo. Inténtalo de nuevo.' };
   }
   return { ok: true, message: RESET_SENT_MSG };
+}
+
+// ---------- Cambiar contraseña (Ajustes › Cuenta) ----------
+// Confirma la actual y guarda la nueva; las sesiones abiertas en otros dispositivos se cierran.
+// → { ok } | { ok: false, error }
+export async function changePassword(current, next) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Vuelve a entrar e inténtalo otra vez.' };
+  const bad = newPasswordError(current, next);
+  if (bad) return { ok: false, error: bad };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(lower(user.email), current));
+    await updatePassword(user, next);
+    return { ok: true };
+  } catch (e) {
+    if (/invalid-credential|wrong-password|invalid-login-credentials|user-mismatch/.test(e?.code || '')) return { ok: false, error: 'Tu contraseña actual no es correcta.' };
+    if (/weak-password|password-does-not-meet/.test(e?.code || '')) return { ok: false, error: 'Elige una contraseña más segura.' };
+    if (e?.code === 'auth/network-request-failed') return { ok: false, error: OFFLINE_MSG };
+    if (e?.code === 'auth/too-many-requests') return { ok: false, error: authError(e) };
+    return { ok: false, error: 'No pudimos cambiar tu contraseña. Inténtalo de nuevo.' };
+  }
 }
 
 export async function logoutBeta() {

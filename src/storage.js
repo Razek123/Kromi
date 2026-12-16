@@ -65,7 +65,7 @@ const defaults = () => ({
   lobbyTour: false,    // v1.0 Campaña: recorrido de 4 avisos del Santuario visto
   endings: [],        // epílogos conseguidos: 'luz' | 'alquimia' | 'tinta'
   // ---- v3.2 (Entrega C · Mundo 2: Jardín de Cristal) ----
-  tryW2: false,       // Ajustes › "Probar Mundo 2": abre el Jardín sin haber vencido al Tintero
+  tryW2: false,       // (antes Ajustes › "Probar Mundo 2", ya retirado; sólo lo usa el panel DEV) abre el Jardín sin vencer al Tintero
   violet: false,      // Violeta (Sala 2 del Jardín)
   emerald: false,     // Esmeralda (Sala 4 del Jardín)
   reina: false,       // La Reina de Cristal vencida (desbloquea Eclipse)

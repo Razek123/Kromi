@@ -5,7 +5,7 @@
 //   fundador@kromi.dev   activo, @Fundador_01 → entra directo al Santuario
 //   baja@kromi.dev       activo: false        → "no autorizado"
 // Usuarios ya ocupados para probar la verificación en vivo: prisma, tintero, fundador_01.
-import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, OFFLINE_MSG, isOffline, RESET_SENT_MSG } from './betaShared.js';
+import { FOUNDER_REWARDS, DENIED_MSG, validateUsername, feedbackError, canClaimOfficialLaunchRewards, rememberAccess, forgetAccess, linkError, FOUNDER_LINK_SKIN, EMAIL_RE, OFFLINE_MSG, isOffline, RESET_SENT_MSG, newPasswordError } from './betaShared.js';
 
 export { validateUsername, canClaimOfficialLaunchRewards };
 export const isFirebaseConfigured = () => true;
@@ -56,6 +56,13 @@ export async function resetPassword(email) {
   if (!EMAIL_RE.test(e)) return { ok: false, error: 'Escribe arriba el correo de tu cuenta y vuelve a tocar «¿Olvidaste tu contraseña?».' };
   if (isOffline()) return { ok: false, error: OFFLINE_MSG };
   return { ok: true, message: RESET_SENT_MSG };
+}
+export async function changePassword(current, next) {
+  await wait(400);
+  const bad = newPasswordError(current, next);
+  if (bad) return { ok: false, error: bad };
+  if (isOffline()) return { ok: false, error: OFFLINE_MSG };
+  return current === PASS ? { ok: true } : { ok: false, error: 'Tu contraseña actual no es correcta.' };   // el simulador no la guarda
 }
 export async function deleteAccount(password) {
   await wait(500);

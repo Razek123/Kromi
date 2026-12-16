@@ -108,6 +108,14 @@ const flag = () => { try { return localStorage.getItem(MOCK_KEY) === '1'; } catc
 // Sandbox Local v1.0 (localDev.js): también usa el simulador (nada viaja a Firebase)
 export const MOCK = PREVIEW || LOCAL_DEV || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
 export function setMockMode(on) { try { on ? localStorage.setItem(MOCK_KEY, '1') : localStorage.removeItem(MOCK_KEY); } catch { /* nada */ } }
+// Reglas de la contraseña nueva (las mismas en el servicio real y en el simulador) → texto del error o ''
+export function newPasswordError(current, next) {
+  if (!current) return 'Escribe tu contraseña actual.';
+  if (String(next || '').length < 8) return 'La contraseña nueva debe tener al menos 8 caracteres.';
+  if (next === current) return 'La contraseña nueva debe ser distinta de la actual.';
+  return '';
+}
+
 export const authApi = () => (MOCK ? import('./betaMock.js') : import('./betaAuthService.js'));
 export const feedbackApi = () => (MOCK ? import('./betaMock.js') : import('./betaFeedbackService.js'));
 export const firebaseConfigured = () => !!(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID && import.meta.env.VITE_FIREBASE_APP_ID);

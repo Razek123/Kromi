@@ -19,6 +19,8 @@ service cloud.firestore {
     // authed(): cualquier sesión (también cuentas nuevas aún sin verificar) · signedIn(): correo verificado
     function authed() { return request.auth != null; }
     function isOwner(uid) { return authed() && request.auth.uid == uid; }
+    // isAdmin(): cuenta del estudio; solo LEE los datos del panel de la Beta (tools/panel-beta)
+    function isAdmin() { return signedIn() && request.auth.uid == 'R1jYBiiCtlSfNetMT9rMkDmsd9N2'; }
     function usersPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function signedIn() {
       return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true;
@@ -45,6 +47,7 @@ service cloud.firestore {
 
     // ---------- Whitelist ----------
     match /beta_testers/{email} {
+      allow get, list: if isAdmin();                  // panel de la Beta
       allow get: if signedIn() && myEmail() == email;
       allow list, create, delete: if false;
       // Una sola vez: el onboarding (activo, sin usuario) fija uid + @usuario + recompensas exactas
@@ -149,6 +152,7 @@ service cloud.firestore {
         && getAfter(usernamePath(request.resource.data.username.lower())).data.uid == uid;
     }
     match /users/{uid} {
+      allow get, list: if isAdmin();                  // panel de la Beta
       allow get, delete: if isOwner(uid);
       allow list: if false;
       allow create: if isOwner(uid) && validProfile(uid) && request.resource.data.createdAt == request.time;
@@ -160,6 +164,7 @@ service cloud.firestore {
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
     match /player_progress/{uid} {
+      allow get, list: if isAdmin();                  // panel de la Beta
       allow get, delete: if isOwner(uid);
       allow create, update: if isOwner(uid)
         && request.resource.data.uid == uid
@@ -169,6 +174,7 @@ service cloud.firestore {
 
     // ---------- Feedback in-game ----------
     match /beta_feedback/{id} {
+      allow get, list: if isAdmin();                  // panel de la Beta
       allow create: if authed() && request.auth.token.email is string
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
         && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])

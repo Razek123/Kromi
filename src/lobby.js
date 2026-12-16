@@ -32,7 +32,7 @@ import { claimableCount as seasonClaimable } from './seasonpass.js';
 import { openGemShop } from './gemshop.js';
 import { rankInfo } from './ranks.js';
 import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
-import { founderBadge, betaLogout, betaDeleteAccount } from './ui/betaGateUI.js';
+import { founderBadge, betaLogout, betaDeleteAccount, betaChangePassword } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { founderLobbyNode } from './ui/founderUI.js';
 import { beta } from './firebase/betaShared.js';
@@ -686,7 +686,6 @@ function buildSettings() {
         <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
         <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
         <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
-        <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
       </div>
       <div class="set-col set-r">
         <div class="acct beta-acct">
@@ -699,6 +698,14 @@ function buildSettings() {
             <div class="two"><button class="btn-big candy ac-yes" type="button"><span>ELIMINAR</span></button><button class="btn-big candy ac-no" type="button"><span>CANCELAR</span></button></div>
             <div class="ac-msg"></div>
           </div>
+          <button class="btn-big candy cp-open" type="button"><span>CAMBIAR CONTRASEÑA</span></button>
+          <form class="ac-confirm cp-box hidden">
+            <input class="ac-pw cp-old" type="password" autocomplete="current-password" maxlength="128" placeholder="Contraseña actual" aria-label="Contraseña actual">
+            <input class="ac-pw cp-new" type="password" autocomplete="new-password" maxlength="128" placeholder="Contraseña nueva (mínimo 8)" aria-label="Contraseña nueva">
+            <input class="ac-pw cp-rep" type="password" autocomplete="new-password" maxlength="128" placeholder="Repite la contraseña nueva" aria-label="Repite la contraseña nueva">
+            <div class="two"><button class="btn-big candy cp-save" type="submit"><span>GUARDAR</span></button><button class="btn-big candy cp-no" type="button"><span>CANCELAR</span></button></div>
+            <div class="ac-msg cp-msg" role="status"></div>
+          </form>
         </div>
         <div class="backup">
           <div class="bk-h">RESPALDO DE PARTIDA</div>
@@ -728,10 +735,6 @@ function buildSettings() {
   set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
-  set.querySelector('[data-k="w2"]').onclick = () => {
-    save.tryW2 = !save.tryW2; writeSave(); sfxTap(); paintSettings(); refreshLobby();
-    if (save.tryW2 && !save.boss) showToast('MUNDO 2 ABIERTO', 'El Jardín de Cristal ya se puede jugar desde el Santuario.', 2.4);
-  };
   set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
@@ -775,6 +778,24 @@ function buildSettings() {
     yes.disabled = false; yes.querySelector('span').textContent = 'ELIMINAR';
     sfxDeny(); am.textContent = r.error;
   };
+  // Cambiar contraseña: la actual + la nueva dos veces
+  const cpo = set.querySelector('.cp-open'), cpb = set.querySelector('.cp-box'), cpm = set.querySelector('.cp-msg'), cps = set.querySelector('.cp-save');
+  const [cOld, cNew, cRep] = ['.cp-old', '.cp-new', '.cp-rep'].map((q) => set.querySelector(q));
+  cpo.onclick = () => { sfxTap(); cpb.reset(); cpm.textContent = ''; cpb.classList.remove('hidden'); cpo.classList.add('hidden'); };
+  set.querySelector('.cp-no').onclick = () => { sfxTap(); cpb.reset(); cpb.classList.add('hidden'); cpo.classList.remove('hidden'); };
+  cpb.addEventListener('input', () => { cpm.textContent = ''; });
+  cpb.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (cps.disabled) return;
+    sfxTap();
+    if (cNew.value !== cRep.value) { sfxDeny(); cpm.textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+    cps.disabled = true; cps.querySelector('span').textContent = 'GUARDANDO…';
+    const r = await betaChangePassword(cOld.value, cNew.value);
+    cps.disabled = false; cps.querySelector('span').textContent = 'GUARDAR';
+    if (!r.ok) { sfxDeny(); cpm.textContent = r.error; return; }
+    cpb.reset(); cpb.classList.add('hidden'); cpo.classList.remove('hidden');
+    showToast('CONTRASEÑA CAMBIADA', 'Úsala la próxima vez que entres a KROMI.', 2.6);
+  });
   // Respaldo de Partida
   const txt = set.querySelector('.bk-txt'), go = set.querySelector('.bk-go'), msg = set.querySelector('.bk-msg');
   const say = (m, bad) => { msg.textContent = m; msg.classList.toggle('bad', !!bad); };
@@ -806,7 +827,6 @@ function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
   set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
-  set.querySelector('[data-k="w2"]').classList.toggle('on', save.tryW2 || save.boss);
   set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
   set.querySelector('.beta-acct').classList.toggle('hidden', !beta.username);
   set.querySelector('.ba-user').textContent = '@' + beta.username;
@@ -815,6 +835,9 @@ function paintSettings() {
   out.dataset.sure = ''; out.querySelector('span').textContent = 'CERRAR SESIÓN';
   set.querySelector('.ac-confirm').classList.add('hidden');
   set.querySelector('.ac-del').parentElement.classList.remove('hidden');
+  set.querySelector('.cp-box').reset();
+  set.querySelector('.cp-box').classList.add('hidden');
+  set.querySelector('.cp-open').classList.remove('hidden');
 }
 function openSettings() {
   paintSettings();
