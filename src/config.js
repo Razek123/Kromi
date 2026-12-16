@@ -114,3 +114,6 @@ export const BOSS = TINTERO.ai;
 export const DASH = { time: 0.18, speed: 780, invuln: 0.25, cd: 1.5 };
 
 export const DEBUG = new URLSearchParams(location.search).has('debug');
+
+// Sitio público: Google Play, correo de soporte y dominio (ver src/siteConfig.js y .env.example)
+export { SITE, ROUTES } from './siteConfig.js';

@@ -2,45 +2,194 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#6EC85E" />
-  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- La app instalada (PWA) entra directo al juego: quien la instaló antes con inicio en «/» también -->
+  <script>
+    if (window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true) location.replace('/jugar' + location.search);
+  </script>
+  <title>Kromi — Roguelite de Alquimia de Colores | Arkaden Games</title>
+  <meta name="description" content="Kromi es un roguelite de acción y alquimia de colores para celular: mezcla 5 pigmentos, detona reacciones elementales, vence jefes tácticos en 3 mundos y juega gratis desde tu navegador en iPhone, Android o PC." />
+  <link rel="canonical" href="__SITE_URL__/" />
+  <meta name="theme-color" content="#141224" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="KROMI" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <title>KROMI</title>
-  <meta name="claude:search" content="KROMI es un juego de acción y exploración para celular en vertical: una gotita de gelatina absorbe cristales de color, dispara pintura y purifica Grietas de Tinta. Se juega en horizontal con controles twin-stick a dos manos. Pradera caricaturesca, puzles de color, calabozos de oleadas y un jefe final. Estilo arcade tipo twin-stick shooter y roguelite." />
+
+  <!-- Open Graph / redes sociales (WhatsApp, Instagram, TikTok, X) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kromi · Arkaden Games" />
+  <meta property="og:locale" content="es_MX" />
+  <meta property="og:url" content="__SITE_URL__/" />
+  <meta property="og:title" content="Kromi — Roguelite de Alquimia de Colores" />
+  <meta property="og:description" content="Mezcla pigmentos, detona reacciones y devuélvele el color a Cromalia. Juega gratis en tu celular." />
+  <meta property="og:image" content="__SITE_URL__/assets/og-kromi.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Kromi, la gotita de gelatina, en la Pradera Prisma" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Kromi — Roguelite de Alquimia de Colores" />
+  <meta name="twitter:description" content="Mezcla pigmentos, detona reacciones y devuélvele el color a Cromalia. Juega gratis en tu celular." />
+  <meta name="twitter:image" content="__SITE_URL__/assets/og-kromi.jpg" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "Kromi",
+    "url": "__SITE_URL__/",
+    "image": "__SITE_URL__/assets/og-kromi.jpg",
+    "description": "Roguelite de acción y alquimia de colores: mezcla 5 pigmentos, detona reacciones elementales y vence jefes tácticos en 3 mundos.",
+    "inLanguage": "es",
+    "genre": ["Roguelite", "Action"],
+    "gamePlatform": ["Android", "iOS Web PWA", "Web browser"],
+    "applicationCategory": "Game",
+    "operatingSystem": "Android, iOS, Windows, macOS",
+    "playMode": "SinglePlayer",
+    "author": { "@type": "Organization", "name": "Arkaden Games" },
+    "publisher": { "@type": "Organization", "name": "Arkaden Games" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "MXN" }
+  }
+  </script>
 </head>
 <body>
-  <canvas id="game"></canvas>
-  <div id="safe-probe"></div>
-  <div id="hud" class="hidden"></div>
-  <div id="title" class="screen">
-    <div class="title-bg"></div>
-    <div class="title-tint"></div>
-    <div class="fx"></div>
-    <div class="title-inner">
-      <div id="logo-slot"></div>
-      <div class="title-col">
-        <button id="play-btn" type="button">JUGAR</button>
-        <p class="hint">Pulgar izquierdo: moverte · Pulgar derecho: apuntar y disparar</p>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Kromi, inicio">
+      <img src="/assets/logo-cartoon.webp" alt="" width="40" height="39" />
+      <span>KROMI</span>
+    </a>
+    <nav>
+      <a href="#mundo">El juego</a>
+      <a href="#instalar" class="ios-only">Instalar</a>
+      <a href="#roadmap">Lo que viene</a>
+      <a class="nav-play" href="/jugar">Jugar</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===== Hero ===== -->
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-in">
+        <div class="hero-txt">
+          <img class="logo" src="/assets/logo-cartoon.webp" alt="KROMI" width="512" height="501" />
+          <h1 class="sr">Kromi</h1>
+          <p class="sub">Roguelite de acción y alquimia de colores por <b>Arkaden Games</b></p>
+          <div id="cta" class="cta">
+            <!-- landing.js elige los botones según el dispositivo; sin JavaScript queda este -->
+            <a class="btn btn-gold" href="/jugar">Jugar en navegador</a>
+          </div>
+          <p id="cta-note" class="cta-note"></p>
+        </div>
+        <div class="hero-art">
+          <div class="kromi-wrap">
+            <img class="kromi" src="/assets/sprites/kromi-idle.webp" alt="Kromi, una gotita de gelatina verde" width="384" height="353" />
+            <span class="kromi-shadow" aria-hidden="true"></span>
+          </div>
+          <!-- PC/Mac: QR para abrir la página en el celular -->
+          <aside id="qr-card" class="qr-card" hidden>
+            <div id="qr" class="qr" role="img" aria-label="Código QR de esta página"></div>
+            <p><b>Escanea para jugar en tu celular</b><span>Kromi está hecho para jugarse en horizontal con los dos pulgares.</span></p>
+          </aside>
+        </div>
       </div>
+    </section>
+
+    <!-- ===== Guía de instalación en iPhone ===== -->
+    <section id="instalar" class="install">
+      <div class="card install-card">
+        <h2>Instala Kromi en tu iPhone</h2>
+        <p class="lead">En 2 pasos tendrás Kromi en tu pantalla de inicio, a pantalla completa y con su propio ícono.</p>
+        <ol class="steps">
+          <li>
+            <span class="num">1</span>
+            <div>
+              <b>Abre esta página en Safari y toca Compartir</b>
+              <span class="hint">Es el botón
+                <svg class="ios-share" viewBox="0 0 24 24" aria-label="ícono Compartir" role="img"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                de la barra inferior (o superior en iPad).</span>
+            </div>
+          </li>
+          <li>
+            <span class="num">2</span>
+            <div>
+              <b>Elige «Agregar a pantalla de inicio»</b>
+              <span class="hint">
+                <svg class="ios-add" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                Desliza hacia abajo en el menú si no lo ves. Abre Kromi desde su ícono y entrará directo al juego.</span>
+            </div>
+          </li>
+        </ol>
+        <p class="fine">Tu cuenta guarda tu progreso en la nube: puedes cambiar de celular sin perder nada.</p>
+      </div>
+    </section>
+
+    <!-- ===== Pilares de gameplay ===== -->
+    <section id="mundo" class="pillars">
+      <h2 class="sec-title">Devuélvele el color a Cromalia</h2>
+      <p class="sec-lead">Una gotita de gelatina contra un mundo que perdió su paleta. Partidas rápidas, decisiones en cada sala y jefes que te ponen a prueba.</p>
+      <div class="grid3">
+        <article class="card pillar" style="--c:#29C5F6">
+          <div class="pic"><img src="/assets/sprites/reac_nova.webp" alt="" width="256" height="245" loading="lazy" /></div>
+          <h3>Alquimia de Colores</h3>
+          <p>Cambia entre 5 pigmentos y combínalos para detonar reacciones elementales: vapor, tormenta, supernova y más.</p>
+        </article>
+        <article class="card pillar" style="--c:#FF4D6D">
+          <div class="pic"><img src="/assets/sprites/boss-tintero.webp" alt="" width="512" height="504" loading="lazy" /></div>
+          <h3>3 Mundos y Jefes Tácticos</h3>
+          <p>Recorre Cromalia, rompe la Barra de Postura de cada jefe y domina el Escudo Prismático para devolver sus ataques.</p>
+        </article>
+        <article class="card pillar" style="--c:#9B5DE5">
+          <div class="pic"><img src="/assets/sprites/extras/npc_crystal_owl.webp" alt="" width="288" height="279" loading="lazy" /></div>
+          <h3>Compañeros y Abismo Infinito</h3>
+          <p>Rescata aliados para tu Santuario y pon a prueba tus builds en oleadas sin fin.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== Roadmap ===== -->
+    <section id="roadmap" class="roadmap">
+      <h2 class="sec-title">Lo que viene a Cromalia</h2>
+      <div class="grid3">
+        <article class="card road" style="--c:#FFB82E">
+          <span class="tag">Próximo</span>
+          <h3>v1.0 · Lanzamiento Oficial</h3>
+          <p>La versión completa de Kromi y el <b>Ranking Semanal</b> para medirte con todo Cromalia.</p>
+        </article>
+        <article class="card road" style="--c:#29C5F6">
+          <span class="tag">En diseño</span>
+          <h3>v1.1 · Lienzo del Día</h3>
+          <p>Un <b>Reto Diario</b> con reglas únicas cada día y el <b>Panteón de Jefes</b> para revanchas legendarias.</p>
+        </article>
+        <article class="card road" style="--c:#9B5DE5">
+          <span class="tag">En el horizonte</span>
+          <h3>v1.2 · Guerra de Pigmentos</h3>
+          <p>Un evento <b>global</b> donde cada color compite por dominar el mapa, y la <b>Temporada 2</b>.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <h2>¿Listo para pintar?</h2>
+      <a class="btn btn-gold" href="/jugar">Jugar ahora</a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-brand">
+      <img src="/assets/sprites/logo-arkaden-games.webp" alt="Arkaden Games" width="72" height="72" loading="lazy" />
+      <div><b>Arkaden Games</b><span>@arkaden.studio · Ciudad de México</span></div>
     </div>
-    <div class="studio-seal"><img src="./assets/sprites/logo-arkaden-games.webp" alt="" draggable="false" onerror="this.remove()"><span>Presentado por <b>ARKADEN GAMES</b></span></div>
-  </div>
-  <!-- Beta Cerrada: acceso + Bienvenida de Fundador (src/ui/betaGateUI.js). Bloquea el menú tras el splash -->
-  <div id="betagate" class="hidden"></div>
-  <div id="splash" aria-label="ARKADEN GAMES"><div class="sp-glow"></div><div class="sp-logo"></div></div>
-  <div id="rotate" role="alert">
-    <div class="card">
-      <div class="phone"><div class="scr"><span class="blob"></span></div></div>
-      <div class="msg">Gira tu celular en horizontal para jugar</div>
-      <div class="sub">Toca para intentar girar la pantalla</div>
-    </div>
-  </div>
-  <script type="module" src="/src/main.js"></script>
+    <nav class="foot-links">
+      <a href="/privacidad">Política de Privacidad</a>
+      <a href="/terminos">Términos de Uso</a>
+      <a href="mailto:__SUPPORT_EMAIL__">Soporte: __SUPPORT_EMAIL__</a>
+    </nav>
+    <p class="copy">© <span id="year">2026</span> Arkaden Games. Kromi y sus personajes son propiedad de Arkaden Games.</p>
+  </footer>
+
+  <script type="module" src="/src/landing.js"></script>
 </body>
 </html>

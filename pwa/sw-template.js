@@ -3,13 +3,16 @@
 // Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
 const VERSION = '__VERSION__';
 // Canal de versión: el activate borra toda caché `kromi-*` distinta de la actual (versiones anteriores)
-const RELEASE = 'beta-final-v2';   // caché: kromi-beta-final-v2-<hash del build> (arenas abiertas 21:9)
+const RELEASE = 'web-v1';   // caché: kromi-web-v1-<hash del build> (sitio multi-página: landing + /jugar + legales)
 const CACHE = 'kromi-' + RELEASE + '-' + VERSION;
 const FILES = __FILES__;
 const BASE = new URL('./', self.location).href;
 const URLS = FILES.map((f) => new URL(f, BASE).href);
-const INDEX = new URL('index.html', BASE).href;
-const ROOT = BASE;   // './' también está precargado
+// Páginas del sitio (rutas limpias de firebase.json › cleanUrls → su HTML precargado)
+const GAME = new URL('jugar.html', BASE).href;
+const PAGES = { '': 'index.html', 'index.html': 'index.html', 'privacidad': 'privacidad.html', 'privacidad.html': 'privacidad.html',
+  'terminos': 'terminos.html', 'terminos.html': 'terminos.html' };
+const BASE_PATH = new URL(BASE).pathname;
 
 // Safari rechaza en navegaciones cualquier respuesta con redirected === true («Response served by service
 // worker has redirections»), p. ej. si el hosting redirige /index.html → /. Se copia sin la marca.
@@ -39,12 +42,21 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (NETWORK_ONLY.test(req.url)) return;   // googleapis.com, firestore/identitytoolkit/securetoken.googleapis.com, firebaseio.com
   if (req.method !== 'GET' || !req.url.startsWith(BASE)) return;
-  // Navegación (con o sin ?debug, /, /index.html): siempre la página precargada
   if (req.mode === 'navigate') {
-    e.respondWith(caches.match(ROOT).then((hit) => hit || caches.match(INDEX))
-      .then((hit) => hit || fetch(req))
-      .then(unredirect));
-    return;
+    const path = new URL(req.url).pathname;
+    const rel = path.startsWith(BASE_PATH) ? path.slice(BASE_PATH.length).replace(/\/+$/, '') : null;
+    // El juego (/jugar, con o sin ?debug): caché primero → carga instantánea y juego sin internet
+    if (rel === 'jugar' || rel === 'jugar.html') {
+      e.respondWith(caches.match(GAME).then((hit) => hit || fetch(req)).then(unredirect));
+      return;
+    }
+    // Landing y páginas legales: red primero (siempre al día); sin conexión, la copia precargada
+    const page = rel == null ? null : PAGES[rel];
+    if (page) {
+      const copy = new URL(page, BASE).href;
+      e.respondWith(fetch(req).catch(() => caches.match(copy).then((hit) => hit || caches.match(BASE))).then(unredirect));
+    }
+    return;   // cualquier otra navegación: el navegador la resuelve normal (sin interceptar)
   }
   // Recursos: caché primero; lo no precargado se pide a la red y se guarda
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {

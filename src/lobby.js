@@ -725,7 +725,7 @@ function buildSettings() {
         </div>
         <div class="dev-slot"></div>
       </div>
-      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
+      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small><span class="legal"><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a></span></div>
     </div>`;
   document.body.appendChild(set);
   set.addEventListener('pointerdown', (e) => e.stopPropagation());

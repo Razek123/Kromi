@@ -783,6 +783,8 @@ body.modal #toast, body.lobby.modal #toast { top: calc(var(--sat) + var(--u) * 8
 @keyframes teaserShine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 
 /* Ajustes: nota de edición */
+#settings .ver .legal { display: block; margin-top: calc(var(--u) * 5); font: 700 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; }
+#settings .ver .legal a { color: #A39DB8; text-decoration: underline; padding: calc(var(--u) * 3); }
 #settings .ver small { display: block; margin-top: calc(var(--u) * 4); font: 900 calc(var(--u) * 10) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #9B5DE5; }
 
 /* Vestidor: candados de Temporada */

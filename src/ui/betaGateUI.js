@@ -68,6 +68,8 @@ function screenConfig() {
   card().className = 'bg-card bg-mini';
   let official = null;
   try { official = new URL(BETA_URL); } catch { /* URL mal escrita: se muestra la pantalla normal */ }
+  // El juego vive en /jugar (la raíz es la landing pública)
+  if (official && official.pathname.replace(/\/+$/, '') === '') official = new URL('/jugar', official);
   if (!import.meta.env.DEV && official && official.origin !== location.origin) {
     card().innerHTML = `${brand('KROMI · BETA CERRADA')}
       <h2>Te llevamos a la Beta</h2>
@@ -108,6 +110,7 @@ function screenLogin(err = '', email = '') {
       <div class="bg-err" role="alert" aria-live="assertive">${esc(err)}</div>
       <button class="bg-btn bg-go" type="submit">Entrar a la Beta</button>
       ${FORGOT_BTN}
+      <p class="bg-legal"><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a></p>
     </form>`;
   const f = card().querySelector('form'), go = f.querySelector('.bg-go'), errEl = f.querySelector('.bg-err');
   const pw = f.password;

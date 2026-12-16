@@ -74,6 +74,8 @@
 .bg-btn:disabled { background: #4A4562; color: #8E89A3; box-shadow: 0 calc(var(--u) * 4) 0 var(--edge); transform: none; cursor: default; }
 .bg-btn.ghost { background: transparent; color: var(--amb); border-color: var(--line); box-shadow: none; }
 .bg-link { align-self: center; border: 0; background: none; color: var(--mut); font: 700 calc(var(--u) * 10.5) / 1.2 system-ui, sans-serif; text-decoration: underline; padding: calc(var(--u) * 5); cursor: pointer; touch-action: manipulation; }
+.bg-legal { align-self: center; margin: 0; font: 700 calc(var(--u) * 9.5) / 1.2 system-ui, sans-serif; color: var(--mut); }
+.bg-legal a { color: inherit; text-decoration: underline; padding: calc(var(--u) * 3); touch-action: manipulation; }
 .bg-mockhint .bg-link { display: block; margin-top: calc(var(--u) * 3); padding: 0; color: #FFD98A; }
 
 .bg-err { display: none; font: 700 calc(var(--u) * 11.5) / 1.35 system-ui, sans-serif; color: #FFB3C0; background: rgba(255, 77, 109, .14); border-left: calc(var(--u) * 4) solid #FF4D6D; border-radius: calc(var(--u) * 6); padding: calc(var(--u) * 6) calc(var(--u) * 9); }
