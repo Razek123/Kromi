@@ -23,12 +23,19 @@ import { OUT, floorShadow } from './render/toon.js';
 import { sfxBuddy, sfxHeal } from './audio.js';
 
 export const BUDDIES = {
-  npc_brush_elder: { name: 'Maestro Pincel', every: 16, c: '#C98B4E', short: 'Zona de pintura: +15 % de disparo', icon: '🖌' },
-  npc_mini_slimes: { name: 'Gemelos Gota', every: 14, c: '#29C5F6', short: '2 gotas guiadas de color complementario', icon: '💧' },
-  npc_prism_flower: { name: 'Flor Musical', every: 20, c: '#FFD23F', short: 'Nota curativa +6 PV o limpia charcos', icon: '🎵' },
-  npc_crystal_owl: { name: 'Búho de Cristal', every: 18, c: '#BDEFFF', short: 'Frena 35 % los proyectiles cercanos', icon: '🦉' },
-  npc_prism_spirit: { name: 'Espíritu Prisma', every: 15, c: '#9BF3E0', short: '+8 % Rayo y +20 % a la siguiente Reacción', icon: '✦' },
+  npc_brush_elder: { name: 'Maestro Pincel', every: 16, c: '#C98B4E', short: 'Zona de pintura: +15 % de disparo', icon: '🖌', role: 'Ataque',
+    desc: 'Pinta una zona del color activo bajo Kromi durante 6 s: dentro de ella disparas un 15 % más rápido.' },
+  npc_mini_slimes: { name: 'Gemelos Gota', every: 14, c: '#29C5F6', short: '2 gotas guiadas de color complementario', icon: '💧', role: 'Pintura',
+    desc: 'Lanza 2 gotas guiadas a los enemigos más cercanos (8 de daño) con el color que reacciona con su marca: Reacciones más fáciles.' },
+  npc_prism_flower: { name: 'Flor Musical', every: 20, c: '#FFD23F', short: 'Nota curativa +6 PV o limpia charcos', icon: '🎵', role: 'Curación',
+    desc: 'Toca una nota que cura +6 PV; si tienes la vida llena, limpia los charcos de tinta cercanos.' },
+  npc_crystal_owl: { name: 'Búho de Cristal', every: 18, c: '#BDEFFF', short: 'Frena 35 % los proyectiles cercanos', icon: '🦉', role: 'Defensa',
+    desc: 'Cronopulso: frena un 35 % los proyectiles de tinta enemigos que estén cerca de Kromi.' },
+  npc_prism_spirit: { name: 'Espíritu Prisma', every: 15, c: '#9BF3E0', short: '+8 % Rayo y +20 % a la siguiente Reacción', icon: '✦', role: 'Soporte',
+    desc: 'Carga +8 % de la barra del Rayo y tu siguiente Reacción hace +20 % de daño.' },
 };
+// Color de la etiqueta de rol (selector de compañeros)
+export const ROLE_COLOR = { Ataque: '#FF4D6D', Pintura: '#29C5F6', 'Curación': '#2FBF93', Defensa: '#5B8DEF', Soporte: '#9B5DE5' };
 export const BUDDY_IDS = Object.keys(BUDDIES);
 const ZONE = { r: 96, life: 6, fire: 0.85 };   // fire: multiplica el enfriamiento del disparo (≈ +15 % de cadencia)
 const DROP = { speed: 620, dmg: 8 };

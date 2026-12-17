@@ -17,7 +17,9 @@ import { showToast } from './hud.js';
 import { haptic } from './fx.js';
 import { unlockGuide } from './unlockGuide.js';
 import { RAINBOW } from './config.js';
-import { BUDDIES, equipped as buddyEquipped, equippable, cycleBuddy } from './companions.js';
+import { equipped as buddyEquipped } from './companions.js';
+import { openBuddyPicker, closeBuddyPicker, slotHTML } from './ui/buddyPicker.js';
+import { VORTEX, PORTAL_BACK, LOCK } from './ui/matIcons.js';
 import { reactionsAtLeast } from './alchemyMastery.js';
 import { parryUnlocked } from './alchemy.js';
 import { TAU, clamp } from './utils/math.js';
@@ -85,7 +87,7 @@ function build() {
   const paths = segs.map((g, k) => `<path class="seg" data-k="${k}" d="${g.d}"/>`).join('');
   const locks = segs.map((g, k) => `<span class="wm-lock" data-k="${k}" style="left:${g.mid[0]}%;top:${g.mid[1]}%">🔒</span>`).join('');
   const marks = LANDMARKS.map((L) => `<span class="wm-mark" style="left:${L.x}%;top:${L.y}%;--wc:${L.c}">${L.name}</span>`).join('');
-  const labels = marks + Object.entries(WORLDS).map(([n, W]) => `<span class="wm-world" style="left:${W.labelX}%;--wc:${W.color}"><small>MUNDO ${n}</small>${W.name}</span>`).join('');
+  const labels = marks + Object.entries(WORLDS).map(([n, W]) => `<span class="wm-world" data-x="${W.labelX}" style="left:${W.labelX}%;--wc:${W.color}"><small>MUNDO ${n}</small>${W.name}</span>`).join('');
   root.innerHTML = `
     <div class="wm-scroll"><div class="wm-map">
       <img class="wm-img" src="${WORLD_MAP_URL}" alt="" draggable="false">
@@ -96,17 +98,17 @@ function build() {
     </div></div>
     <canvas class="wm-kromi"></canvas>
     <div class="wm-top">
-      <button class="wm-btn home candy" type="button">⟵ SANTUARIO</button>
+      <button class="wm-btn home" type="button"><span class="wb-ic">${PORTAL_BACK}</span><b>SANTUARIO</b></button>
       <b class="wm-title toon-text">MAPA DE CROMALIA</b>
-      <button class="wm-btn abyss candy" type="button">🌀 ABISMO INFINITO</button>
+      <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button>
     </div>
-    <div class="wm-card candy">
+    <div class="wm-card">
       <div class="wc-main">
         <span class="wc-ic"></span>
         <div class="wc-txt"><small class="wc-w"></small><b class="wc-n"></b><span class="wc-i"></span></div>
       </div>
       <div class="wc-mast mast">${[1, 2, 3, 4].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="wc-st"></span></div>
-      <div class="wc-prep"><button class="wc-buddy" type="button"></button><span class="wc-pills"></span></div>
+      <div class="wc-prep"><button class="companion-slot-btn" type="button" aria-label="Elegir compañero"></button><span class="wc-pills"></span></div>
       <button class="wc-go btn-big candy" type="button"><span>¡EXPLORAR!</span></button>
     </div>`;
   document.body.appendChild(root);
@@ -137,14 +139,11 @@ function build() {
     sfxTap(); paintCard();
   };
   el.card.querySelector('.wc-go').onclick = explore;
-  // Selector compacto del Compañero Activo (ninguno → 1 → … → ninguno)
-  el.card.querySelector('.wc-buddy').addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (!equippable().length) { sfxDeny(); showToast('🐾 COMPAÑERO ACTIVO', 'Rescata compañeros para el Santuario y llévalos a combate.', 2.4); return; }
-    const id = cycleBuddy(); sfxTap(); haptic(8);
-    if (id) unlockGuide.trigger('active_companion_intro', { name: BUDDIES[id].name, short: BUDDIES[id].short });
-    paintCard();
-  });
+  // Ranura del Compañero Activo → selector visual (equipar, ver efectos y dónde rescatar a los que faltan)
+  el.card.querySelector('.companion-slot-btn').onclick = () => {
+    sfxTap(); haptic(8);
+    openBuddyPicker({ onChange: () => { if (M.open) paintPrep(M.sel); } });
+  };
   addEventListener('resize', () => { if (M.open) layout(); });
 }
 
@@ -157,6 +156,17 @@ function layout() {
   dpr = Math.min(2, devicePixelRatio || 1);
   el.cv.width = Math.round(innerWidth * dpr); el.cv.height = Math.round(innerHeight * dpr);
   M.kromi.r = mapH * 0.05;
+  fitWorldLabels();
+}
+// Títulos de mundo: nunca pegados ni cortados en los bordes del mapa (celulares 19.5:9 / 20:9)
+function fitWorldLabels() {
+  const cs = getComputedStyle(document.documentElement);
+  const u = parseFloat(cs.getPropertyValue('--u')) || 1, sar = parseFloat(cs.getPropertyValue('--sar')) || 0, sal = parseFloat(cs.getPropertyValue('--sal')) || 0;
+  for (const w of root.querySelectorAll('.wm-world')) {
+    const half = w.offsetWidth / 2, x = (parseFloat(w.dataset.x) / 100) * mapW;
+    const lo = half + sal + u * 14, hi = mapW - half - sar - u * 18;
+    w.style.left = clamp(x, lo, Math.max(lo, hi)) + 'px';
+  }
 }
 const px = (x) => (x / 100) * mapW - el.scroll.scrollLeft;
 const py = (y) => (y / 100) * mapH;
@@ -193,6 +203,7 @@ export function closeWorldMap() {
   M.open = false;
   cancelAnimationFrame(M.raf);
   root.classList.add('hidden');
+  closeBuddyPicker();
   document.body.classList.remove('wmap');
   if (!document.querySelector('.lb-modal:not(.hidden)')) document.body.classList.remove('modal');
 }
@@ -254,6 +265,9 @@ function paint() {
     el.flows[k].setAttribute('class', `seg ${won ? 'won' : ''}`);
     el.locks[k].classList.toggle('hidden', open);
   });
+  const ab = root.querySelector('.abyss');
+  ab.classList.toggle('locked', !save.boss);
+  ab.querySelector('.wb-rec').innerHTML = !save.boss ? `${LOCK}Vence al Tintero` : save.abyssBest ? `Récord: Ol. ${save.abyssBest}` : 'Oleadas sin fin';
   paintCard();
 }
 function paintCard() {
@@ -291,9 +305,9 @@ const PREP = {
   '3-3': () => [['Los 5 colores', save.violet && save.emerald], ['Escudo Nv. 2+', save.pshield && (save.upgrades.shield || 0) >= 2], ['1 Reacción Nv. 3', reactionsAtLeast(3) >= 1]],
 };
 function paintPrep(id) {
-  const b = el.card.querySelector('.wc-buddy'), cur = buddyEquipped(), B = BUDDIES[cur];
-  b.textContent = B ? `${B.icon} ${B.name}` : equippable().length ? '🐾 Sin compañero' : '🐾 —';
-  b.classList.toggle('on', !!B);
+  const b = el.card.querySelector('.companion-slot-btn');
+  b.innerHTML = slotHTML();
+  b.classList.toggle('on', !!buddyEquipped());
   const P = PREP[id]?.() || [];
   el.card.querySelector('.wc-pills').innerHTML = P.map(([t, ok]) => `<i class="pill ${ok ? 'ok' : 'warn'}">${ok ? '✓' : '⚠'} ${t}</i>`).join('');
 }

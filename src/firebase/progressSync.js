@@ -21,6 +21,7 @@ export function progressSnapshot() {
     rango: { puntos: rankPoints(), ...save.rank },
     finales: [...save.endings],
     nivelXp: save.xp | 0,
+    companero: save.companion || '',
     clientVersion: APP_VERSION,
   };
 }

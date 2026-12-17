@@ -26,6 +26,8 @@ import { showToast } from './hud.js';
 import { exportCode, checkCode, importCode, copyText } from './backup.js';
 import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
 import { BUDDIES, equipBuddy, equipped as buddyEquipped, equippable, buddyImg } from './companions.js';
+import { openBuddyPicker } from './ui/buddyPicker.js';
+import { VORTEX } from './ui/matIcons.js';
 import { unlockGuide } from './unlockGuide.js';
 import { buildSeasonSheet, renderSeason, openSeason } from './season.js';
 import { claimableCount as seasonClaimable } from './seasonpass.js';
@@ -154,7 +156,7 @@ function build() {
       <div class="modes">
         ${MODES.filter((m) => m.card !== false).map((m) => `
           <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
-            <span class="pic"><img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()"></span>
+            <span class="pic">${m.id === 'abyss' ? VORTEX : `<img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()">`}</span>
             <b>${m.name}</b><span class="d">${m.desc}</span>
             <span class="lockv">${SVG.lock}<span class="why"></span></span>
           </button>`).join('')}
@@ -881,8 +883,8 @@ function sparkAround(color, n) {
   sparkles(p.x, y, 4, 260);
 }
 
-// Compañero Activo: tocarlo en el Santuario lo equipa; si ya está equipado solo salta y celebra
-// (cambiar o dejarlo en casa se hace en el selector 🐾 de la tarjeta del Mapa)
+// Compañero Activo: tocarlo en el Santuario lo equipa; si ya está equipado, salta y abre el selector
+// visual de compañeros (el mismo de la ranura COMPAÑERO del Mapa)
 function buddyIntro(id) {
   const B = BUDDIES[id];
   if (B) unlockGuide.trigger('active_companion_intro', { name: B.name, img: buddyImg(id) ? spriteUrl(buddyImg(id)) : '', short: B.short });
@@ -890,7 +892,7 @@ function buddyIntro(id) {
 function tapBuddy(id) {
   const B = BUDDIES[id];
   if (!B || !equippable().includes(id)) return;
-  if (buddyEquipped() === id) { sfxJoy(); return; }   // tapSanctuary ya lo hizo saltar/celebrar
+  if (buddyEquipped() === id) { sfxJoy(); openBuddyPicker(); return; }   // tapSanctuary ya lo hizo saltar/celebrar
   equipBuddy(id);
   showToast('¡COMPAÑERO ACTIVO!', `${B.icon} ${B.name} te acompaña: ${B.short}.`, 2.6);
   sfxJoy();
