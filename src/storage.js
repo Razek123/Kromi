@@ -30,7 +30,7 @@ const defaults = () => ({
   boss: false,     // El Tintero Mayor vencido
   dash: true,      // Dash Cromático (libre desde v3)
   autoFire: false, // [AUTO] auto-disparo
-  pad: 'joy',      // control de movimiento: 'joy' (joystick flotante) | 'dpad' (cruceta fija)
+  pad: 'joy',      // control de movimiento: 'joy' (joystick fijo) | 'dpad' (cruceta fija)
   tutorial: false, // mini-guía inicial completada
   // ---- v2 (Pro Mobile Edition) ----
   prologue: false,  // prólogo narrativo visto

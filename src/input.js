@@ -1,5 +1,6 @@
 // Controles twin-stick a dos manos (horizontal), multitáctil real por pointerId:
-//  - Mitad izquierda: joystick flotante solo para moverse, o cruceta fija (D-Pad, 8 direcciones
+//  - Mitad izquierda: joystick FIJO abajo a la izquierda (no se mueve: cualquier toque en la mitad
+//    izquierda lo maneja desde su sitio) solo para moverse, o cruceta fija (D-Pad, 8 direcciones
 //    deslizando) abajo a la izquierda, según Ajustes (setMovePad).
 //  - Abajo a la derecha: stick de disparo. Toque rápido = disparo con auto-apuntado;
 //    mantener y arrastrar = apuntado manual con línea guía y disparo continuo.
@@ -31,6 +32,9 @@ export const input = {
 // Cruceta fija: su centro (px CSS) lo fija el HUD; cualquier toque en la mitad izquierda la maneja
 const dpadHome = { x: 0, y: 0, r: 1 };
 export function setDpadHome(x, y, r) { dpadHome.x = x; dpadHome.y = y; dpadHome.r = r; }
+// Joystick fijo: su centro de reposo (px CSS) lo fija el HUD; la base nunca sigue al dedo
+const joyHome = { x: 0, y: 0 };
+export function setJoyHome(x, y) { joyHome.x = x; joyHome.y = y; }
 export function setMovePad(mode) {
   input.pad = mode === 'dpad' ? 'dpad' : 'joy';
   input.joy.active = false; input.joy.id = -1; input.dir8 = -1;
@@ -168,12 +172,12 @@ function onDown(e) {
   const left = e.clientX < view.cssW * 0.5;
   const j = input.joy;
   if (left) {
-    // Joystick flotante: nace donde toca el pulgar izquierdo
+    // Joystick fijo (y cruceta): la base se queda en su sitio; el toque se mide desde ahí
     if (j.active) return;
     e.target.setPointerCapture?.(e.pointerId);
     j.active = true; j.id = e.pointerId;
-    if (input.pad === 'dpad') { j.bx = dpadHome.x; j.by = dpadHome.y; j.kx = e.clientX; j.ky = e.clientY; return; }
-    j.bx = j.kx = e.clientX; j.by = j.ky = e.clientY;
+    const home = input.pad === 'dpad' ? dpadHome : joyHome;
+    j.bx = home.x; j.by = home.y; j.kx = e.clientX; j.ky = e.clientY;
   } else {
     startAim(e, false);
   }
@@ -182,14 +186,7 @@ function onDown(e) {
 function onMove(e) {
   if (e.pointerType === 'mouse') { input.mouse.x = e.clientX; input.mouse.y = e.clientY; input.mouse.on = true; }
   const j = input.joy;
-  if (j.active && e.pointerId === j.id) {
-    const R = TUNING.joyRadius * view.ui;
-    const dx = e.clientX - j.bx, dy = e.clientY - j.by;
-    const d = Math.hypot(dx, dy);
-    if (input.pad !== 'dpad' && d > R) { // la base sigue al dedo (la cruceta es fija)
-      j.bx += (dx / d) * (d - R);
-      j.by += (dy / d) * (d - R);
-    }
+  if (j.active && e.pointerId === j.id) {   // la base no se mueve: solo la perilla sigue al dedo
     j.kx = e.clientX; j.ky = e.clientY;
     return;
   }

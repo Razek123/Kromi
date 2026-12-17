@@ -2,8 +2,8 @@
 // Solo escribe en el DOM cuando un valor cambia.
 import { seasonStrip } from './seasonbar.js';
 import { view } from './canvas.js';
-import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome } from './input.js';
-import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG } from './config.js';
+import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome, setJoyHome } from './input.js';
+import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG, TUNING } from './config.js';
 import { beam, SHOT } from './projectiles.js';
 import { CSHIELD_MAX, RAINBOW_CD } from './player.js';
 import { ADV_ICON, ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC_IMG, imgOr } from './assets.js';
@@ -664,11 +664,17 @@ export function updateHud(player, playTime, fps, dt, info) {
   }
   if (beam.active) setVar(el.rainbow, '--pt', (beam.t / beam.dur).toFixed(3), 'pt');
 
-  // Joystick de movimiento (px CSS): en reposo se muestra tenue abajo a la izquierda
+  // Joystick de movimiento FIJO (px CSS): siempre abajo a la izquierda; solo la perilla se mueve
   const j = input.joy, sc = view.scale, u = view.ui;
-  let bx, by, kx, ky;
-  if (j.active) { bx = j.bx; by = j.by; kx = j.kx - j.bx; ky = j.ky - j.by; }
-  else { bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u; by = view.cssH - view.safe.b * sc - 96 * u; kx = 0; ky = 0; }
+  const bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, by = view.cssH - view.safe.b * sc - 96 * u;
+  setJoyHome(bx, by);
+  let kx = 0, ky = 0;
+  if (j.active) {
+    j.bx = bx; j.by = by;   // por si la pantalla giró o cambió de tamaño con el dedo puesto
+    kx = j.kx - bx; ky = j.ky - by;
+    const R = TUNING.joyRadius * u, d = Math.hypot(kx, ky);
+    if (d > R) { kx *= R / d; ky *= R / d; }   // la perilla no sale del aro
+  }
   const tf = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
   if (last.joy !== tf) { last.joy = tf; el.joy.style.transform = tf; }
   const kf = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`;
