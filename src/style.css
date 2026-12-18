@@ -1653,8 +1653,8 @@ body.kbm #aim, body.kbm #joy { opacity: 0; }
 #aim, #btn-dash, #btn-rainbow, #btn-shield { opacity: .72; transition: opacity .15s, transform .14s var(--elastic); }
 #aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active { opacity: .98; }
 #aim .base { opacity: 1; }
-#pigs { --hit: calc(var(--orb) + 16px); width: 0; height: 0; }
-#pigs .orb-hit { left: calc(var(--px) * 1px - var(--hit) / 2); top: calc(var(--py) * -1px - var(--hit) / 2); }
+#pigs { width: 0; height: 0; }
+/* (posición de cada orbe: left/top en línea desde hud.js · layoutCluster) */
 #pigs .orb { width: var(--orb); height: var(--orb); border-width: 3px; opacity: .95;
   box-shadow: 0 3px 0 var(--out), inset 0 -4px 0 rgba(0, 0, 0, .25), 0 0 0 2px rgba(255, 255, 255, .55); }
 #pigs .orb.sel { opacity: 1; box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--c), 0 4px 0 5px var(--out); }

@@ -20,7 +20,6 @@ import { openShareCard } from './sharecard.js';
 // Radio 108 a 60°/86°/112°: al alcance del pulgar sin tocar el stick (radio 62) ni el Rayo.
 // Paleta de colores: 3 orbes grandes en arco sobre el disparo, radio 112u a 64°/100°/136° (desplazamiento en u
 // desde el centro del stick: x → derecha, y → arriba). Separación ≥ 10 px entre orbes en 667×375.
-const ARC = [64, 100, 136].map((a) => [Math.cos(a * Math.PI / 180) * 112, Math.sin(a * Math.PI / 180) * 112].map((v) => +v.toFixed(1)));
 import { sfxTap, sfxDeny, sfxCards, sfxPick, sfxEvolution } from './audio.js';
 
 const O = COLORS.outline;
@@ -42,7 +41,7 @@ const last = {};
 
 // Orbes de color en arco sobre el disparo: exactamente los 3 colores de la PALETA
 function orbsHtml() {
-  return PIGMENT_KEYS.map((k, i) => `<button class="orb-hit" type="button" data-hold="1" data-pig="${k}" style="--c:${PIGMENTS[k].color};--ox:${ARC[i][0]};--oy:${ARC[i][1]}" aria-label="${PIGMENTS[k].name}"><span class="orb candy"><span class="fill"></span>${ICONS[k] || ''}</span></button>`).join('');
+  return PIGMENT_KEYS.map((k) => `<button class="orb-hit" type="button" data-hold="1" data-pig="${k}" style="--c:${PIGMENTS[k].color}" aria-label="${PIGMENTS[k].name}"><span class="orb candy"><span class="fill"></span>${ICONS[k] || ''}</span></button>`).join('');
 }
 function bindOrbs() {
   el.orbs = {};
@@ -56,6 +55,7 @@ export function rebuildOrbs() {
   el.root.querySelector('#pigs').innerHTML = orbsHtml();
   for (const k of Object.keys(last)) if (/^[vsf]/.test(k)) delete last[k];
   bindOrbs();
+  if (el.aim?.offsetWidth) layoutCluster(); else delete last.aimHome;   // posiciones en línea: nunca quedan sin coordenadas
 }
 
 export function initHud() {
@@ -486,36 +486,70 @@ function releaseJoy() {
 }
 
 // Centro del stick de disparo en px CSS (offsetLeft/Top no dependen de transformaciones)
-// Clúster de ataque compacto pegado a la esquina inferior derecha (px CSS, escala k = clamp(.92, --u, 1)):
-//   Disparo 68–74 px · Rayo 46–50 px · Escudo y Dash 44–48 px en un arco apretado (radio r1) junto al disparo.
-//   Paleta: orbes grandes 52–56 px (+8 px de área invisible por lado) en un 2.º arco (radio r2), ≥ 10 px entre sí.
-// Ángulos desde el centro del disparo: 0° = derecha, 90° = arriba, 180° = izquierda.
-export const CLUSTER = { edge: 12, fire: 74, small: 48, ray: 50, orb: 56, gap: 10, smallA: { rainbow: 90, shield: 135, dash: 180 }, orbA: [100, 135, 170] };
+// Lado derecho en 2 ZONAS RÍGIDAS (px CSS, relativas al área segura; escala k = clamp(.92, --u, 1)):
+//  · Ataque: Disparo 68–74 px anclado abajo a la derecha (right 16 · bottom 14) y, en arco a su IZQUIERDA
+//    (de abajo hacia arriba), Dash 196°, Escudo 157° y Rayo 120° (≈ 11:00): el espacio justo encima del
+//    Disparo queda libre. Ángulos desde el centro del Disparo: 0° = derecha, 90° = arriba, 180° = izquierda.
+//  · Paleta: zona exclusiva ENCIMA del Disparo (right 14 · bottom 104) y debajo de Pausa. 3 colores en columna
+//    de 48–52 px; 4–5 colores bajan a 42–46 px y, si no caben en una columna, van en zigzag de 2 columnas
+//    (la izquierda empieza por encima del Rayo). Cada orbe lleva su posición en línea (left/top) calculada aquí:
+//    cambiar de color o de paleta jamás la pisa (rebuildOrbs vuelve a llamar a layoutCluster).
+export const CLUSTER = { fireR: 16, fireB: 14, fire: 74, small: 48, ray: 50, r1: 84, smallA: { dash: 196, shield: 157, rainbow: 120 },
+  palR: 14, palB: 104, orb3: 52, orbMin3: 48, orbN: 46, orbMinN: 42, gap3: 10, gapN: 8, pauseGap: 8, edge: 4 };
 export function clusterLayout(ui = view.ui) {
   const C = CLUSTER, k = Math.min(1, Math.max(0.92, ui));
-  const fire = C.fire * k, small = C.small * k, ray = C.ray * k, orb = Math.max(52, C.orb * k);
-  const c0 = C.edge + fire / 2;                                  // centro del disparo (desde los bordes seguros)
-  const r1 = fire / 2 + C.gap + Math.max(small, ray) / 2;        // arco de Rayo / Escudo / Dash
-  const r2 = r1 + Math.max(small, ray) / 2 + C.gap + 4 + orb / 2;   // arco de la Paleta
+  const fire = C.fire * k, small = C.small * k, ray = C.ray * k, r1 = C.r1 * k;
+  const fx = C.fireR + fire / 2, fy = C.fireB + fire / 2;   // centro del Disparo, desde los bordes seguros (derecha, abajo)
   const at = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
-  return { k, fire, small, ray, orb, c0, r1, r2, at };
+  return { k, fire, small, ray, r1, fx, fy, at };
+}
+// Ranuras de la paleta: [{ x, y }] = centro del orbe medido hacia la IZQUIERDA y hacia ARRIBA desde la esquina
+// (right palR · bottom palB) de la zona; s = diámetro. avail = alto libre (px) entre la zona y Pausa.
+export function paletteSlots(n, k, avail, rayTop) {
+  const C = CLUSTER, few = n <= 3;
+  const gap = few ? C.gap3 : C.gapN, lo = few ? C.orbMin3 : C.orbMinN;
+  let s = few ? Math.min(C.orb3, Math.max(C.orbMin3, C.orb3 * k)) : Math.min(C.orbN, Math.max(C.orbMinN, C.orbN * k));
+  const col = (m, sz) => m * sz + (m - 1) * gap;
+  // 1) Una columna si cabe (encogiendo hasta el mínimo del rango)
+  const s1 = Math.min(s, (avail - (n - 1) * gap) / n);
+  if (s1 >= lo) return { s: s1, slots: Array.from({ length: n }, (_, i) => ({ x: s1 / 2, y: s1 / 2 + i * (s1 + gap) })) };
+  // 2) Zigzag de 2 columnas: derecha (índices pares) desde abajo; izquierda por encima del Rayo
+  const left0 = Math.max(0, rayTop + gap - C.palB);
+  for (; s >= 36; s -= 1) {
+    const nr = Math.ceil(n / 2), nl = n - nr;
+    if (col(nr, s) <= avail && left0 + col(nl, s) <= avail) break;
+  }
+  const slots = [];
+  for (let i = 0, r = 0, l = 0; i < n; i++) {
+    if (i % 2 === 0) slots.push({ x: s / 2, y: s / 2 + (r++) * (s + gap) });
+    else slots.push({ x: s * 1.5 + gap, y: left0 + s / 2 + (l++) * (s + gap) });
+  }
+  return { s, slots };
 }
 function layoutCluster() {
   const L = clusterLayout(), C = CLUSTER, R = el.root;
-  const put = (node, size, dx, dy) => {   // dx > 0 = a la izquierda del disparo, dy > 0 = arriba
-    Object.assign(node.style, { width: size + 'px', height: size + 'px', right: `calc(var(--sar) + ${(L.c0 + dx - size / 2).toFixed(1)}px)`, bottom: `calc(var(--sab) + ${(L.c0 + dy - size / 2).toFixed(1)}px)` });
+  const put = (node, size, cx, cy) => {   // cx, cy: centro desde los bordes seguros (derecha, abajo)
+    Object.assign(node.style, { width: size + 'px', height: size + 'px', right: `calc(var(--sar) + ${(cx - size / 2).toFixed(1)}px)`, bottom: `calc(var(--sab) + ${(cy - size / 2).toFixed(1)}px)` });
   };
-  put(el.aim, L.fire, 0, 0);
-  for (const [id, size] of [['rainbow', L.ray], ['shield', L.small], ['dash', L.small]]) {
+  put(el.aim, L.fire, L.fx, L.fy);
+  for (const [id, size] of [['dash', L.small], ['shield', L.small], ['rainbow', L.ray]]) {
     const [x, y] = L.at(C.smallA[id], L.r1);
-    put(el[id], size, -x, y);
+    put(el[id], size, L.fx - x, L.fy + y);
   }
+  // Zona de la paleta: alto libre entre su base y el borde inferior de Pausa (+ margen)
+  const sc = view.scale, sab = view.safe.b * sc;
+  const pb = el.pauseBtn?.getBoundingClientRect(), pauseBottom = pb && pb.height ? pb.bottom : view.cssH * 0.16;
+  const avail = view.cssH - sab - C.palB - pauseBottom - C.pauseGap;
+  const rayTop = L.fy + L.at(C.smallA.rainbow, L.r1)[1] + L.ray / 2;
+  const P = paletteSlots(PIGMENT_KEYS.length, L.k, avail, rayTop), hit = P.s + 16;
   const pigs = R.querySelector('#pigs');
-  Object.assign(pigs.style, { right: `calc(var(--sar) + ${L.c0.toFixed(1)}px)`, bottom: `calc(var(--sab) + ${L.c0.toFixed(1)}px)` });
-  pigs.style.setProperty('--orb', L.orb.toFixed(1) + 'px');
+  Object.assign(pigs.style, { right: `calc(var(--sar) + ${C.palR}px)`, bottom: `calc(var(--sab) + ${C.palB}px)` });
+  pigs.style.setProperty('--orb', P.s.toFixed(1) + 'px');
+  pigs.style.setProperty('--hit', hit.toFixed(1) + 'px');
   PIGMENT_KEYS.forEach((k, i) => {
-    const [x, y] = L.at(C.orbA[i], L.r2), h = R.querySelector(`[data-pig="${k}"]`);
-    h.style.setProperty('--px', x.toFixed(1)); h.style.setProperty('--py', y.toFixed(1));
+    const h = R.querySelector(`[data-pig="${k}"]`), q = P.slots[i];
+    if (!h || !q) return;
+    Object.assign(h.style, { left: (-q.x - hit / 2).toFixed(1) + 'px', top: (-q.y - hit / 2).toFixed(1) + 'px' });
   });
 }
 function syncAimHome() {
