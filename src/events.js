@@ -219,12 +219,11 @@ export function drawAltar(ctx, a) {
   const pop = a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.5 : 1;
   const ps = E.ped ? sprites['ped' + E.ped[0].toUpperCase() + E.ped.slice(1)] : null;
   if (ps) {
-    const h = 132 * (a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.08 : 1), w = h * ps.aspect;
-    const top = y - h + 10;
+    // el sprite ya trae su emblema flotante (engranaje, escudo, estrella, llama, cristal): sin ícono extra
+    const h = 150 * pop ** 0.16, w = h * ps.aspect;
+    const top = y - h + 12;
     ctx.drawImage(ps.cv, x - w / 2, top + Math.sin(t * 2) * 0.8, w, h);
-    const iy = top - 22 + Math.sin(t * 2.6) * 4 - (a.chosen ? a.pickT * 40 : 0);
-    drawIcon(ctx, E.icon, x, iy, 30 * pop, E.color, alpha);
-    if (!a.chosen) label(ctx, E, x, iy - 46);
+    if (!a.chosen) label(ctx, E, x, top - 30);
     ctx.restore();
     return;
   }
@@ -255,6 +254,7 @@ export function drawAltar(ctx, a) {
 
 export function label(ctx, E, x, ly) {
   {
+    ctx.lineJoin = 'round'; ctx.miterLimit = 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 22px system-ui, -apple-system, sans-serif';
     ctx.lineWidth = 8; ctx.strokeStyle = OUT; ctx.strokeText(E.name, x, ly);
