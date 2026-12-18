@@ -22,6 +22,7 @@ export function progressSnapshot() {
     finales: [...save.endings],
     nivelXp: save.xp | 0,
     companero: save.companion || '',
+    ajustes: { moveControl: save.settings?.moveControl || 'floating' },
     clientVersion: APP_VERSION,
   };
 }

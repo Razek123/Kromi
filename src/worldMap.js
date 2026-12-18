@@ -1,5 +1,5 @@
 // v1.0 Campaña Parte 2 — Mapa Vivo de Cromalia (AVENTURA).
-// Panorámica completa (cromalia-overworld.webp entera en pantalla, sin desplazar ni recortar el Mundo 3) con las
+// Panorámica a pantalla completa (cover real, sin franjas; paneo con el dedo solo si los 9 nodos no caben) con las
 // 9 etapas sobre sus plataformas, el camino entre nodos (dorado = conquistado · punteado oscuro con candado =
 // bloqueado), Kromi con su Aspecto y su Estela de pie en el nodo elegido (camina dando saltitos hasta el que
 // toques) y la tarjeta de etapa como modal bajo demanda: cerrada al entrar (los 9 nodos libres), se abre centrada
@@ -130,6 +130,21 @@ function build() {
     el.nodes[b.dataset.id] = b;
     b.addEventListener('click', () => tapNode(b.dataset.id));
   }
+  // Paneo horizontal con el dedo (solo en pantallas donde el cover no deja ver los 9 nodos a la vez)
+  el.scroll.addEventListener('pointerdown', (e) => {
+    if (!pan.on || e.target.closest('.wm-node')) return;
+    pan.drag = { id: e.pointerId, x: e.clientX, m: mapX };
+    try { el.scroll.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+  });
+  el.scroll.addEventListener('pointermove', (e) => {
+    const d = pan.drag;
+    if (!d || d.id !== e.pointerId) return;
+    mapX = clamp(d.m + e.clientX - d.x, pan.min, pan.max); pan.t = mapX;
+    el.map.style.left = mapX + 'px';
+  });
+  const endPan = (e) => { if (pan.drag?.id === e.pointerId) pan.drag = null; };
+  el.scroll.addEventListener('pointerup', endPan);
+  el.scroll.addEventListener('pointercancel', endPan);
   el.segs = [...root.querySelectorAll('.wm-path .base .seg')];
   el.flows = [...root.querySelectorAll('.wm-path .flow .seg')];
   el.locks = [...root.querySelectorAll('.wm-lock')];
@@ -157,14 +172,35 @@ function build() {
 
 const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 let mapW = 0, mapH = 0, mapX = 0, mapY = 0, dpr = 1;
-// Encuadre completo: la ilustración entera cabe en la pantalla (contain); lo que sobra arriba/abajo (o a los lados
-// en pantallas más anchas que 21:9) lo cubre la misma ilustración desenfocada detrás.
+// Encuadre «cover» real: la ilustración llena el 100 % de la pantalla (cero franjas). El recorte lateral solo come
+// el marco decorativo: la franja de los 9 nodos + títulos (NODE_BAND) se centra. Si no cabe (pantallas < 1,9:1,
+// 16:9 o tablets) se habilita el paneo horizontal con el dedo, con tope en los bordes del mapa y auto-centrado
+// suave en el mundo del nodo actual.
+const xs = Object.values(NODE_POS).map(([x]) => x);
+const NODE_BAND = [Math.min(...xs), Math.max(...xs)];   // % del ancho del mapa (15,7 – 88,8)
+const pan = { on: false, min: 0, max: 0, t: 0, drag: null };
+function bandPx() {   // franja de nodos en px del mapa, con medio nodo + aire a cada lado
+  const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1, pad = u * 50 * 0.5 + 10;
+  return [NODE_BAND[0] / 100 * mapW - pad, NODE_BAND[1] / 100 * mapW + pad];
+}
+const worldCenterPx = (world) => { const P = STAGES.filter((S) => S.world === world).map((S) => NODE_POS[S.id][0]); return (Math.min(...P) + Math.max(...P)) / 200 * mapW; };
+function panTo(px0, snap = false) {
+  if (!pan.on) return;
+  pan.t = clamp(px0, pan.min, pan.max);
+  if (snap) { mapX = pan.t; el.map.style.left = mapX + 'px'; }
+}
+const centerOnWorld = (id, snap) => panTo(root.clientWidth / 2 - worldCenterPx(stageById(id).world), snap);
 function layout() {
   const W = root.clientWidth, H = root.clientHeight;
-  mapW = Math.round(Math.min(W, H * MAP_ASPECT));
-  mapH = Math.round(mapW / MAP_ASPECT);
-  mapX = Math.round((W - mapW) / 2);
-  mapY = Math.round(Math.max(0, (H - mapH) * 0.42));
+  mapW = Math.ceil(Math.max(W, H * MAP_ASPECT));
+  mapH = Math.ceil(mapW / MAP_ASPECT);
+  mapY = Math.round((H - mapH) / 2);   // ≤ 0: si sobra alto, se recorta parejo arriba y abajo
+  const [b0, b1] = bandPx();
+  pan.min = W - mapW; pan.max = 0;
+  pan.on = b1 - b0 > W;
+  if (pan.on) { pan.t = clamp(pan.t, pan.min, pan.max); mapX = pan.t; centerOnWorld(M.sel, true); }
+  else mapX = Math.round(clamp(W / 2 - (b0 + b1) / 2, pan.min, pan.max));
+  root.classList.toggle('wm-pan', pan.on);
   Object.assign(el.map.style, { width: mapW + 'px', height: mapH + 'px', left: mapX + 'px', top: mapY + 'px' });
   dpr = Math.min(2, devicePixelRatio || 1);
   el.cv.width = Math.round(innerWidth * dpr); el.cv.height = Math.round(innerHeight * dpr);
@@ -180,7 +216,9 @@ function fitWorldLabels() {
   for (const w of root.querySelectorAll('.wm-world')) {
     w.style.top = Math.max(u * 4, topBar + u * 4 - mapY) + 'px';
     const half = w.offsetWidth / 2, x = (parseFloat(w.dataset.x) / 100) * mapW;
-    const lo = half + sal + u * 14, hi = mapW - half - sar - u * 18;
+    // Sin paneo: dentro de lo visible; con paneo: dentro del mapa (se desplazan con él)
+    const v0 = pan.on ? 0 : -mapX, v1 = pan.on ? mapW : -mapX + root.clientWidth;
+    const lo = v0 + half + sal + u * 14, hi = v1 - half - sar - u * 18;
     w.style.left = clamp(x, lo, Math.max(lo, hi)) + 'px';
   }
 }
@@ -200,6 +238,7 @@ export function openWorldMap(o = {}) {
   document.body.classList.add('modal', 'wmap');
   M.open = true;
   layout();
+  centerOnWorld(M.sel, true);
   [M.kx, M.ky] = NODE_POS[M.sel];
   M.walk = null; M.z = 0; M.vz = 0;
   clearTrail(M.trail);
@@ -262,6 +301,7 @@ function select(id, fresh = false) {
   if (b > a) for (let k = a; k < b; k++) pts.push(...segs[k].pts.slice(k === a ? 0 : 1));
   else for (let k = a - 1; k >= b; k--) pts.push(...segs[k].pts.slice().reverse().slice(k === a - 1 ? 0 : 1));
   M.walk = { pts, i: 0, f: 0, to: id };
+  centerOnWorld(id);   // paneo (solo si está habilitado): se desliza suave hacia el mundo del destino
   M.vz = 560;
   M.follow = true;
   if (!fresh) { sfxTap(); haptic(10); }
@@ -339,6 +379,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - M.last) / 1000);
   M.last = now;
   M.t += dt;
+  if (pan.on && !pan.drag && Math.abs(pan.t - mapX) > 0.5) { mapX += (pan.t - mapX) * (1 - Math.exp(-7 * dt)); el.map.style.left = mapX.toFixed(1) + 'px'; }
   update(dt);
   draw();
   M.raf = requestAnimationFrame(frame);

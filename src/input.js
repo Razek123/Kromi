@@ -1,7 +1,9 @@
 // Controles twin-stick a dos manos (horizontal), multitáctil real por pointerId:
-//  - Mitad izquierda: joystick FIJO abajo a la izquierda (no se mueve: cualquier toque en la mitad
-//    izquierda lo maneja desde su sitio) solo para moverse, o cruceta fija (D-Pad, 8 direcciones
-//    deslizando) abajo a la izquierda, según Ajustes (setMovePad).
+//  - Mitad izquierda: control de movimiento según Ajustes (setMoveControl):
+//      'floating' Semi-flotante: el joystick nace bajo el pulgar (cuadrante inferior izquierdo) y al soltar
+//                 regresa suave a su esquina, tenue. (por defecto)
+//      'fixed'    Fijo: el joystick siempre anclado abajo a la izquierda; cualquier toque se mide desde ahí.
+//      'dpad'     Cruceta: 8 direcciones a velocidad plena, al tocar y al deslizar el pulgar.
 //  - Abajo a la derecha: stick de disparo. Toque rápido = disparo con auto-apuntado;
 //    mantener y arrastrar = apuntado manual con línea guía y disparo continuo.
 //    Tocar en cualquier otro punto de la mitad derecha también sirve (el stick nace ahí).
@@ -26,6 +28,7 @@ export const input = {
   usingTouch: false,
   enabled: false,
   pad: 'joy',      // 'joy' | 'dpad'
+  moveMode: 'floating',   // 'floating' | 'fixed' | 'dpad'
   dir8: -1,        // cruceta: dirección activa 0..7 (0 = derecha, sentido horario) o -1
 };
 
@@ -35,11 +38,16 @@ export function setDpadHome(x, y, r) { dpadHome.x = x; dpadHome.y = y; dpadHome.
 // Joystick fijo: su centro de reposo (px CSS) lo fija el HUD; la base nunca sigue al dedo
 const joyHome = { x: 0, y: 0 };
 export function setJoyHome(x, y) { joyHome.x = x; joyHome.y = y; }
-export function setMovePad(mode) {
-  input.pad = mode === 'dpad' ? 'dpad' : 'joy';
+export const MOVE_MODES = ['floating', 'fixed', 'dpad'];
+export function setMoveControl(mode) {
+  input.moveMode = MOVE_MODES.includes(mode) ? mode : 'floating';
+  input.pad = input.moveMode === 'dpad' ? 'dpad' : 'joy';
   input.joy.active = false; input.joy.id = -1; input.dir8 = -1;
   document.body.classList.toggle('pad-dpad', input.pad === 'dpad');
+  document.body.classList.toggle('mv-floating', input.moveMode === 'floating');
 }
+// (legado) 'joy' | 'dpad'
+export const setMovePad = (m) => setMoveControl(m === 'dpad' ? 'dpad' : m === 'joy' ? 'fixed' : m);
 
 // PC (mouse/teclado) vs táctil: con mouse se ocultan los sticks en pantalla (clase body.kbm)
 let kbm = null;
@@ -210,6 +218,12 @@ function onDown(e) {
     j.active = true; j.id = e.pointerId;
     const home = input.pad === 'dpad' ? dpadHome : joyHome;
     j.bx = home.x; j.by = home.y; j.kx = e.clientX; j.ky = e.clientY;
+    if (input.moveMode === 'floating') {
+      // Semi-flotante: la base nace bajo el pulgar, sin salirse del cuadrante inferior izquierdo
+      const R = TUNING.joyRadius * view.ui * 1.05, sl = view.safe.l * view.scale, sb = view.safe.b * view.scale;
+      j.bx = Math.min(Math.max(e.clientX, sl + R + 6), view.cssW * 0.5 - R);
+      j.by = Math.min(Math.max(e.clientY, view.cssH * 0.42), view.cssH - sb - R - 6);
+    }
   } else {
     startAim(e, false);
   }

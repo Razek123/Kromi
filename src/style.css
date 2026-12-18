@@ -1640,3 +1640,44 @@ body.kbm #aim, body.kbm #joy { opacity: 0; }
 .ki.kt { width: 1.05em; height: 1.05em; }
 :is(.emo, .ico, .lk, .pad, .st, .finger, .arrow, .bg-seal, .pkn, .ic) > .ki { width: 1.3em; height: 1.3em; }
 :is(.bimg, .pki, .pic, .mini) .ki, .ki:only-child:is(.bimg, .pki, .pic, .mini) { width: 100%; height: 100%; }
+
+/* ===================== Clúster de ataque compacto + Paleta GRANDE (hud.js · layoutCluster) =====================
+   Disparo 68–74 px · Rayo 46–50 px · Escudo/Dash 44–48 px pegados a la esquina inferior derecha; tamaños y
+   posiciones en px los escribe hud.js. Reposo .72 → .98 al tocar o con el Rayo listo. Orbes 52–56 px + 8 px de
+   área invisible por lado, alto contraste, ≥ 10 px de separación. */
+#aim .base { border-width: 3px; box-shadow: 0 4px 0 rgba(35, 33, 54, .45), inset 0 0 0 5px rgba(255, 255, 255, .2); }
+#aim-knob { width: 76%; height: 76%; margin: 0; left: 12%; top: 12%; }
+#aim::after { inset: -4px; border-width: 4px; }
+#btn-dash, #btn-shield, #btn-rainbow { border-width: 3px; box-shadow: 0 3px 0 var(--out); }
+#btn-rainbow .core { border-width: 3px; }
+#aim, #btn-dash, #btn-rainbow, #btn-shield { opacity: .72; transition: opacity .15s, transform .14s var(--elastic); }
+#aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active { opacity: .98; }
+#aim .base { opacity: 1; }
+#pigs { --hit: calc(var(--orb) + 16px); width: 0; height: 0; }
+#pigs .orb-hit { left: calc(var(--px) * 1px - var(--hit) / 2); top: calc(var(--py) * -1px - var(--hit) / 2); }
+#pigs .orb { width: var(--orb); height: var(--orb); border-width: 3px; opacity: .95;
+  box-shadow: 0 3px 0 var(--out), inset 0 -4px 0 rgba(0, 0, 0, .25), 0 0 0 2px rgba(255, 255, 255, .55); }
+#pigs .orb.sel { opacity: 1; box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--c), 0 4px 0 5px var(--out); }
+body.kbm #aim { opacity: 0; }
+
+/* ===================== Control de movimiento: Semi-flotante · Fijo · Cruceta (settings.js) ===================== */
+body.mv-floating #joy:not(.active) { opacity: .38; }
+#dpad { opacity: .78; }
+#dpad.active { opacity: .98; }
+/* Control segmentado (Ajustes y Pausa) */
+.mv-seg { display: flex; gap: 4px; padding: 4px; background: #2E2A47; border: 3px solid #232136; border-radius: 999px; box-shadow: 0 3px 0 #232136; }
+.mv-opt { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 8px 8px; border: 0; border-radius: 999px;
+  background: transparent; color: #CFC9E6; font: 900 max(10px, calc(var(--u) * 9.5)) / 1 system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap; cursor: pointer; }
+.mv-opt.on { background: #57D9A3; color: #232136; box-shadow: inset 0 -3px 0 #2FBF93, 0 0 0 2px #232136; }
+.mv-opt b { font-weight: 900; }
+.mv-ic { flex: none; width: 14px; height: 14px; border: 2.5px solid currentColor; border-radius: 50%; box-sizing: border-box; position: relative; }
+.mv-ic.mv-floating { border-style: dashed; }
+.mv-ic.mv-fixed::after { content: ''; position: absolute; inset: 2.5px; border-radius: 50%; background: currentColor; }
+.mv-ic.mv-dpad { border: 0; border-radius: 0; background: linear-gradient(currentColor, currentColor) center / 5px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 5px no-repeat; }
+#settings .tog.mvrow { display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: default; }
+#settings .tog.mvrow .mv-seg { width: 100%; box-sizing: border-box; }
+#pause .mvrow { display: flex; flex-direction: column; gap: 4px; }
+#pause .mvrow small { font: 900 max(10px, calc(var(--u) * 9)) / 1 system-ui, sans-serif; letter-spacing: .12em; color: #6B6585; text-align: center; }
+#pause .snd .sound { font-size: calc(var(--u) * 13); }
+.mv-opt { flex: 1 1 auto; padding: 6px 7px 7px; gap: 4px; }
+.mv-opt b { white-space: normal; line-height: 1; text-align: left; }

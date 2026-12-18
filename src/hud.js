@@ -1,5 +1,6 @@
 // HUD estilo caramelo/arcade en DOM + CSS (bordes gruesos, relieve 3D, brillo, presión elástica).
 // Solo escribe en el DOM cuando un valor cambia.
+import { moveSegHtml, bindMoveSeg } from './settings.js';
 import { seasonStrip } from './seasonbar.js';
 import { view } from './canvas.js';
 import { svgIcon, splitIconTitle, plainTitle, ic } from './ui/icons.js';
@@ -185,8 +186,8 @@ function buildOverlays() {
       </div>
       <div class="acts">
         <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
-        <div class="two snd"><button class="btn-big candy sound bgm" type="button"><span>MÚSICA</span></button><button class="btn-big candy sound sfx" type="button"><span>EFECTOS</span></button></div>
-        <div class="two snd"><button class="btn-big candy sound padsel" type="button"><span>JOYSTICK ◉</span></button><button class="btn-big candy sound auto" type="button"><span>AUTO</span></button></div>
+        <div class="two snd"><button class="btn-big candy sound bgm" type="button"><span>MÚSICA</span></button><button class="btn-big candy sound sfx" type="button"><span>EFECTOS</span></button><button class="btn-big candy sound auto" type="button"><span>AUTO</span></button></div>
+        <div class="mvrow"><small>CONTROL DE MOVIMIENTO</small>${moveSegHtml()}</div>
         <button class="btn-big candy home" type="button"><span>VOLVER AL SANTUARIO</span></button>
       </div>
     </div>`;
@@ -342,9 +343,7 @@ export function showPause(o) {
   const P = el.pause, bgm = P.querySelector('.bgm'), fx = P.querySelector('.sfx');
   const paint = (b, label, on) => { b.querySelector('span').textContent = `${label}: ${on ? 'SÍ' : 'NO'}`; b.classList.toggle('off', !on); };
   paint(bgm, 'MÚSICA', o.music); paint(fx, 'EFECTOS', o.sfx);
-  const pad = P.querySelector('.padsel'), padTxt = (m) => { pad.querySelector('span').textContent = `MOVER: ${m === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉'}`; };
-  padTxt(o.pad);
-  pad.onclick = () => { padTxt(o.onPad()); sfxTap(); };
+  bindMoveSeg(P.querySelector('.mvrow'), () => sfxTap());   // se aplica al instante: al reanudar ya está en pantalla
   setAutoBtn(autoOn);
   P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
   // Cartas activas de la run, claras y con nombre (en el HUD solo queda un contador compacto)
@@ -487,10 +486,43 @@ function releaseJoy() {
 }
 
 // Centro del stick de disparo en px CSS (offsetLeft/Top no dependen de transformaciones)
+// Clúster de ataque compacto pegado a la esquina inferior derecha (px CSS, escala k = clamp(.92, --u, 1)):
+//   Disparo 68–74 px · Rayo 46–50 px · Escudo y Dash 44–48 px en un arco apretado (radio r1) junto al disparo.
+//   Paleta: orbes grandes 52–56 px (+8 px de área invisible por lado) en un 2.º arco (radio r2), ≥ 10 px entre sí.
+// Ángulos desde el centro del disparo: 0° = derecha, 90° = arriba, 180° = izquierda.
+export const CLUSTER = { edge: 12, fire: 74, small: 48, ray: 50, orb: 56, gap: 10, smallA: { rainbow: 90, shield: 135, dash: 180 }, orbA: [100, 135, 170] };
+export function clusterLayout(ui = view.ui) {
+  const C = CLUSTER, k = Math.min(1, Math.max(0.92, ui));
+  const fire = C.fire * k, small = C.small * k, ray = C.ray * k, orb = Math.max(52, C.orb * k);
+  const c0 = C.edge + fire / 2;                                  // centro del disparo (desde los bordes seguros)
+  const r1 = fire / 2 + C.gap + Math.max(small, ray) / 2;        // arco de Rayo / Escudo / Dash
+  const r2 = r1 + Math.max(small, ray) / 2 + C.gap + 4 + orb / 2;   // arco de la Paleta
+  const at = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
+  return { k, fire, small, ray, orb, c0, r1, r2, at };
+}
+function layoutCluster() {
+  const L = clusterLayout(), C = CLUSTER, R = el.root;
+  const put = (node, size, dx, dy) => {   // dx > 0 = a la izquierda del disparo, dy > 0 = arriba
+    Object.assign(node.style, { width: size + 'px', height: size + 'px', right: `calc(var(--sar) + ${(L.c0 + dx - size / 2).toFixed(1)}px)`, bottom: `calc(var(--sab) + ${(L.c0 + dy - size / 2).toFixed(1)}px)` });
+  };
+  put(el.aim, L.fire, 0, 0);
+  for (const [id, size] of [['rainbow', L.ray], ['shield', L.small], ['dash', L.small]]) {
+    const [x, y] = L.at(C.smallA[id], L.r1);
+    put(el[id], size, -x, y);
+  }
+  const pigs = R.querySelector('#pigs');
+  Object.assign(pigs.style, { right: `calc(var(--sar) + ${L.c0.toFixed(1)}px)`, bottom: `calc(var(--sab) + ${L.c0.toFixed(1)}px)` });
+  pigs.style.setProperty('--orb', L.orb.toFixed(1) + 'px');
+  PIGMENT_KEYS.forEach((k, i) => {
+    const [x, y] = L.at(C.orbA[i], L.r2), h = R.querySelector(`[data-pig="${k}"]`);
+    h.style.setProperty('--px', x.toFixed(1)); h.style.setProperty('--py', y.toFixed(1));
+  });
+}
 function syncAimHome() {
   const k = view.cssW + 'x' + view.cssH + '@' + view.ui;
   if (last.aimHome === k || !el.aim.offsetWidth) return;
   last.aimHome = k;
+  layoutCluster();
   const w = el.aim.offsetWidth;
   last.aimHX = el.aim.offsetLeft + w / 2; last.aimHY = el.aim.offsetTop + w / 2;
   setAimHome(last.aimHX, last.aimHY, w / 2);
@@ -687,14 +719,23 @@ export function updateHud(player, playTime, fps, dt, info) {
   }
   if (beam.active) setVar(el.rainbow, '--pt', (beam.t / beam.dur).toFixed(3), 'pt');
 
-  // Joystick de movimiento FIJO (px CSS): siempre abajo a la izquierda; solo la perilla se mueve
+  // Joystick de movimiento (px CSS). Fijo: siempre en su esquina, solo la perilla se mueve.
+  // Semi-flotante: la base nace bajo el pulgar (input.js) y al soltar vuelve suave a la esquina (tenue).
   const j = input.joy, sc = view.scale, u = view.ui;
-  const bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, by = view.cssH - view.safe.b * sc - 96 * u;
-  setJoyHome(bx, by);
+  const hx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, hy = view.cssH - view.safe.b * sc - 96 * u;
+  setJoyHome(hx, hy);
+  const floating = input.moveMode === 'floating';
+  if (floating && j.active) { last.jx = j.bx; last.jy = j.by; }
+  else if (floating && last.jx != null) {
+    const f = 1 - Math.exp(-12 * dt);
+    last.jx += (hx - last.jx) * f; last.jy += (hy - last.jy) * f;
+    if (Math.hypot(hx - last.jx, hy - last.jy) < 0.5) { last.jx = hx; last.jy = hy; }
+  } else { last.jx = hx; last.jy = hy; }
+  const bx = last.jx, by = last.jy;
   let kx = 0, ky = 0;
   if (j.active) {
-    j.bx = bx; j.by = by;   // por si la pantalla giró o cambió de tamaño con el dedo puesto
-    kx = j.kx - bx; ky = j.ky - by;
+    if (!floating) { j.bx = bx; j.by = by; }   // fijo: por si la pantalla giró o cambió de tamaño con el dedo puesto
+    kx = j.kx - j.bx; ky = j.ky - j.by;
     const R = TUNING.joyRadius * u, d = Math.hypot(kx, ky);
     if (d > R) { kx *= R / d; ky *= R / d; }   // la perilla no sale del aro
   }
@@ -707,7 +748,12 @@ export function updateHud(player, playTime, fps, dt, info) {
   if (input.pad === 'dpad') {
     const dx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, dy = view.cssH - view.safe.b * sc - 96 * u;
     const df = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
-    if (last.dpad !== df) { last.dpad = df; el.dpad.style.transform = df; setDpadHome(dx, dy, 66 * u); }
+    if (last.dpad !== df) {
+      last.dpad = df; el.dpad.style.transform = df;
+      const size = Math.min(124, Math.max(116, 120 * u));   // 116–124 px totales (todo el dibujo de la cruceta está en --u)
+      el.dpad.style.setProperty('--u', (size / 132).toFixed(4) + 'px');
+      setDpadHome(dx, dy, size / 2);
+    }
     if (last.dir8 !== input.dir8) {
       last.dir8 = input.dir8;
       const k = input.dir8;

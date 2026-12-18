@@ -2,8 +2,9 @@ import './style.css';
 import './lobby.css';
 import { COLORS, DEBUG, RAINBOW } from './config.js';
 import { initCanvas, onResize, resetTransform, view } from './canvas.js';
-import { input, initInput, updateInput, consumePress, releaseAll, setMovePad } from './input.js';
-import { camera, vis, snapCamera, updateCamera, applyCamera, addShake } from './camera.js';
+import { input, initInput, updateInput, consumePress, releaseAll } from './input.js';
+import { applyMoveMode } from './settings.js';
+import { camera, vis, snapCamera, updateCamera, applyCamera, addShake, setCameraThreat, cameraPunch } from './camera.js';
 import { drawWorld, setWorldResolution, plaza, purifyZone, setPaintHook } from './world.js';
 import { updateParticles, drawParticles, drawNumbers, burst, sparkles, clock, haptic } from './fx.js';
 import { playerTrail } from './player.js';
@@ -89,7 +90,7 @@ initHud();
 loadSave();
 setPaletteHook(rebuildOrbs);
 applyPalette();   // PALETA (3/3): cristales, orbes y escudos usan los 3 colores equipados
-setMovePad(save.pad);
+applyMoveMode();
 initAudio({ sfx: save.sfx, music: save.music });
 initFastTap();
 initShop(player);
@@ -116,6 +117,17 @@ const inCombat = () => state === 'play' && dungeon.active && aliveCount() > 0 &&
 let wasFighting = false;
 setQuietProbe(inCombat);
 // Pilares translúcidos cuando Kromi o un Jefe/Mini-Jefe pasa por detrás (nunca quedan ocultos)
+// Cámara: amenaza más cercana para el look-ahead / micro-zoom (Mini-Jefes y Jefes cuentan como «boss»)
+setCameraThreat((x, y, near) => {
+  let best = null, bd = near * near;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const big = !!(e.king || e.pstMax || e.T?.boss), d = (e.x - x) ** 2 + (e.y - y) ** 2;
+    if (big && d < (near * 1.6) ** 2) return { x: e.x, y: e.y, boss: true };
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best && { x: best.x, y: best.y, boss: false };
+});
 setPillarFocus((visit) => {
   if (!player.dead) visit(player.x, player.y, player.r || 30, player.sortY ?? player.y);
   for (const e of enemies) if (e.alive && (e.king || e.pstMax || e.T.boss)) visit(e.x, e.y, e.r, e.sortY);
@@ -174,6 +186,7 @@ setInkCleanHook(rainbowOnClean);
 setInkRate(0.4);
 setReactionHooks({
   reaction: (kind) => {
+    cameraPunch();   // micro-zoom sutil en el instante de la Reacción
     if (dungeon.mode !== 'practice') {
       unlockGuide.later('reaction_' + kind);   // Guía: al terminar la pelea
       // Maestría de Alquimia por metas: aviso celebratorio al subir a Nv. 2 / Nv. 3 (y su guía al calmarse)
@@ -202,6 +215,7 @@ setReactionHooks({
 setHurtHook(() => breakCombo('hurt'));
 setSwallowHook((x, y, kind) => {
   addCombo(1);
+  cameraPunch();   // micro-zoom sutil en el Parry
   if (dungeon.mode !== 'practice') save.parries++;   // Maestría de Parry (se guarda con el resto al terminar la etapa)
   if (dungeon.active && hudInfo.bossFight) parryReturn(x, y, kind);   // Parry devuelto: el orbe vuelve al jefe (Postura)
 });
@@ -285,8 +299,6 @@ function openPause() {
     onResume: () => { setAudioPaused(false); freeze(false); },
     onMusic: () => { save.music = !save.music; setMusicOn(save.music); writeSave(); return save.music; },
     onSfx: () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); return save.sfx; },
-    pad: save.pad,
-    onPad: () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); return save.pad; },
     onHome: goHome,
     onFeedback: () => openFeedback({ contexto: playContext() }),
   });

@@ -4,7 +4,7 @@
 // Los Jefes no pasan por aquí: tienen su propia intro cinematográfica (bossIntro.js).
 import { svgIcon } from './ui/icons.js';
 import { save, markDirty } from './storage.js';
-import { camera } from './camera.js';
+import { camera, clampCamera } from './camera.js';
 import { burst, hitStop } from './fx.js';
 import { spriteThumb } from './assets.js';
 import { RAINBOW } from './config.js';
@@ -34,6 +34,7 @@ export function tickFoeIntro(raw) {
   camera.zoom = st.z0 * (1 + 0.12 * k);
   camera.x = st.x0 + (st.e.x - st.x0) * 0.35 * k;
   camera.y = st.y0 + (st.e.y - st.y0) * 0.35 * k;
+  clampCamera();   // jamás fuera del escenario 21:9
   if (u >= 1) {
     const { e } = st;
     st = null;

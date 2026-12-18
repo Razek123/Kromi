@@ -1434,3 +1434,8 @@ body.wmap #lobby { visibility: hidden; }
 /* Kromi (canvas) SIEMPRE encima de nodos (z 3), caminos y brújulas; debajo de la barra superior y del modal */
 .wm-kromi { z-index: 4; }
 .wm-top { z-index: 5; }
+
+/* Mapa a pantalla completa (cover real): sin franjas ni imagen desenfocada; el mapa recortado no lleva marco */
+#worldmap .wm-bg { display: none; }
+#worldmap .wm-map { border-radius: 0; box-shadow: none; }
+#worldmap.wm-pan .wm-scroll { cursor: grab; }

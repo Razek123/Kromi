@@ -30,7 +30,8 @@ const defaults = () => ({
   boss: false,     // El Tintero Mayor vencido
   dash: true,      // Dash Cromático (libre desde v3)
   autoFire: false, // [AUTO] auto-disparo
-  pad: 'joy',      // control de movimiento: 'joy' (joystick fijo) | 'dpad' (cruceta fija)
+  pad: 'joy',      // (legado) 'joy' | 'dpad' — se deriva de settings.moveControl
+  settings: { moveControl: 'floating' },   // control de movimiento: 'floating' (semi-flotante) | 'fixed' (joystick fijo) | 'dpad' (cruceta)
   tutorial: false, // mini-guía inicial completada
   // ---- v2 (Pro Mobile Edition) ----
   prologue: false,  // prólogo narrativo visto
@@ -124,7 +125,10 @@ export function loadSave() {
   save.boss = !!raw.boss;
   save.dash = true;   // v3: el Dash Cromático está libre desde el minuto 1
   save.autoFire = raw.autoFire === true;   // [AUTO] apagado por defecto
-  save.pad = raw.pad === 'dpad' ? 'dpad' : 'joy';
+  // Control de movimiento (v1.1): 3 modos. Quien eligió la Cruceta la conserva; el resto arranca en Semi-flotante.
+  const mc = raw.settings?.moveControl;
+  save.settings = { moveControl: ['floating', 'fixed', 'dpad'].includes(mc) ? mc : raw.pad === 'dpad' ? 'dpad' : 'floating' };
+  save.pad = save.settings.moveControl === 'dpad' ? 'dpad' : 'joy';
   save.tutorial = !!raw.tutorial;
   // ---- v2 ----
   const legacy = raw.v !== 2;   // guardado del Sprint 4 o anterior

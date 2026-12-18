@@ -2,6 +2,7 @@
 // (barra superior delgada, columna de accesos a la izquierda, Kromi al centro, modos + JUGAR abajo a la derecha,
 // Vestidor partido en 2, Misiones panorámicas, Ajustes).
 // El mundo queda en pausa mientras el Santuario está abierto (solo se dibuja esta escena).
+import { moveSegHtml, bindMoveSeg, paintMoveSeg } from './settings.js';
 import { svgIcon } from './ui/icons.js';
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
@@ -13,7 +14,6 @@ import { OUT, floorShadow } from './render/toon.js';
 import { burst, sparkles, updateParticles, drawParticles, clearFx, haptic } from './fx.js';
 import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } from './audio.js';
 import { save, writeSave, resetSave } from './storage.js';
-import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
 import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
@@ -688,7 +688,7 @@ function buildSettings() {
         <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
         <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
         <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
-        <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
+        <div class="tog pad mvrow candy" data-k="pad"><span class="l">Control de movimiento</span>${moveSegHtml()}</div>
       </div>
       <div class="set-col set-r">
         <div class="acct beta-acct">
@@ -738,7 +738,7 @@ function buildSettings() {
   set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
-  set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
+  bindMoveSeg(set.querySelector('[data-k="pad"]'), () => sfxTap());
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
   // Panel DEV v1.0 (solo Sandbox Local)
@@ -830,7 +830,7 @@ function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
   set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
-  set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
+  paintMoveSeg(set.querySelector('[data-k="pad"]'));
   set.querySelector('.beta-acct').classList.toggle('hidden', !beta.username);
   set.querySelector('.ba-user').textContent = '@' + beta.username;
   set.querySelector('.ba-mail').textContent = beta.email || '';

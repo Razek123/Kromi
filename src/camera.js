@@ -3,14 +3,23 @@ import { damp, clamp } from './utils/math.js';
 
 // focus: punto que la cámara sigue en lugar de Kromi (cinemáticas); zoom/zoomT: acercamiento suave
 // room: encuadre de «Sala Completa» estilo Isaac (salas de combate): { x0, y0, x1, y1 } del rectángulo a mostrar.
-export const camera = { x: 0, y: 0, trauma: 0, sx: 0, sy: 0, focus: null, zoom: 1, zoomT: 1, room: null, pair: null };
+export const camera = { x: 0, y: 0, trauma: 0, sx: 0, sy: 0, focus: null, zoom: 1, zoomT: 1, room: null, pair: null, boost: 0, punch: 0, lx: 0, ly: 0 };
+
+// ---------- Encuadre dinámico en combate (arenas abiertas) ----------
+// Look-ahead: el foco se corre un 12 % del vector Kromi → amenaza (Jefe en duelo, si no el enemigo vivo más
+// cercano a ≤ 420 u), con tope de 50 px de pantalla. Micro-zoom sobre el zoom táctico: +6 % cerca de un
+// Mini-Jefe/Jefe y +5 % un instante en Reacciones de Alquimia y Parry (total máx. +8 %), interpolado lento.
+export const CAM_DYN = { lead: 0.12, leadMax: 50, near: 420, bossBoost: 0.06, punchBoost: 0.05, maxBoost: 0.08, punchT: 0.7, leadK: 2.4, zoomK: 1.6 };
+let threatFn = null;   // main.js: (x, y) → { x, y, boss } | null
+export function setCameraThreat(fn) { threatFn = fn; }
+export function cameraPunch(t = CAM_DYN.punchT) { camera.punch = Math.max(camera.punch, t); }
 // Área del mundo visible este frame (unidades lógicas): culling y capas que cubren la pantalla
 export const vis = { w: 1066, h: 600 };
 // Margen de pantalla que tapa el HUD superior (vida y barra de jefe): la sala se encuadra por debajo
 const TOP_HUD = 54, SIDE = 18, BOT = 6;
 const AIM_LEAD = 0.035;   // adelanto máximo hacia donde apunta Kromi (fracción de la vista)
 
-export function snapCamera(x, y) { camera.x = x; camera.y = y; if (camera.room) { camera.zoom = camera.zoomT = roomFit(); const c = roomCenter(camera.zoom, x, y); camera.x = c.x; camera.y = c.y; } }
+export function snapCamera(x, y) { camera.x = x; camera.y = y; camera.lx = camera.ly = 0; camera.boost = 0; camera.punch = 0; if (camera.room) { camera.zoom = camera.zoomT = roomFit(); const c = roomCenter(camera.zoom, x, y); camera.x = c.x; camera.y = c.y; } }
 export function addShake(a) { camera.trauma = Math.min(1, camera.trauma + a); }
 // Cinemática: centra la cámara en (x, y) con zoom z; null la devuelve a Kromi (o a la sala)
 export function setCameraFocus(x, y, z = 1) {
@@ -74,11 +83,25 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
     // Arena abierta: zoom táctico sobre el cover y seguimiento suave a Kromi con un leve adelanto hacia
     // donde apunta; en duelos el centro se corre un poco hacia el Jefe. Siempre dentro del panorama.
     const z = arenaZoom(cov);
-    let x = tx + aimX * LOOK_AHEAD, y = ty + aimY * LOOK_AHEAD;
-    const B = camera.pair;
-    if (B && B.alive) { x += (B.x - tx) * 0.3; y += (B.y - ty) * 0.3; }
-    const c = clampIn(cov, x, y, z);
-    camera.zoomT = z; tx = c.x; ty = c.y; k = FOLLOW_K;
+    const D = CAM_DYN, B = camera.pair;
+    const T = B && B.alive ? { x: B.x, y: B.y, boss: true } : threatFn?.(tx, ty, D.near) || null;
+    // Look-ahead suave hacia la amenaza (12 %, tope 50 px de pantalla) — sin la amenaza vuelve a Kromi
+    let lx = 0, ly = 0;
+    if (T) {
+      lx = (T.x - tx) * D.lead; ly = (T.y - ty) * D.lead;
+      const L = Math.hypot(lx, ly), cap = D.leadMax / (camera.zoom || z);
+      if (L > cap) { lx *= cap / L; ly *= cap / L; }
+    }
+    const fl = 1 - Math.exp(-D.leadK * dt);
+    camera.lx += (lx - camera.lx) * fl; camera.ly += (ly - camera.ly) * fl;
+    // Micro-zoom: +6 % con Jefe/Mini-Jefe cerca, +5 % un instante en Reacción/Parry (máx. +8 %)
+    camera.punch = Math.max(0, camera.punch - dt);
+    const nearBoss = T?.boss && Math.hypot(T.x - tx, T.y - ty) < D.near * 1.6;
+    const bT = Math.min(D.maxBoost, (nearBoss ? D.bossBoost : 0) + (camera.punch > 0 ? D.punchBoost : 0));
+    camera.boost += (bT - camera.boost) * (1 - Math.exp(-D.zoomK * dt));
+    const zz = z * (1 + camera.boost);
+    const c = clampIn(cov, tx + aimX * LOOK_AHEAD + camera.lx, ty + aimY * LOOK_AHEAD + camera.ly, zz);
+    camera.zoomT = zz; tx = c.x; ty = c.y; k = FOLLOW_K;
   }
   else if (camera.room) {
     const fit = roomFit();
@@ -118,6 +141,17 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
     const z = camera.zoom, c = clampIn(cov, camera.x - camera.sx / z, camera.y - camera.sy / z, z);
     camera.sx = (camera.x - c.x) * z; camera.sy = (camera.y - c.y) * z;
   }
+}
+
+// Clamp estricto para quien mueve la cámara a mano (presentación de enemigos): en arenas abiertas el encuadre
+// jamás sale del panorama, ni con zoom ni con sacudida.
+export function clampCamera() {
+  const cov = camera.room?.cover ? camera.room : null;
+  if (!cov) return;
+  camera.zoom = Math.max(camera.zoom, coverZoom(cov));
+  const c = clampIn(cov, camera.x, camera.y, camera.zoom);
+  camera.x = c.x; camera.y = c.y;
+  vis.w = view.w / camera.zoom; vis.h = view.h / camera.zoom;
 }
 
 export function applyCamera(ctx) {
