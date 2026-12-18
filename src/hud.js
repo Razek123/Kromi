@@ -16,7 +16,9 @@ import { openShareCard } from './sharecard.js';
 
 // Arco de colores sobre el stick de disparo: desplazamiento (en --u) desde su centro, de derecha a izquierda.
 // Radio 108 a 60°/86°/112°: al alcance del pulgar sin tocar el stick (radio 62) ni el Rayo.
-const ARC = [60, 86, 112].map((a) => [Math.cos(a * Math.PI / 180) * 108, Math.sin(a * Math.PI / 180) * 108].map((v) => +v.toFixed(1)));
+// Orbes de color (40u) en curva compacta pegada al borde derecho, justo encima del disparo: desplazamiento
+// (u) desde el centro del stick de disparo (x → derecha, y → arriba)
+const ARC = [[28, 66], [22, 114], [8, 162]];
 import { sfxTap, sfxDeny, sfxCards, sfxPick, sfxEvolution } from './audio.js';
 
 const O = COLORS.outline;
@@ -666,7 +668,7 @@ export function updateHud(player, playTime, fps, dt, info) {
 
   // Joystick de movimiento FIJO (px CSS): siempre abajo a la izquierda; solo la perilla se mueve
   const j = input.joy, sc = view.scale, u = view.ui;
-  const bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, by = view.cssH - view.safe.b * sc - 96 * u;
+  const bx = view.safe.l * sc + 64 * u, by = view.cssH - view.safe.b * sc - 64 * u;   // base 100u a 14u de la esquina
   setJoyHome(bx, by);
   let kx = 0, ky = 0;
   if (j.active) {

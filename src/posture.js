@@ -20,20 +20,23 @@ import { queenParried, shatterMirrors } from './queen.js';
 import { cutVacuum } from './boss.js';
 
 const GOLD = '#FFB82E', GOLD_L = '#FFE08A';
-// Postura máxima por jefe
-export const PST_MAX = { tintero: 100, reina: 120, lord_monocromo: 140 };
+// Postura máxima por jefe (Tintero +35 % tras las pruebas de beta: ya no cae en 2–3 rupturas rápidas)
+export const PST_MAX = { tintero: 135, reina: 120, lord_monocromo: 140 };
 const LONG_STATES = new Set(['intro', 'roar', 'collapse', 'phase', 'transition', 'slamAir']);
 export const PST = {
   stun: 3, crit: 1.45, idle: 2.6, regen: 4,
   shot: 1, other: 1.8, beamK: 0.03,
-  react: [0, 12, 22, 30],           // por nivel de Maestría de la Reacción (Nv. 1 · 2 · 3)
+  react: [0, 8.4, 15.4, 21],        // por nivel de Maestría de la Reacción (Nv. 1 · 2 · 3) · −30 % (antes 12 · 22 · 30)
   reactR: 320,                      // la Reacción debe detonar cerca del jefe
   parryGold: 0.25, parryInk: 0.1,   // fracción de la Postura máx. al devolver un orbe
   shield: 22,                       // estallido del Escudo Prismático
+  grow: 0.25, growMax: 1.75,        // resistencia progresiva: cada ruptura superada sube la Postura máx. +25 % (tope ×1,75)
+  stunHpCap: 0.28,                  // STUN_HP_CAP: daño máximo por ventana de aturdimiento (fracción de la vida máx.)
 };
 
 export function initPosture(e) {
-  e.pstMax = Math.round((PST_MAX[e.type] || 0) * diff.pst);   // Maestría ★★★+: Postura más dura
+  e.pstBase = Math.round((PST_MAX[e.type] || 0) * diff.pst);   // Maestría ★★★+: Postura más dura
+  e.pstMax = e.pstBase; e.pstBreaks = 0; e.pstunDmg = 0;
   e.pst = e.pstMax; e.pstun = 0; e.pstIdle = 9; e.pstFlash = 0;
 }
 
@@ -48,7 +51,7 @@ export function postureHit(e, amt) {
 // Quiebre: aturdido t s (Lord: pose «stunned» del atlas). Cancela cualquier ataque en curso.
 export function breakPosture(e, t = PST.stun, label = '¡POSTURA ROTA!') {
   if (!e?.alive || !e.pstMax) return;
-  e.pst = 0; e.pstun = t; e.pstIdle = 0;
+  e.pst = 0; e.pstun = t; e.pstIdle = 0; e.pstunDmg = 0;
   e.invul = false; e.z = 0; e.zv = 0; e.vx *= 0.2; e.vy *= 0.2;
   e.jumps = 0; e.spiralLeft = 0; e.shots = 0; e.spearsLeft = 0; e.ringsLeft = 0; e.dashN = 0; e.lean = 0; e.dazed = true;
   e.bs = 'stunned'; e.bt = t; e.tellDur = t;
@@ -65,7 +68,16 @@ export function breakPosture(e, t = PST.stun, label = '¡POSTURA ROTA!') {
 // enemies.js → damageEnemy (antes de restar vida): Postura por golpe y crítico mientras está aturdido
 export function postureDamage(t, amt, o) {
   if (!t.pstMax) return amt;
-  if (t.pstun > 0) { o.crit = true; o.numColor = GOLD_L; return amt * PST.crit; }
+  if (t.pstun > 0) {
+    // Crítico mientras está aturdido, con tope de daño por ventana: al llegar al 28 % de su vida máxima
+    // el jefe se recupera en el siguiente cuadro (pulso de retroceso suave) y retoma su patrón
+    o.crit = true; o.numColor = GOLD_L;
+    const cap = (t.max || 0) * PST.stunHpCap, left = Math.max(0, cap - t.pstunDmg);
+    const dmg = Math.min(amt * PST.crit, left);
+    t.pstunDmg += dmg;
+    if (t.pstunDmg >= cap - 0.01) t.pstun = Math.min(t.pstun, 1e-4);
+    return dmg;
+  }
   if (!o.reaction && !o.noPst) postureHit(t, o.beam ? amt * PST.beamK : o.elem ? PST.shot : PST.other);
   return amt;
 }
@@ -104,7 +116,10 @@ export function postureTick(e, dt, pl) {
 
 // Fin del aturdido: recupera la Postura con un pulso defensivo (empuja a Kromi si está pegado)
 function recover(e, pl) {
-  e.pstun = 0; e.pst = e.pstMax; e.stun = 0; e.dazed = false;
+  // Resistencia progresiva: 1.ª ruptura ×1,0 · 2.ª ×1,25 · 3.ª ×1,5 · tope ×1,75 de la Postura base
+  e.pstBreaks = (e.pstBreaks || 0) + 1;
+  e.pstMax = Math.round((e.pstBase || e.pstMax) * Math.min(PST.growMax, 1 + PST.grow * e.pstBreaks));
+  e.pstun = 0; e.pst = e.pstMax; e.stun = 0; e.dazed = false; e.pstunDmg = 0;
   e.bs = 'walk'; e.bt = 0;
   const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;
   if (!pl.dead && d < 280) { pl.vx += (dx / d) * 460; pl.vy += (dy / d) * 460; }

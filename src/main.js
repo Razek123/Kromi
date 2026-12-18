@@ -31,6 +31,7 @@ import { initShop, openShop, shopOpen } from './shop.js';
 import { totems, initTotems, updateTotems, totemVisible, drawTotem, drawTotemShadow, FRAGMENT_TOTAL } from './lore.js';
 import { initAudio, setSfxOn, setMusicOn, setAudioPaused, beamSound, sfxCoin, sfxTap, sfxFanfare, sfxFragment, sfxDeny } from './audio.js';
 import { puzzles, chests, initPuzzles, updatePuzzles, puzzleVisible, chestVisible, drawPuzzle, drawPuzzleShadow, drawChest, drawChestShadow } from './puzzles.js';
+import { updateOffscreen, drawOffscreen } from './offscreen.js';
 import { updateCompass, drawCompass } from './compass.js';
 import { initGuide, updateGuide } from './guide.js';
 import { playStory } from './story.js';
@@ -526,6 +527,7 @@ function update(dt) {
   let cx = player.x, cy = player.y;
   if (player.aimManual && !camera.room) { cx += player.aimX * 60; cy += player.aimY * 36; }
   updateCamera(cx, cy, dt, player.aimX || 0, player.aimY || 0);
+  updateOffscreen(playing && dungeon.active && !dungeon.busy && !dungeon.cine && !player.dead);   // flechitas de borde
 }
 
 function render() {
@@ -600,7 +602,7 @@ function render() {
   drawNumbers(ctx);
   drawReactionTexts(ctx);
   ctx.restore();
-  if (state === 'play') drawCompass(ctx, time);   // espacio de pantalla
+  if (state === 'play') { drawCompass(ctx, time); drawOffscreen(ctx, time); }   // espacio de pantalla
 
   if (state === 'play') {
     dungeonInfo(hudInfo);

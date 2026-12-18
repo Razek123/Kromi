@@ -1608,3 +1608,24 @@ body.cine #stagemap { display: none; }
 #edgeflash.go { animation: edgeFlash .75s ease-out; }
 @keyframes edgeFlash { 0% { opacity: 0; } 18% { opacity: .85; } 100% { opacity: 0; } }
 .dev-slot { display: contents; }
+
+/* ===================== Controles compactos en las esquinas (pruebas de beta en celular) =====================
+   Centro del stick de disparo: 58u desde la derecha y 56u desde abajo (+ safe-area). Todo el arco cabe en
+   ~160u desde la esquina inferior derecha: el centro de la arena queda libre. En reposo, 65 % de opacidad. */
+#aim { width: calc(var(--u) * 88); height: calc(var(--u) * 88); right: calc(var(--sar) + var(--u) * 14); bottom: calc(var(--sab) + var(--u) * 12); }
+#aim .base { border-width: calc(var(--u) * 3.5); opacity: 1; }
+#aim-knob { width: calc(var(--u) * 54); height: calc(var(--u) * 54); margin: calc(var(--u) * -27) 0 0 calc(var(--u) * -27); }
+#btn-dash { width: calc(var(--u) * 50); height: calc(var(--u) * 50); right: calc(var(--sar) + var(--u) * 109); bottom: calc(var(--sab) + var(--u) * 9); }
+#btn-shield { width: calc(var(--u) * 50); height: calc(var(--u) * 50); right: calc(var(--sar) + var(--u) * 103); bottom: calc(var(--sab) + var(--u) * 71); }
+#btn-rainbow { width: calc(var(--u) * 58); height: calc(var(--u) * 58); right: calc(var(--sar) + var(--u) * 75); bottom: calc(var(--sab) + var(--u) * 131); }
+#btn-rainbow .core { border-width: calc(var(--u) * 3); }
+#btn-rainbow .cd { font-size: calc(var(--u) * 19); }
+#btn-dash .icon, #btn-shield .icon { border-width: calc(var(--u) * 2.5); }
+#pigs { right: calc(var(--sar) + var(--u) * 58); bottom: calc(var(--sab) + var(--u) * 56); }
+#pigs .orb { width: calc(var(--u) * 40); height: calc(var(--u) * 40); left: calc(var(--u) * (var(--ox) - 20)); top: calc(var(--u) * (-1 * var(--oy) - 20)); }
+#joy { width: calc(var(--u) * 100); height: calc(var(--u) * 100); margin: calc(var(--u) * -50) 0 0 calc(var(--u) * -50); border-width: calc(var(--u) * 3.5); }
+#joy-knob { width: calc(var(--u) * 46); height: calc(var(--u) * 46); margin: calc(var(--u) * -23) 0 0 calc(var(--u) * -23); }
+/* Transparencia inteligente: 65 % en reposo; 100 % al tocar o con el Rayo Arcoíris cargado */
+#joy, #aim, #btn-dash, #btn-rainbow, #btn-shield, #pigs .orb { opacity: .65; transition: opacity .15s; }
+#joy.active, #aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active, #pigs .orb.pressed, #pigs .orb.sel { opacity: 1; }
+body.kbm #aim, body.kbm #joy { opacity: 0; }

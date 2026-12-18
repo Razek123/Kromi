@@ -305,7 +305,7 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
-  if (t.pstMax) amt = postureDamage(t, amt, o);   // Postura: desgaste por golpe y +45 % crítico si está aturdido
+  if (t.pstMax) { amt = postureDamage(t, amt, o); if (amt <= 0) return; }   // Postura: desgaste y crítico aturdido (con tope por ventana)
   if (t.type === 'reina') amt *= queenDmgMul(t);
   if (t.qshield > 0) amt = queenShieldAbsorb(t, amt, o);   // Escudo de Cristal de la Reina (×2 con Reacciones)
   if (t.type === 'lord_monocromo') amt = lordAbsorb(t, amt, o);   // Robo de Paleta / interrupción del Colapso

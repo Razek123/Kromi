@@ -108,6 +108,7 @@ function build() {
         <div class="wc-txt"><small class="wc-w"></small><b class="wc-n"></b><span class="wc-i"></span></div>
       </div>
       <div class="wc-mast mast">${[1, 2, 3, 4].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="wc-st"></span></div>
+      <span class="wc-mods"></span>
       <div class="wc-prep"><button class="companion-slot-btn" type="button" aria-label="Elegir compañero"></button><span class="wc-pills"></span></div>
       <button class="wc-go btn-big candy" type="button"><span>¡EXPLORAR!</span></button>
     </div>`;
@@ -284,7 +285,9 @@ function paintCard() {
     b.classList.toggle('on', l === sel); b.classList.toggle('lock', l > mx); b.classList.toggle('won', l <= got);
     if (l === 4) b.classList.toggle('hidden', !nightmareOpen(w));
   }
-  el.card.querySelector('.wc-st').textContent = MASTERY_LV[sel].txt || '';
+  el.card.querySelector('.wc-st').textContent = MASTERY_LV[sel].name || '';
+  el.card.querySelector('.wc-mods').textContent = MASTERY_LV[sel].mods || '';
+  el.card.querySelector('.wc-mods').classList.toggle('hard', sel > 1);
   paintPrep(S.id);
   cardSide(true);
 }

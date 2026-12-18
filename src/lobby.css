@@ -1378,3 +1378,11 @@ body.wmap #lobby { visibility: hidden; }
 .bp-st.on { background: #57D9A3; }
 .bp-st.lock { background: #2E2A47; color: #FFE7A0; border-color: #141224; letter-spacing: 0; }
 .bp-st .ic-lock { width: calc(var(--u) * 10); height: calc(var(--u) * 10); flex: none; color: #FFB82E; }
+
+/* Maestría en la tarjeta de etapa: estrellas + nombre corto en una fila; modificadores en 1 línea debajo */
+.wm-card { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'main go' 'mast mast' 'mods mods' 'prep prep'; width: max(calc(var(--u) * 300), 312px); max-width: 50vw; }
+.wm-card .wc-mast { flex-wrap: nowrap; white-space: nowrap; }
+.wc-st { max-width: none; white-space: nowrap; font-size: calc(var(--u) * 9); font-weight: 900; padding-right: calc(var(--u) * 2); }
+.wc-mods { grid-area: mods; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  font: 800 max(10.5px, calc(var(--u) * 8.5)) / 1.15 system-ui, sans-serif; letter-spacing: -.01em; color: #4A4663; margin-top: calc(var(--u) * -1); max-width: 100%; }
+.wc-mods.hard { color: #8A2342; }

@@ -31,6 +31,20 @@ export function setBossPair(boss) { camera.pair = boss || null; }
 // borde a borde con escala «cover» real + 4 % de overscan. Sin reserva para el HUD: el HUD flota encima.
 const OVERSCAN = 1.04;
 export const coverZoom = (r = camera.room) => Math.max(view.w / (r.x1 - r.x0), view.h / (r.y1 - r.y0)) * OVERSCAN;
+// Zoom táctico de las arenas abiertas: acerca el cover para que Kromi, enemigos y proyectiles se lean bien.
+// 1,35 en pantallas muy bajas (≤ 330 px CSS de alto) · 1,38 en celulares (360–500 px) · 1,42 en grandes (≥ 700 px).
+export const TACTICAL_ZOOM = { min: 1.35, mid: 1.38, max: 1.42 };
+export function tacticalZoom() {
+  const h = view.cssH || 390, Z = TACTICAL_ZOOM;
+  if (h <= 330) return Z.min;
+  if (h < 360) return Z.min + (Z.mid - Z.min) * (h - 330) / 30;
+  if (h <= 500) return Z.mid;
+  if (h < 700) return Z.mid + (Z.max - Z.mid) * (h - 500) / 200;
+  return Z.max;
+}
+export const arenaZoom = (r = camera.room) => coverZoom(r) * tacticalZoom();
+const LOOK_AHEAD = 24;   // px de mundo hacia donde apunta Kromi
+const FOLLOW_K = 7.5;    // seguimiento suave: 1 − e^(−7,5·dt)
 // Centro clampeado: el rectángulo visible [x ± halfW] × [y ± halfH] nunca sale de [x0, x1] × [y0, y1]
 function clampIn(r, x, y, z) {
   const hw = view.w / 2 / z, hh = view.h / 2 / z;
@@ -38,20 +52,14 @@ function clampIn(r, x, y, z) {
 }
 function roomFit() {
   const r = camera.room;
-  if (r.cover) return coverZoom(r);
+  if (r.cover) return arenaZoom(r);
   return Math.min(1, (view.w - SIDE * 2) / (r.x1 - r.x0), (view.h - TOP_HUD - BOT) / (r.y1 - r.y0));
 }
 // Centro de pantalla en coordenadas del mundo. Cover: el centro del panorama; si el claro no cabe entero en
 // un eje (pantallas 4:3), en ese eje sigue a Kromi (tx, ty) — siempre dentro del panorama.
 function roomCenter(z = roomFit(), tx = null, ty = null) {
   const r = camera.room;
-  if (r.cover) {
-    const W = r.walk, hw = view.w / 2 / z, hh = view.h / 2 / z;
-    let x = (r.x0 + r.x1) / 2, y = (r.y0 + r.y1) / 2;
-    if (W && tx != null && W.x1 - W.x0 > hw * 2) x = tx;
-    if (W && ty != null && W.y1 - W.y0 > hh * 2) y = ty;
-    return clampIn(r, x, y, z);
-  }
+  if (r.cover) return clampIn(r, tx ?? (r.x0 + r.x1) / 2, ty ?? (r.y0 + r.y1) / 2, z);   // sigue a Kromi
   return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 - (TOP_HUD - BOT) / 2 / z };
 }
 
@@ -61,18 +69,16 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
   const f = camera.focus;
   let k = f ? 4.2 : 7;
   const cov = camera.room?.cover ? camera.room : null;
-  if (f) { tx = f.x; ty = f.y; if (cov) camera.zoomT = Math.max(camera.zoomT, coverZoom(cov)); }
+  if (f) { tx = f.x; ty = f.y; if (cov) camera.zoomT = Math.max(camera.zoomT, arenaZoom(cov)); }
   else if (cov) {
-    // Arena abierta: cover fijo; en duelos, zoom Jefe + Kromi (máx. +22 %) siempre dentro del panorama
-    const base = coverZoom(cov);
-    let z = base, c = roomCenter(base, tx, ty);
+    // Arena abierta: zoom táctico sobre el cover y seguimiento suave a Kromi con un leve adelanto hacia
+    // donde apunta; en duelos el centro se corre un poco hacia el Jefe. Siempre dentro del panorama.
+    const z = arenaZoom(cov);
+    let x = tx + aimX * LOOK_AHEAD, y = ty + aimY * LOOK_AHEAD;
     const B = camera.pair;
-    if (B && B.alive) {
-      const pad = 230, bx0 = Math.min(tx, B.x) - pad, bx1 = Math.max(tx, B.x) + pad, by0 = Math.min(ty, B.y) - pad - 60, by1 = Math.max(ty, B.y) + pad;
-      const zz = Math.min(base * 1.22, view.w / (bx1 - bx0), view.h / (by1 - by0));
-      if (zz > base) { z = zz; c = clampIn(cov, (bx0 + bx1) / 2, (by0 + by1) / 2, z); }
-    }
-    camera.zoomT = z; tx = c.x; ty = c.y; k = 3.2;
+    if (B && B.alive) { x += (B.x - tx) * 0.3; y += (B.y - ty) * 0.3; }
+    const c = clampIn(cov, x, y, z);
+    camera.zoomT = z; tx = c.x; ty = c.y; k = FOLLOW_K;
   }
   else if (camera.room) {
     const fit = roomFit();
@@ -98,7 +104,7 @@ export function updateCamera(tx, ty, dt, aimX = 0, aimY = 0) {
   camera.y = damp(camera.y, ty, k, dt);
   camera.zoom = Math.abs(camera.zoomT - camera.zoom) < 0.001 ? camera.zoomT : damp(camera.zoom, camera.zoomT, 4.5, dt);
   if (cov) {   // nunca por debajo del cover y el encuadre jamás sale del panorama (ni durante cinemáticas)
-    camera.zoom = Math.max(camera.zoom, coverZoom(cov));
+    camera.zoom = Math.max(camera.zoom, coverZoom(cov));   // (el zoom táctico ya está por encima del cover)
     const c = clampIn(cov, camera.x, camera.y, camera.zoom);
     camera.x = c.x; camera.y = c.y;
   }

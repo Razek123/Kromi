@@ -32,6 +32,16 @@ export const MASTERY_LV = [
   // v1.0 — Modo Pesadilla (opcional): se abre en cada mundo con su ★★★ y tras vencer a Lord Monocromo
   { stars: '★★★★', enemy: 1.95, reward: 2, txt: 'Pesadilla · +95 % vida · +55 % daño · ×2 Esencia/XP', nightmare: true, ...lvScale(4) },
 ];
+// Tarjeta de etapa del Mapa: nombre corto (dentro de la pastilla) y resumen de 1 línea (debajo), con los
+// valores reales de MASTERY_SCALE y de la recompensa
+const pct = (k) => `+${Math.round((k - 1) * 100)}%`;
+['', 'Normal', 'Difícil', 'Maestro', 'Pesadilla'].forEach((name, l) => {
+  const M = MASTERY_LV[l];
+  if (!M) return;
+  M.name = name;
+  M.mods = l === 1 ? 'Dificultad estándar'
+    : `${pct(M.hpMul)} Vida · ${pct(M.dmgMul)} Daño · Vel. ${'+'.repeat(l - 1)} · ${pct(M.reward)} Esencia/XP`;
+});
 export const MASTERY_WORLDS = {
   pradera: { name: 'Pradera Prisma', boss: 'El Tintero Mayor', win: 'boss' },
   jardin: { name: 'Jardín de Cristal', boss: 'la Reina de Cristal', win: 'garden' },
