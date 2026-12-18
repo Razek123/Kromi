@@ -41,6 +41,9 @@ export function devPanelHtml() {
     <div class="row"><button type="button" class="alt" data-dev="mast" data-l="2">REACCIONES DE ALQUIMIA A NV. 2</button><button type="button" class="alt" data-dev="mast" data-l="3">REACCIONES DE ALQUIMIA A NV. 3</button></div>
     <div class="row"><b class="lbl">SALTAR AL DUELO DE JEFE:</b><button type="button" data-dev="duel" data-s="1-3">M1 · TINTERO</button><button type="button" data-dev="duel" data-s="2-3">M2 · REINA</button><button type="button" data-dev="duel" data-s="3-3">M3 · LORD</button></div>
     <div class="row"><button type="button" class="alt" data-dev="spectrum">ABISMO · OLEADA 4 CON ESPECTRO TOTAL GARANTIZADO</button></div>
+    <b class="lbl">— v1.0 BLOQUE A · JEFE SECRETO Y ASALTO DE JEFES —</b>
+    <div class="row"><button type="button" data-dev="lz" data-h="1">LIENZO CERO · DIRECTO</button><button type="button" data-dev="lz" data-h="0.44">LIENZO · FASE 2</button><button type="button" data-dev="lz" data-h="0.28">LIENZO · TORBELLINO</button></div>
+    <div class="row"><button type="button" data-dev="rush">ASALTO DE JEFES COMPLETO</button><button type="button" data-dev="ab20">ABISMO · OLEADA 20 (LIENZO)</button><button type="button" class="alt" data-dev="seals">+5 SELLOS DEL LIENZO</button></div>
     <div class="row"><b class="lbl">SALTAR AL MINI-JEFE:</b><button type="button" data-dev="duel" data-s="1-1">1-1 · BRUTO</button><button type="button" data-dev="duel" data-s="2-1">2-1 · PRISMATO</button><button type="button" data-dev="duel" data-s="3-1">3-1 · CENTINELA</button></div>
   </div>`;
 }
@@ -114,6 +117,11 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
       // En el Abismo la carta sale al subir de nivel de Incursión: se deja 1 subida pendiente y se despeja la oleada 4
       const t0 = Date.now(), iv = setInterval(() => { player.hp = player.maxHp; if (devClearRoom()) { runXp.pending = Math.max(1, runXp.pending); clearInterval(iv); } else if (Date.now() - t0 > 15000) clearInterval(iv); }, 300);
     },
+    // Lienzo Cero: última ronda del Asalto de Jefes (las carreras DEV no marcan récord)
+    lz: (b) => go('bossrush', { dev: { round: 3, ...(+b.dataset.h < 1 ? { lienzoHp: +b.dataset.h } : {}) } }),
+    rush: () => go('bossrush', { dev: { round: 0 } }),
+    ab20: () => go('abyss', { dev: { room: 19 } }),
+    seals: () => { save.bossDrops.seals = Math.max(save.bossDrops.seals, 5); writeSave(); refresh(); toast('DEV', '5 Sellos del Lienzo: reclama a Kromi Lienzo Cero en el Vestidor.'); },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
   for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(b); };
@@ -128,7 +136,7 @@ export function initDevChip(inPlay = () => true, paused = () => false) {
   chip = document.createElement('div');
   chip.id = 'dev-chip';
   chip.className = 'hidden';
-  chip.innerHTML = `<b>DEV</b><button type="button" data-c="ulti">${svgIcon('rainbow')} ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">${svgIcon('heart')} VIDA</button><button type="button" data-c="doors">${svgIcon('door')} PUERTAS</button><button type="button" data-c="spec">${svgIcon('spectrum')} 5 COLORES</button>`;
+  chip.innerHTML = `<b>DEV</b><button type="button" data-c="ulti">${svgIcon('rainbow')} ULTI</button><button type="button" data-c="lord">JEFE −15 %</button><button type="button" data-c="hp">${svgIcon('heart')} VIDA</button><button type="button" data-c="doors">${svgIcon('door')} PUERTAS</button><button type="button" data-c="spec">${svgIcon('spectrum')} 5 COLORES</button>`;
   chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 8 + env(safe-area-inset-top))';
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -140,7 +148,7 @@ export function initDevChip(inPlay = () => true, paused = () => false) {
     if (c === 'spec') spectrumOn();   // Espectro Total al instante (cualquier modo, solo DEV)
     if (c === 'doors') devClearRoom();   // despeja la sala: Puertas de Ruta (etapas) o portales
     if (c === 'lord') {
-      const l = enemies.find((q) => q.alive && q.type === 'lord_monocromo');
+      const l = enemies.find((q) => q.alive && (q.type === 'lord_monocromo' || q.type === 'lienzo_cero'));
       if (l) { l.invul = false; damageEnemy(l, l.max * 0.15, 0, 1, { quiet: true }); }
     }
   };

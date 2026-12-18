@@ -687,6 +687,20 @@ button#ess { padding: calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 7);
 #victory .loot { display: flex; align-items: center; gap: calc(var(--u) * 8); font: 800 calc(var(--u) * 16) system-ui, sans-serif; }
 #victory .loot img { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
 #victory .shop { background: #57D9A3; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #2FA86F; }
+#victory .vnote { font: 900 calc(var(--u) * 13) system-ui, sans-serif; color: #5B4A8A; letter-spacing: .03em; }
+#victory .vnote b { color: #9B5DE5; font-variant-numeric: tabular-nums; }
+#victory .vkromi { width: calc(var(--u) * 120); height: calc(var(--u) * 120); object-fit: contain; flex: none; align-self: center; filter: drop-shadow(0 calc(var(--u) * 4) 0 rgba(11,10,20,.5)); animation: popIn .6s var(--elastic); }
+#victory .vkromi.hidden { display: none; }
+/* Asalto de Jefes: cronómetro arriba al centro */
+#rush-timer { position: fixed; z-index: 30; top: calc(var(--u) * 8 + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 3) calc(var(--u) * 4); background: #1B1830; border: calc(var(--u) * 2) solid #0B0A14; border-radius: calc(var(--u) * 14); color: #fff; pointer-events: none;
+  font: 900 calc(var(--u) * 11) / 1 system-ui, sans-serif; box-shadow: 0 calc(var(--u) * 3) 0 #0B0A14; }
+#rush-timer.hidden { display: none; }
+#rush-timer .ri { width: calc(var(--u) * 22); height: calc(var(--u) * 22); display: grid; place-items: center; }
+#rush-timer .ri img, #rush-timer .ri svg { width: 100%; height: 100%; object-fit: contain; }
+#rush-timer .rr { color: #FFB82E; letter-spacing: .06em; }
+#rush-timer .rc { font-variant-numeric: tabular-nums; font-size: calc(var(--u) * 14); min-width: calc(var(--u) * 64); }
+body.bossfight #rush-timer { top: calc(var(--u) * 50 + env(safe-area-inset-top)); }
 #victory .map { background: #29C5F6; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #1A93BE; }
 
 /* ---------- Sprint 4: jefe, dash, mundo completado, guía, puzles ---------- */
@@ -1414,6 +1428,10 @@ button.btn-big.share-run.hidden { display: none; }
 #bossbar .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
 #bossbar .name { margin: 0; font: 900 calc(var(--u) * 11.5) / 1 system-ui, sans-serif; color: #FFB82E; letter-spacing: .08em; text-align: left; -webkit-text-stroke-width: 0; text-shadow: 0 calc(var(--u) * 1.5) 0 #0B0A14; overflow: hidden; text-overflow: ellipsis; }
 #bossbar.p2 .name { color: #FF6B8A; }
+/* Lienzo Cero: color absorbido (inmune) bajo el nombre */
+#bossbar .imm { align-self: flex-start; font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #0B0A14;
+  background: var(--ic, #E9E4FF); border: calc(var(--u) * 1.5) solid #0B0A14; border-radius: calc(var(--u) * 6); padding: calc(var(--u) * 2) calc(var(--u) * 6); animation: beat .9s ease-in-out infinite; }
+#bossbar .imm.hidden { display: none; }
 #bossbar .bar { flex: none; height: calc(var(--u) * 11); border-width: calc(var(--u) * 2); border-color: #0B0A14; background: #2A2640; border-radius: calc(var(--u) * 6); }
 #bossbar .ghost { background: linear-gradient(180deg, #FFFFFF, #FFE08A); }
 #bossbar .fill { background: linear-gradient(90deg, #E0304F, #FF6B3D 70%, #FFB82E); border-top: calc(var(--u) * 3) solid rgba(255, 255, 255, .35); }

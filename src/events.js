@@ -77,7 +77,15 @@ export function resolveRest(id) {
     sfxHeal();
     return {};
   }
-  if (id === 'obsidian_card') {   // Carta Maldita de Obsidiana: carta Prismática a cambio de vida máxima
+  if (id === 'rush_heal') {   // Asalto de Jefes: curación del 40 %
+    const heal = Math.round(player.maxHp * E.heal);
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    burst(player.x, player.y - player.r, '#4AE3B5', 14, 220, { size: 5, up: 90 });
+    shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
+    sfxHeal();
+    return {};
+  }
+  if (id === 'obsidian_card' || id === 'rush_risk') {   // Carta Maldita de Obsidiana: carta Prismática a cambio de vida máxima
     const cost = Math.round(player.maxHp * E.hpCost);
     player.maxHp = Math.max(40, player.maxHp - cost);
     player.hp = Math.min(player.hp, player.maxHp);

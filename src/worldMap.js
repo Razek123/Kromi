@@ -8,7 +8,9 @@
 // <button> en captura y dispara click() al instante, así que un listener de pointerdown en un botón nunca llega.
 // Kromi se dibuja en un canvas fijo del tamaño de la pantalla (no del mapa entero): poca memoria y 60 FPS.
 import { STAGES, STAGE_IDS, NODE_POS, PATH_BEND, PATH_VIA, LANDMARKS, MAP_ASPECT, WORLDS, stageById, stageIndex } from './data/stages.js';
-import { WORLD_MAP_URL, ADV_ICON, imgOr, hasFluid } from './assets.js';
+import { WORLD_MAP_URL, ADV_ICON, imgOr, hasFluid, PROP_IMG } from './assets.js';
+import { rushButtonHtml, rushUnlocked, rushBestTxt } from './bossRush.js';
+import { openLeaderboard } from './leaderboard.js';
 import { drawKromi, makeKromiState } from './render/kromi.js';
 import { animate } from './animator.js';
 import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
@@ -104,7 +106,8 @@ function build() {
     <div class="wm-top">
       <button class="wm-btn home" type="button"><span class="wb-ic">${PORTAL_BACK}</span><b>SANTUARIO</b></button>
       <b class="wm-title toon-text">MAPA DE CROMALIA</b>
-      <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button>
+      <span class="wm-right">${rushButtonHtml('wm-btn')}<button class="wm-btn lbk" type="button" aria-label="Ranking semanal del Abismo">${imgOr(PROP_IMG.trophy, svgIcon('trophy'))}</button>
+      <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button></span>
     </div>
     <div class="wm-modal hidden"><div class="wm-card" role="dialog" aria-modal="true">
       <button class="wc-x" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
@@ -156,6 +159,11 @@ function build() {
     if (!save.boss) { sfxDeny(); showToast('@lock ABISMO INFINITO', 'Vence a El Tintero Mayor (etapa 1-3) para abrirlo.', 2.6); return; }
     sfxTap(); M.hooks.onAbyss?.(center());
   };
+  root.querySelector('.rush-btn').onclick = () => {
+    if (!rushUnlocked()) { sfxDeny(); showToast('@lock ASALTO DE JEFES', 'Vence a Lord Monocromo (etapa 3-3) para abrirlo.', 2.6); return; }
+    sfxTap(); M.hooks.onRush?.(center());
+  };
+  root.querySelector('.lbk').onclick = () => { sfxTap(); openLeaderboard(); };
   for (const b of el.card.querySelectorAll('.mst')) b.onclick = () => {
     const S = stageById(M.sel), w = WORLDS[S.world].mastery, l = +b.dataset.l;
     if (!setLevel(w, l)) { sfxDeny(); showToast('@lock MAESTRÍA ' + MASTERY_LV[l].stars, `Vence al Jefe de ${WORLDS[S.world].name} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6); return; }
@@ -329,6 +337,9 @@ function paint() {
   const ab = root.querySelector('.abyss');
   ab.classList.toggle('locked', !save.boss);
   ab.querySelector('.wb-rec').innerHTML = !save.boss ? `${LOCK}Vence al Tintero` : save.abyssBest ? `Récord: Ol. ${save.abyssBest}` : 'Oleadas sin fin';
+  const rb = root.querySelector('.rush-btn');
+  rb.classList.toggle('lk', !rushUnlocked());
+  rb.querySelector('small').innerHTML = rushUnlocked() ? `Récord ${rushBestTxt()}` : `${LOCK}Vence a Lord (3-3)`;
   paintCard();
 }
 function paintCard() {

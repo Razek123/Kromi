@@ -102,6 +102,13 @@ const defaults = () => ({
   parries: 0,         // Parries con Dash (Maestría de Parry: 10 para la preparación de 2-3)
   companion: '',      // Compañero Activo equipado ('' = ninguno; id de NPC_IDS ya rescatado)
   alchMastery: Object.fromEntries(ALCH_ALL.map((k) => [k, 0])),   // detonaciones por Reacción (Maestría Nv. 1→2→3)
+  // ---- Kromi v1.0 (lanzamiento oficial) ----
+  bossDrops: { ink: 0, prism: 0, obsidian: 0, seals: 0, claimed: [] },   // Botín de Jefes (bossDrops.js)
+  rush: { best: 0, wins: 0, runs: 0 },   // Asalto de Jefes: mejor tiempo en centésimas (0 = sin récord)
+  lienzo: false,      // Lienzo Cero vencido al menos una vez (insignia [RETADOR], Bestiario, Final Secreto)
+  lb: { week: '', best: 0, wave: 0 },   // Ranking semanal del Abismo: mejor puntaje subido esta semana ISO
+  founderV1: false,   // beneficios de Fundador ya entregados al entrar a la v1.0 (founders.js)
+  skipTut: false,     // Fundadores: opción «Saltar Tutorial» en el Santuario
 });
 
 export const save = defaults();
@@ -200,7 +207,7 @@ export function loadSave() {
   const veteran = fought || save.purified.length > 0 || save.essence > 0;
   save.tutorialDone = typeof raw.tutorialDone === 'boolean' ? raw.tutorialDone : veteran;
   save.lobbyTour = typeof raw.lobbyTour === 'boolean' ? raw.lobbyTour : veteran;
-  save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta', 'verdadero'].includes(k));
+  save.endings = strs(raw.endings).filter((k) => ['luz', 'alquimia', 'tinta', 'verdadero', 'lienzo'].includes(k));
   // Beta Final · Fundadores
   save.unlockedSkins = strs(raw.unlockedSkins).filter((k) => k === 'skin_proto' || k === 'skin_prisma01');
   save.founderCloudPending = raw.founderCloudPending === true;
@@ -241,7 +248,16 @@ export function loadSave() {
   save.tryW3 = raw.tryW3 === true;
   save.monocromo = !!raw.monocromo;
   save.trueEnding = !!raw.trueEnding || save.monocromo;
-  save.titles = strs(raw.titles).filter((t) => ['arquitecto'].includes(t));
+  save.titles = strs(raw.titles).filter((t) => ['arquitecto', 'domador', 'cristalero', 'rompeobsidiana', 'retador', 'fundador'].includes(t));
+  // Kromi v1.0: Botín de Jefes, Asalto de Jefes, Lienzo Cero, Ranking semanal y Fundadores
+  const bd = raw.bossDrops && typeof raw.bossDrops === 'object' ? raw.bossDrops : {};
+  save.bossDrops = { ink: int(bd.ink, 0, 999), prism: int(bd.prism, 0, 999), obsidian: int(bd.obsidian, 0, 999), seals: int(bd.seals, 0, 999),
+    claimed: strs(bd.claimed).filter((k) => ['ink', 'prism', 'obsidian', 'seals'].includes(k)) };
+  save.rush = { best: int(raw.rush?.best, 0, 1e8), wins: int(raw.rush?.wins, 0, 1e6), runs: int(raw.rush?.runs, 0, 1e7) };
+  save.lienzo = raw.lienzo === true;
+  save.lb = { week: typeof raw.lb?.week === 'string' && /^\d{4}-W\d{2}$/.test(raw.lb.week) ? raw.lb.week : '', best: int(raw.lb?.best, 0, 1e9), wave: int(raw.lb?.wave, 0, 1e5) };
+  save.founderV1 = raw.founderV1 === true;
+  save.skipTut = raw.skipTut === true;
   save.mastery = { pradera: Math.max(int(ma.pradera, 0, 4), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 4), save.reina ? 1 : 0), fortaleza: Math.max(int(ma.fortaleza, 0, 4), save.monocromo ? 1 : 0) };
   const ms = raw.masterySel && typeof raw.masterySel === 'object' ? raw.masterySel : {};
   save.masterySel = { pradera: int(ms.pradera, 1, 4), jardin: int(ms.jardin, 1, 4), fortaleza: int(ms.fortaleza, 1, 4) };

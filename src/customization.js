@@ -43,7 +43,7 @@ export function locked(kind, id) {
   const it = itemOf(kind, id);
   if (!it) return true;
   if (kind === 'trail') return true;   // las Estelas se ganan en el Pase o en el Paquete de Bienvenida
-  return !it.gems && (!!it.season || !!it.reward || !!it.pack || !!it.goal || !!it.founder);
+  return !it.gems && (!!it.season || !!it.reward || !!it.pack || !!it.goal || !!it.founder || !!it.drop);
 }
 export const seasonLock = (kind, id) => (!owned(kind, id) ? itemOf(kind, id)?.season || null : null);
 // Texto del requisito de algo bloqueado
@@ -52,6 +52,7 @@ export function lockHint(kind, id) {
   if (!it) return '';
   if (it.founder === 'link') return 'Fundador · vincula tu correo en la Bóveda';
   if (it.founder === 'monocromo') return 'Fundador · vence a Lord Monocromo en la Beta';
+  if (it.drop === 'seals') return 'Reúne 5 Sellos del Lienzo · Asalto de Jefes';
   if (it.pack === 'welcome' && !it.season) return 'Paquete de Bienvenida · Tienda Prisma';
   if (it.reward === 'monocromo') return 'Vence a Lord Monocromo (Mundo 3)' + (it.gems ? ` o ${it.gems} Gemas` : '');
   if (it.season) return `Pase de Temporada · Nivel ${it.season.lv}${it.season.lane === 'prem' ? ' Premium' : ''}`;

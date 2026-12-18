@@ -106,7 +106,7 @@ export const EANIM = {
   defeat: 0.45, fade: 0.2,    // salpicadura + charco, y luego se desvanece
   boss: { melt: 0.35, hold: 1.5, fade: 0.3 },   // Tintero: se derrite y deja el charquito con corona
 };
-const BOSSY = new Set(['tintero', 'reina', 'lord_monocromo', 'centinela']);
+const BOSSY = new Set(['tintero', 'reina', 'lord_monocromo', 'centinela', 'lienzo_cero']);
 export const enemyDieTime = (type) => (BOSSY.has(type) ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
 
 export function makeEnemyAnim(a = {}) {
@@ -137,6 +137,7 @@ export function animateEnemy(e, dt, kingTell = 1) {
   if (e.type === 'tintero') { bossPose(e, a, loop); return; }
   if (e.type === 'reina') { queenPose(e, a, loop); return; }
   if (e.type === 'lord_monocromo') { lordPose(e, a, loop); return; }
+  if (e.type === 'lienzo_cero') return;   // cuadros propios (bosses/lienzoCero.js)
   if (e.T.w3) { w3Pose(e, a, loop); return; }
   if (e.stun > 0) return pose(a, 'hurt', 1);
   if (e.tell > 0) return pose(a, 'attack', tellFrame(e.tell, e.tellDur));

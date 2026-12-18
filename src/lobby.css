@@ -1439,3 +1439,61 @@ body.wmap #lobby { visibility: hidden; }
 #worldmap .wm-bg { display: none; }
 #worldmap .wm-map { border-radius: 0; box-shadow: none; }
 #worldmap.wm-pan .wm-scroll { cursor: grab; }
+
+/* ---------- v1.0 Bloque A: ASALTO DE JEFES · RANKING SEMANAL · TROFEOS DE JEFE ---------- */
+/* Santuario: Asalto de Jefes a lo ancho, bajo Pradera/Abismo (tarjetas algo más bajas para que quepa) */
+.lb-home .modes .mode { height: calc(var(--u) * 54); }
+.lb-home .modes .mode[data-m="adventure"] { height: calc(var(--u) * 66); }
+.lb-home .modes .mode[data-m="bossrush"] { grid-column: span 2; height: calc(var(--u) * 46); }
+.mode[data-m="bossrush"] { background: linear-gradient(115deg, #2A1B54 0 55%, #5B3FA0 55%) !important; }
+.mode[data-m="bossrush"] .pic img { max-width: 70%; }
+.lb-home .playrow { display: flex; gap: calc(var(--u) * 8); align-items: stretch; pointer-events: auto; }
+.lb-home .playrow .play { flex: 1; }
+.lb-home .lbk { width: calc(var(--u) * 62); flex: none; border-radius: calc(var(--u) * 16); background: #3B2D54; color: #FFD23F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 2);
+  border-width: calc(var(--u) * 3) !important; box-shadow: 0 calc(var(--u) * 5) 0 var(--out) !important; padding: calc(var(--u) * 3); }
+.lb-home .lbk img, .lb-home .lbk svg { width: calc(var(--u) * 32); height: calc(var(--u) * 32); object-fit: contain; }
+.lb-home .lbk small { font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; letter-spacing: .06em; }
+
+/* Mapa de Cromalia: Asalto + Ranking junto al Abismo */
+.wm-right { display: flex; align-items: center; gap: calc(var(--u) * 6); }
+.wm-btn.rush-btn { background: linear-gradient(180deg, #5B3FA0 0 74%, #3E2878 74%); color: #FFF8E7; border-color: #1E1340; box-shadow: 0 calc(var(--u) * 4) 0 #1E1340; padding: calc(var(--u) * 3) calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 3); }
+.rush-btn { display: flex; align-items: center; gap: calc(var(--u) * 5); }
+.rush-btn .ri { width: calc(var(--u) * 30); height: calc(var(--u) * 30); display: grid; place-items: center; flex: none; }
+.rush-btn .ri img, .rush-btn .ri svg { width: 100%; height: 100%; object-fit: contain; }
+.rush-btn .rt { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 2); }
+.rush-btn .rt small { font: 800 calc(var(--u) * 8) / 1 system-ui, sans-serif; opacity: .9; display: flex; align-items: center; gap: calc(var(--u) * 2); font-variant-numeric: tabular-nums; }
+.rush-btn .rt small svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); }
+.rush-btn.lk .ri { filter: grayscale(.8) brightness(.75); }
+.wm-btn.lbk { padding: calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 4); background: #3B2D54; border-color: #120B24; box-shadow: 0 calc(var(--u) * 4) 0 #120B24; }
+.wm-btn.lbk img, .wm-btn.lbk svg { width: calc(var(--u) * 30); height: calc(var(--u) * 30); object-fit: contain; color: #FFD23F; }
+
+/* Ranking semanal del Abismo */
+#lboard { z-index: 26; }
+#lboard .panel { width: min(94vw, calc(var(--u) * 560)); max-height: calc(100vh - var(--u) * 30); }
+#lboard .head { gap: calc(var(--u) * 8); }
+#lboard .lbt { width: calc(var(--u) * 40); height: calc(var(--u) * 40); flex: none; display: grid; place-items: center; color: #FFB82E; }
+#lboard .lbt img, #lboard .lbt svg { width: 100%; height: 100%; object-fit: contain; }
+#lboard .ttl { font-size: calc(var(--u) * 22); flex: 1; padding: 0; }
+#lboard .wk { font: 800 calc(var(--u) * 9) / 1.2 system-ui, sans-serif; color: #6B6585; }
+#lboard .body { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; display: flex; flex-direction: column; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 60); max-height: calc(var(--u) * 210); }
+#lboard .count { font: 800 calc(var(--u) * 11) / 1.3 system-ui, sans-serif; color: #6B6585; text-align: center; padding: calc(var(--u) * 14) 0; }
+.lrow { display: grid; grid-template-columns: calc(var(--u) * 28) 1fr auto calc(var(--u) * 80); align-items: center; gap: calc(var(--u) * 8);
+  padding: calc(var(--u) * 5) calc(var(--u) * 10); border-radius: calc(var(--u) * 12); background: #fff; border: calc(var(--u) * 2) solid #E2DAF5; font: 800 calc(var(--u) * 10.5) / 1.1 system-ui, sans-serif; }
+.lrow .pos { font-size: calc(var(--u) * 13); text-align: center; color: #6B6585; }
+.lrow.p1 .pos { color: #E0A400; } .lrow.p2 .pos { color: #8E99B3; } .lrow.p3 .pos { color: #C0773A; }
+.lrow.p1 { border-color: #FFD23F; }
+.lrow.me { background: #EFE6FF; border-color: #9B5DE5; }
+.lrow .who { display: flex; align-items: center; gap: calc(var(--u) * 4); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lrow .wv { color: #6B6585; font-size: calc(var(--u) * 9.5); }
+.lrow .wv b { color: var(--out); }
+.lrow .sc { text-align: right; font-variant-numeric: tabular-nums; color: #9B5DE5; }
+.bdg { font: 900 calc(var(--u) * 7) / 1 system-ui, sans-serif; font-style: normal; padding: calc(var(--u) * 2) calc(var(--u) * 5); border-radius: 999px; letter-spacing: .05em; flex: none; }
+.bdg.f { background: #FFD23F; color: #4A2D00; }
+.bdg.c { background: #2A1B54; color: #E9E4FF; }
+#lboard .mine { display: flex; flex-direction: column; gap: calc(var(--u) * 4); font: 800 calc(var(--u) * 9.5) / 1.2 system-ui, sans-serif; color: #6B6585; border-top: calc(var(--u) * 2) dashed #E2DAF5; padding-top: calc(var(--u) * 8); }
+#lboard .mine:empty { display: none; }
+
+/* Vestidor: progreso de botín de jefe (Sellos del Lienzo) */
+.wardrobe .drop-prog { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 800 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: #fff; }
+.wardrobe .drop-prog .bar { flex: 1; height: calc(var(--u) * 8); border-radius: 999px; background: rgba(35, 33, 54, .45); overflow: hidden; border: calc(var(--u) * 1.5) solid var(--out); }
+.wardrobe .drop-prog .bar i { display: block; height: 100%; background: linear-gradient(90deg, #B57BFF, #E9E4FF); }

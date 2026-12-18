@@ -10,6 +10,8 @@
     "optimize": "node scripts/optimize-assets.mjs",
     "slice-kromi": "node scripts/slice-kromi.mjs",
     "slice-pedestals": "node scripts/slice-pedestals.mjs",
+    "slice-v1-assets": "node scripts/slice-v1-assets.mjs",
+    "prepare-v1-migration": "node scripts/prepare-v1-migration.mjs",
     "slice-enemies": "node scripts/slice-enemies.mjs",
     "slice-overhaul": "node scripts/slice-overhaul.mjs",
     "slice-world2": "node scripts/slice-world2-and-final.mjs",

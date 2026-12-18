@@ -21,7 +21,9 @@ import { cutVacuum } from './boss.js';
 
 const GOLD = '#FFB82E', GOLD_L = '#FFE08A';
 // Postura máxima por jefe (Tintero +35 % tras las pruebas de beta: ya no cae en 2–3 rupturas rápidas)
-export const PST_MAX = { tintero: 135, reina: 120, lord_monocromo: 140 };
+export const PST_MAX = { tintero: 135, reina: 120, lord_monocromo: 140, lienzo_cero: 165 };
+// Anti-abuso por jefe (Lienzo Cero: tope de daño aturdido 22 % y +30 % de Postura máx. tras cada ruptura)
+const STUN_CAP = { lienzo_cero: 0.22 }, GROW = { lienzo_cero: [0.30, 2.5] };
 const LONG_STATES = new Set(['intro', 'roar', 'collapse', 'phase', 'transition', 'slamAir']);
 export const PST = {
   stun: 3, crit: 1.45, idle: 2.6, regen: 4,
@@ -72,7 +74,7 @@ export function postureDamage(t, amt, o) {
     // Crítico mientras está aturdido, con tope de daño por ventana: al llegar al 28 % de su vida máxima
     // el jefe se recupera en el siguiente cuadro (pulso de retroceso suave) y retoma su patrón
     o.crit = true; o.numColor = GOLD_L;
-    const cap = (t.max || 0) * PST.stunHpCap, left = Math.max(0, cap - t.pstunDmg);
+    const cap = (t.max || 0) * (STUN_CAP[t.type] ?? PST.stunHpCap), left = Math.max(0, cap - t.pstunDmg);
     const dmg = Math.min(amt * PST.crit, left);
     t.pstunDmg += dmg;
     if (t.pstunDmg >= cap - 0.01) t.pstun = Math.min(t.pstun, 1e-4);
@@ -118,7 +120,8 @@ export function postureTick(e, dt, pl) {
 function recover(e, pl) {
   // Resistencia progresiva: 1.ª ruptura ×1,0 · 2.ª ×1,25 · 3.ª ×1,5 · tope ×1,75 de la Postura base
   e.pstBreaks = (e.pstBreaks || 0) + 1;
-  e.pstMax = Math.round((e.pstBase || e.pstMax) * Math.min(PST.growMax, 1 + PST.grow * e.pstBreaks));
+  const [gk, gm] = GROW[e.type] || [PST.grow, PST.growMax];
+  e.pstMax = Math.round((e.pstBase || e.pstMax) * Math.min(gm, 1 + gk * e.pstBreaks));
   e.pstun = 0; e.pst = e.pstMax; e.stun = 0; e.dazed = false; e.pstunDmg = 0;
   e.bs = 'walk'; e.bt = 0;
   const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;

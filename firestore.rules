@@ -172,6 +172,24 @@ service cloud.firestore {
       allow list: if false;
     }
 
+    // ---------- Kromi v1.0 · Ranking semanal del Abismo ----------
+    // abyss_weekly_leaderboard/{YYYY-Www}/entries/{uid}: cada quien escribe solo su fila y solo para mejorar
+    match /abyss_weekly_leaderboard/{weekId}/entries/{uid} {
+      function lbValid() {
+        let d = request.resource.data;
+        return weekId.matches('^[0-9]{4}-W[0-9]{2}$')
+          && d.keys().hasOnly(['uid', 'username', 'wave', 'score', 'founder', 'challenger', 'updatedAt'])
+          && d.uid == uid && d.username is string && d.username.size() <= 16
+          && d.wave is int && d.wave >= 0 && d.wave <= 100000
+          && d.score is int && d.score >= 0 && d.score <= 1000000000
+          && d.founder is bool && d.challenger is bool;
+      }
+      allow get, list: if authed();
+      allow create: if isOwner(uid) && lbValid();
+      allow update: if isOwner(uid) && lbValid() && request.resource.data.score > resource.data.score;
+      allow delete: if false;
+    }
+
     // ---------- Feedback in-game ----------
     match /beta_feedback/{id} {
       allow get, list: if isAdmin();                  // panel de la Beta

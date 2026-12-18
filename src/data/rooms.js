@@ -69,6 +69,9 @@ export const REST_EVENTS = {
   // Parte 3 · Forjas del Escudo Prismático (solo si ya lo tienes)
   forge_sh_dur: { name: 'Cúpula Templada', desc: 'Escudo +0,5 s de duración', icon: 'shield', ped: 'shield', color: '#7FDBFF', forge: true },
   forge_sh_cd: { name: 'Prisma Afilado', desc: 'Escudo −2 s de recarga', icon: 'timer', ped: 'shield', color: '#5BB8E8', forge: true },
+  // v1.0 · Asalto de Jefes (bossRush.js): 2 pedestales entre rondas
+  rush_heal: { name: 'Pedestal de Vida', desc: 'Cura 40 % de vida', icon: 'cross', ped: 'essence', color: '#4AE3B5', heal: 0.4 },
+  rush_risk: { name: 'Pedestal del Riesgo', desc: 'Mejora Prismática · −20 % vida máx.', icon: 'skull', ped: 'risk', color: '#FF4D6D', hpCost: 0.2 },
   forge_sh_break: { name: 'Onda de Ruptura', desc: 'El estallido del Escudo rompe ×2 Postura', icon: 'burst', ped: 'power', color: '#FFB82E', forge: true },   // Mundo 3: Altar del Prisma Perdido (Prisma Perdido vs Carta Maldita de Obsidiana)
 };
 export const REST = { pickR: 62, gap: 250, after: 1.3 };   // radio para elegir, separación de altares, espera

@@ -70,7 +70,8 @@ import { rainbowOnClean, rainbowOnKill, addRainbowCharge, addCrystalShield } fro
 import { run, grantCard, perk, mods } from './blessings.js';
 import { pas } from './passives.js';
 import { applyPalette, setPaletteHook } from './palette.js';
-import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
+import { checkUnlocks, maybeTutorial, unlockShown, showCard } from './unlocks.js';
+import { grantFounderV1 } from './founders.js';
 import { unlockGuide } from './unlockGuide.js';
 import { tutorialCleanup, maybeLobbyTour, cancelLobbyTour } from './tutorial.js';
 import { gates, drawGate, drawGateShadow } from './routes.js';
@@ -463,7 +464,11 @@ async function boot() {
   await showTitle();
   // Primera vez: prólogo narrativo. Después, siempre directo al Santuario.
   if (!save.prologue) { state = 'story'; await playStory(); }
+  // Kromi v1.0: beneficios de Fundador (una vez). Los Fundadores pueden saltar el tutorial.
+  const fv = grantFounderV1(player);
+  if (fv && !save.tutorialDone) { save.tutorialDone = true; writeSave(); }
   goLobby('home');
+  if (fv) showCard({ tag: 'FUNDADOR · KROMI v1.0', title: '¡Gracias por la Beta!', img: 'ui/founder_badge.webp', imgFb: 'medal', txt: fv.join(' · '), btn: '¡A JUGAR!' });
   if (!save.tutorialDone) startTutorial();   // primera vez: Sala de Práctica antes del Santuario
 }
 

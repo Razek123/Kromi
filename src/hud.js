@@ -87,7 +87,7 @@ export function initHud() {
     <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
     <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
     <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
-    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
+    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="imm hidden"></div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
@@ -212,7 +212,9 @@ function buildOverlays() {
         <div class="title toon-text">¡GRIETA PURIFICADA!</div>
         <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
         <div class="xp">+<b>0</b> XP de Pintor</div>
+        <div class="vnote hidden"></div>
       </div>
+      <img class="vkromi hidden" alt="" draggable="false">
       <div class="acts">
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
         <button class="btn-big candy map" type="button"><span>VOLVER AL MAPA</span></button>
@@ -285,6 +287,10 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
   const xp = el.victory.querySelector('.xp');
   xp.classList.toggle('hidden', !o.xp);
   xp.querySelector('b').textContent = o.xp || 0;
+  // v1.0: nota extra (tiempo del Asalto de Jefes) y pose de victoria dibujada del aspecto equipado (Lienzo Cero)
+  const note = el.victory.querySelector('.vnote'), vk = el.victory.querySelector('.vkromi');
+  note.classList.toggle('hidden', !o.note); note.innerHTML = o.note || '';
+  vk.classList.toggle('hidden', !o.kromiImg); if (o.kromiImg) vk.src = o.kromiImg;
   el.victory.classList.remove('hidden');
   let done = false;
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
@@ -335,9 +341,20 @@ export function comboBroken(n, reason) {
 export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (!el.boss) return;
   if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); last.bps = undefined; }
+  bossTag('');
   el.boss.classList.toggle('hidden', !on);
   document.body.classList.toggle('bossfight', on);
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
+}
+
+// Lienzo Cero (v1.0): cambia el título de la barra en plena pelea y la etiqueta «INMUNE: [COLOR]»
+export function bossBarName(name) { if (el.boss) el.boss.querySelector('.name').textContent = name; }
+export function bossTag(text = '', color = '#E9E4FF') {
+  const t = el.boss?.querySelector('.imm');
+  if (!t) return;
+  t.classList.toggle('hidden', !text);
+  t.textContent = text;
+  t.style.setProperty('--ic', color);
 }
 
 // Barra secundaria de Postura (Parte 3): null = oculta; 0–1 = llenado

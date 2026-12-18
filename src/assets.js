@@ -155,6 +155,33 @@ export const FOUNDER_CHEST_URL = BASE + 'ui/founder_chest.webp', FOUNDER_BADGE_U
 // Final Verdadero «El Renacer de Cromalia» (npm run slice-open → ui/epilogue_true.webp): Códice › Epílogos y tarjeta de victoria
 export const EPILOGUE_TRUE = 'ui/epilogue_true.webp';
 
+// ---------- Kromi v1.0 (npm run slice-v1-assets) ----------
+// Props de lanzamiento (ui/prop_*.webp): Asalto de Jefes, Ranking del Abismo, Fundadores, Tienda y Pase
+export const PROP_IMG = {
+  vip: 'ui/prop_vip_crest.webp', welcome: 'ui/prop_welcome_pack.webp', season: 'ui/prop_season_pass.webp',
+  daily: 'ui/prop_daily_chest.webp', trophy: 'ui/prop_abyss_trophy.webp', challenger: 'ui/prop_challenger_badge.webp',
+};
+// Lienzo Cero: retrato (Bestiario / intro) y cuadros sueltos de la skin (pantalla de victoria y vistas previas)
+export const LIENZO_PORTRAIT = 'bosses/lienzo_cero/lienzo_portrait.webp';
+export const LIENZO_SKIN_VICTORY = 'skins/lienzo_cero/victory.webp';
+export const lienzoSkinFrame = (name) => `skins/lienzo_cero/${name}.webp`;
+// Cuadros del jefe (598×300, pivote abajo al centro). Se cargan bajo demanda al empezar su combate (no en el
+// arranque): quien nunca llega a Lienzo Cero no paga esos ~600 KB.
+export const LIENZO_ANIMS = { idle: 4, beam: 3, phase: 3, erase: 4, vortex: 4 };
+export const lienzoFrames = { ready: false, idle: [], beam: [], phase: [], erase: [], vortex: [] };
+let lienzoWait = null;
+export function loadLienzoFrames() {
+  if (lienzoWait) return lienzoWait;
+  const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * 0.6;
+  lienzoWait = Promise.all(Object.entries(LIENZO_ANIMS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) =>
+    loadImage(`${BASE}bosses/lienzo_cero/${k}_${i}.webp`).then((img) => {
+      if (!img) return;
+      const cv = downscale(img, Math.round(img.width * scale));
+      lienzoFrames[k][i] = { cv, w: cv.width, h: cv.height, aspect: cv.width / cv.height };
+    })))).then(() => { lienzoFrames.ready = lienzoFrames.idle.length > 0; });
+  return lienzoWait;
+}
+
 export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (img: original, para el logo)
 // Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):
 // nombre -> { estado: [frame], refW } | null; frame = { cv, w, h, aspect, ax, ay, top, bw }.
@@ -303,7 +330,8 @@ async function loadAtlas(name) {
 // v1.0 · Opción A: cero tintes, sin máscaras. Se guarda la imagen y cada aspecto se corta en canvases solo la
 // primera vez que se dibuja (memoria: un aspecto ≈ 1,5 MB, no quince).
 // + los 2 Aspectos de Fundador de la Beta (skins/skin_proto, skins/skin_prisma01 · npm run slice-founder)
-const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01'];
+// + Kromi Lienzo Cero (skins/skin_lienzo_cero · npm run slice-v1-assets): recompensa secreta de los Sellos del Lienzo
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01', 'skins/skin_lienzo_cero'];
 let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
@@ -352,6 +380,7 @@ export function aspectFrame(id, state = 'idle', i = 0) {
 // Imagen de un Aspecto para la UI: retrato dibujado (Épicos/Temporada) o el cuadro idle de su Forma Mítica
 export function aspectSrc(id) {
   const C = COSTUMES.find((c) => c.id === id);
+  if (id === 'skin_lienzo_cero') return BASE + LIENZO_SKIN_VICTORY;   // cuadro de victoria dibujado (vista previa)
   if (C?.mythic || C?.founder) return aspectThumb(id) || '';
   return BASE + portraitFile(id);
 }

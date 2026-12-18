@@ -58,6 +58,11 @@ export const COSTUMES = [
   { id: 'skin_prisma01', rarity: 'founder', founder: 'monocromo', name: 'Kromi Prisma 01', cost: 0,
     desc: 'Logro de Beta · Por vencer a Lord Monocromo en la Beta Cerrada',
     perkTxt: 'Cosmético de Fundador · corona de la Beta Cerrada', pill: 'Fundador · Logro' },
+  // ---- Secreto v1.0 (skins/skin_lienzo_cero · mismo motor que los Fundadores): NO se vende ----
+  // Se reclama en el Vestidor al reunir 5 Sellos del Lienzo (bossDrops.js: Asalto de Jefes y Abismo cada 20)
+  { id: 'skin_lienzo_cero', rarity: 'secret', drop: 'seals', name: 'Kromi Lienzo Cero', cost: 0,
+    desc: 'Porcelana blanca con vetas prismáticas: el lienzo en blanco que venció al vacío',
+    perkTxt: 'Cosmético secreto · forjado con 5 Sellos del Lienzo', pill: 'Secreto · Sellos del Lienzo' },
 ];
 export const FOUNDER_SKINS = ['skin_proto', 'skin_prisma01'];
 
@@ -68,6 +73,7 @@ export const RARITY = {
   mythic: { name: 'MÍTICO', c: '#FF5E7E' },
   legendary: { name: 'LEGENDARIO', c: '#F8B830' },
   founder: { name: 'FUNDADOR', c: '#C9A13B' },
+  secret: { name: 'SECRETO', c: '#E9E4FF' },
 };
 export const MYTHIC_IDS = COSTUMES.filter((c) => c.mythic).map((c) => c.id);
 

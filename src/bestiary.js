@@ -18,6 +18,7 @@ export const BEAST_GOALS = {
   reina: { n: 3, gems: 8 },
   centinela: { n: 5, gems: 6, txt: 'Mini-Jefe' },
   lord_monocromo: { n: 1, txt: 'Aspecto Mítico Obsidiana Forja' },   // se entrega al vencerlo (dungeon.js)
+  lienzo_cero: { n: 3, gems: 15 },
 };
 export const goalReward = (G) => G.txt && !G.ess && !G.gems ? G.txt : [G.ess ? `+${G.ess} Esencia` : '', G.gems ? `+${G.gems} Gemas` : ''].filter(Boolean).join(' · ');
 export const killsOf = (id) => save.enemyKills?.[id] || 0;

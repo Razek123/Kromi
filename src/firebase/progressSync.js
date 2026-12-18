@@ -23,6 +23,10 @@ export function progressSnapshot() {
     nivelXp: save.xp | 0,
     companero: save.companion || '',
     ajustes: { moveControl: save.settings?.moveControl || 'floating' },
+    // Kromi v1.0: Botín de Jefes (save.bossDrops), Asalto de Jefes y Lienzo Cero (3 campos: player_progress admite ≤ 40)
+    bossDrops: { ink: save.bossDrops.ink | 0, prism: save.bossDrops.prism | 0, obsidian: save.bossDrops.obsidian | 0, seals: save.bossDrops.seals | 0, claimed: [...save.bossDrops.claimed] },
+    asaltoJefes: { mejorCs: save.rush.best | 0, victorias: save.rush.wins | 0 },
+    lienzoCero: !!save.lienzo,
     clientVersion: APP_VERSION,
   };
 }

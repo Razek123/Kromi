@@ -5,7 +5,7 @@
 import { ic, svgIcon } from './ui/icons.js';
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
-import { spriteThumb, imgOr, EPILOGUE_TRUE } from './assets.js';
+import { spriteThumb, imgOr, spriteUrl, EPILOGUE_TRUE, LIENZO_PORTRAIT } from './assets.js';
 import { sfxTap } from './audio.js';
 import { ROUTES, ROUTE_IDS, ENDINGS } from './data/routes.js';
 import { FORT_REWARDS } from './data/fortress.js';
@@ -24,13 +24,21 @@ const BEASTS = [
   { id: 'cazador_relampago', name: 'Cazador Relámpago', sprite: 'cazador_relampago', txt: 'Mundo 3. Marca una X ámbar, aparece encima y dispara un abanico de 3 agujas.' },
   { id: 'centinela', name: 'Centinela de Cuarzo Negro', sprite: 'escudero_bisel', txt: 'Mini-jefe de la Fortaleza. Escudo gigante, embestidas y ondas sísmicas de cuarzo.', boss: true },
   { id: 'lord_monocromo', name: 'Lord Monocromo', sprite: 'lord_monocromo', txt: 'Señor de la Fortaleza. Martillo Bisel, Lanzas del Vacío, Robo de Paleta y el temible Colapso de Color.', boss: true },
+  // v1.0 — Jefe Secreto (Asalto de Jefes y Abismo cada 20 oleadas)
+  { id: 'lienzo_cero', name: 'Lienzo Cero', img: LIENZO_PORTRAIT, txt: 'Jefe secreto. Absorbe tu color más usado, barre con un rayo prismático, te enjaula con escudos y borra el suelo. Pinta para sobrevivir.', boss: true },
 ];
 export const beastName = (id) => BEASTS.find((b) => b.id === id)?.name || id;
 let beastFilter = 'all';   // 'all' | 'done' (solo con Logro cumplido)
 
 // v1.0 — Final Verdadero (Fortaleza de Obsidiana). El contador suma los 3 Epílogos de Ruta + el Final Verdadero
-export const ENDING_TOTAL = ROUTE_IDS.length + 1;
-export const endingCount = () => save.endings.filter((k) => ROUTE_IDS.includes(k)).length + (save.trueEnding ? 1 : 0);
+// v1.0 — + el Final Secreto «El Lienzo en Blanco» (primera victoria contra Lienzo Cero)
+export const ENDING_TOTAL = ROUTE_IDS.length + 2;
+export const endingCount = () => save.endings.filter((k) => ROUTE_IDS.includes(k)).length + (save.trueEnding ? 1 : 0) + (save.endings.includes('lienzo') ? 1 : 0);
+function secretEnding() {
+  const got = save.endings.includes('lienzo');
+  return `<div class="frag end te ${got ? '' : 'lock'}" style="--c:#E9E4FF"><div class="pic">${imgOr(LIENZO_PORTRAIT, svgIcon('rainbow'))}${got ? '' : `<i class="lk">${svgIcon('lock')}</i>`}</div><div class="t"><b>${got ? '★ FINAL SECRETO · El Lienzo en Blanco' : '??? · Final Secreto'}</b>
+    <span>${got ? 'Cuando el último color volvió a Cromalia, quedó un lienzo en blanco esperando. Kromi lo miró… y pintó la primera línea.' : 'Vence al jefe secreto en el Asalto de Jefes o en lo profundo del Abismo.'}</span></div></div>`;
+}
 function trueEnding() {
   const got = save.trueEnding, E = FORT_REWARDS.ending;
   const title = save.titles.includes('arquitecto') ? `<i>Título: ${FORT_REWARDS.title}</i>` : '';
@@ -86,12 +94,12 @@ function render() {
       const got = save.endings.includes(id), R = ROUTES[id], E = ENDINGS[id];
       return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, ic(R.icon))}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;
-    }).join('') + trueEnding();
+    }).join('') + trueEnding() + secretEnding();
   } else {
     const done = BEASTS.filter((B) => goalDone(B.id)).length;
     const list = beastFilter === 'done' ? BEASTS.filter((B) => goalDone(B.id)) : BEASTS;
     body.innerHTML = `<div class="bfilter"><button type="button" data-f="all" class="${beastFilter === 'all' ? 'on' : ''}">Todos</button><button type="button" data-f="done" class="${beastFilter === 'done' ? 'on' : ''}">Con Logros ${done}/${BEASTS.length}</button></div>` + (list.map((B) => {
-      const n = Math.max(killsOf(B.id), save.kills[B.id] || 0), seen = n > 0, src = thumb(B.sprite), G = BEAST_GOALS[B.id];
+      const n = Math.max(killsOf(B.id), save.kills[B.id] || 0, B.id === 'lienzo_cero' && save.lienzo ? 1 : 0), seen = n > 0, src = B.img ? spriteUrl(B.img) : thumb(B.sprite), G = BEAST_GOALS[B.id];
       const pic = src ? `<img src="${src}" alt="">` : `<span class="blob"></span>`;
       const ok = goalDone(B.id), verb = B.boss ? 'Vence' : 'Derrota';
       const goal = G ? `<div class="goal ${ok ? 'ok' : ''}"><em>${svgIcon(ok ? 'trophy' : 'target')} ${verb} ${G.n} ${G.n === 1 ? 'vez' : B.boss ? 'veces' : ''} → ${goalReward(G)}</em>
