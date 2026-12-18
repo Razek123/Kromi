@@ -1653,8 +1653,6 @@ body.kbm #aim, body.kbm #joy { opacity: 0; }
 #aim, #btn-dash, #btn-rainbow, #btn-shield { opacity: .72; transition: opacity .15s, transform .14s var(--elastic); }
 #aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active { opacity: .98; }
 #aim .base { opacity: 1; }
-#pigs { width: 0; height: 0; }
-/* (posición de cada orbe: left/top en línea desde hud.js · layoutCluster) */
 #pigs .orb { width: var(--orb); height: var(--orb); border-width: 3px; opacity: .95;
   box-shadow: 0 3px 0 var(--out), inset 0 -4px 0 rgba(0, 0, 0, .25), 0 0 0 2px rgba(255, 255, 255, .55); }
 #pigs .orb.sel { opacity: 1; box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--c), 0 4px 0 5px var(--out); }
@@ -1681,3 +1679,59 @@ body.mv-floating #joy:not(.active) { opacity: .38; }
 #pause .snd .sound { font-size: calc(var(--u) * 13); }
 .mv-opt { flex: 1 1 auto; padding: 6px 7px 7px; gap: 4px; }
 .mv-opt b { white-space: normal; line-height: 1; text-align: left; }
+
+/* ===================== Clúster rígido (hotfix paleta) =====================
+   Todas las coordenadas del lado derecho salen de aquí; hud.js solo escribe variables (--ck en #hud ·
+   --orb/--pg/--palb y .palette-five en #pigs). Ningún botón lleva top/left/right/bottom/transform en línea.
+   k = --ck (0,92–1). Centro del Disparo: (16 + 37k, 14 + 37k) desde los bordes seguros (derecha, abajo).
+   Arco a 84k: Dash 196° → (−80,75k, −23,15k) · Escudo 157° → (−77,32k, +32,82k) · Rayo 120° → (−42k, +72,75k). */
+#hud { --ck: 1; }
+#aim { width: calc(74px * var(--ck)); height: calc(74px * var(--ck));
+  right: calc(var(--sar) + 16px); bottom: calc(var(--sab) + 14px); left: auto; top: auto; }
+#btn-dash { width: calc(48px * var(--ck)); height: calc(48px * var(--ck));
+  right: calc(var(--sar) + 16px + 93.75px * var(--ck)); bottom: calc(var(--sab) + 14px - 10.15px * var(--ck)); left: auto; top: auto; }
+#btn-shield { width: calc(48px * var(--ck)); height: calc(48px * var(--ck));
+  right: calc(var(--sar) + 16px + 90.32px * var(--ck)); bottom: calc(var(--sab) + 14px + 45.82px * var(--ck)); left: auto; top: auto; }
+#btn-rainbow { width: calc(50px * var(--ck)); height: calc(50px * var(--ck));
+  right: calc(var(--sar) + 16px + 54px * var(--ck)); bottom: calc(var(--sab) + 14px + 84.75px * var(--ck)); left: auto; top: auto; }
+/* Zona de la Paleta: esquina inferior derecha de la zona = (right 14 · bottom --palb ≥ 104) */
+#pigs { --orb: 52px; --pg: 10px; --pad: 8px; --palb: 104px; --hit: calc(var(--orb) + var(--pad) * 2);
+  position: absolute; right: calc(var(--sar) + 14px); bottom: calc(var(--sab) + var(--palb)); left: auto; top: auto; width: 0; height: 0; }
+#pigs .orb-hit { left: auto; top: auto; right: calc(var(--pad) * -1); bottom: calc(var(--pad) * -1); }
+/* 3 colores: columna fija de abajo hacia arriba */
+#pigs:not(.palette-five) .orb-hit:nth-child(2) { bottom: calc((var(--orb) + var(--pg)) - var(--pad)); }
+#pigs:not(.palette-five) .orb-hit:nth-child(3) { bottom: calc((var(--orb) + var(--pg)) * 2 - var(--pad)); }
+/* 5 colores (Espectro Total): 3 arriba + 2 abajo escalonados; --row = 0,866 · (orbe + hueco) */
+#pigs.palette-five { --row: calc((var(--orb) + var(--pg)) * .866 + 1px); }
+#pigs.palette-five .orb-hit:nth-child(-n+3) { bottom: calc(var(--row) - var(--pad)); }
+#pigs.palette-five .orb-hit:nth-child(2) { right: calc((var(--orb) + var(--pg)) - var(--pad)); }
+#pigs.palette-five .orb-hit:nth-child(3) { right: calc((var(--orb) + var(--pg)) * 2 - var(--pad)); }
+#pigs.palette-five .orb-hit:nth-child(4) { right: calc(var(--orb) / 2 + var(--pg) / 2 - var(--pad)); }
+#pigs.palette-five .orb-hit:nth-child(5) { right: calc(var(--orb) * 1.5 + var(--pg) * 1.5 - var(--pad)); }
+#pigs.palette-five .orb { border-width: 2.5px; }
+/* Llegada de los 5 pigmentos: destello breve de los orbes (no mueve nada: solo opacidad/sombra) */
+#pigs.spectrum .orb { animation: specIn .7s ease-out; }
+@keyframes specIn { 0% { box-shadow: 0 0 0 0 #fff, 0 0 0 0 var(--c); } 40% { box-shadow: 0 0 0 4px #fff, 0 0 0 10px var(--c); } 100% { box-shadow: 0 3px 0 var(--out); } }
+
+/* ===================== Carta ULTRA RARA · Espectro Total (solo Abismo) =====================
+   Fondo mate legible (banda oscura + cuerpo claro), borde prismático de 5 pigmentos que fluye suave. */
+#bless .cards .card.r-ultra {
+  border-color: #2A2540;
+  background: linear-gradient(#2A2540 0 calc(var(--u) * 74), #F4F1FA calc(var(--u) * 74));
+  box-shadow: 0 calc(var(--u) * 6) 0 var(--out);
+}
+#bless .cards .card.r-ultra::after {
+  content: ''; position: absolute; inset: calc(var(--u) * -6); border-radius: calc(var(--u) * 26); pointer-events: none;
+  padding: calc(var(--u) * 4);
+  background: linear-gradient(90deg, #FF4D6D, #FFD23F, #2ECC8F, #29C5F6, #9B5DE5, #FF4D6D, #FFD23F, #2ECC8F);
+  background-size: 300% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: prismBand 4s linear infinite; opacity: .9;
+}
+#bless .cards .card.r-ultra .rar { background: #2A2540; color: #fff; border-color: #fff;
+  box-shadow: 0 0 0 calc(var(--u) * 2) #9B5DE5; }
+#bless .cards .card.r-ultra .up { background: #2A2540; color: #fff; }
+#bless .cards .card.r-ultra .art { background: #3A3358; border-radius: 50%; display: grid; place-items: center; }
+#bless .cards .card.r-ultra .art .ico { width: 78%; height: 78%; display: grid; place-items: center; }
+#bless .cards .card.r-ultra .art .ki { width: 100%; height: 100%; }
+#bless .cards .card.r-ultra .nm { color: var(--out); }

@@ -9,7 +9,7 @@ import { OUT, floorShadow } from './render/toon.js';
 import { sprites, w3Props } from './assets.js';
 import { drawIcon } from './ui/icons.js';
 import { player, addRainbowCharge } from './player.js';
-import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS, mods } from './blessings.js';
+import { run, rollCards, grantCard, cardById, rarityOf, cardMax, CARDS, mods } from './blessings.js';
 import { refillShield } from './shield.js';
 import { DOOR_REWARD } from './data/stages.js';
 import { burst, sparkles, haptic } from './fx.js';
@@ -129,7 +129,7 @@ export function resolveRest(id) {
     return {};
   }
   if (id === 'anvil') {
-    const owned = CARDS.filter((c) => run[c.id] > 0 && run[c.id] < MAX_LV);
+    const owned = CARDS.filter((c) => run[c.id] > 0 && run[c.id] < cardMax(c.id));
     let card = owned.length ? owned[(Math.random() * owned.length) | 0] : rollCards(1)[0];
     if (!card) { player.hp = player.maxHp; shoutText(player.x, top, '¡VIDA LLENA!', '#FFFFFF', '#2FBF93'); sfxHeal(); return {}; }
     grantCard(card.id);

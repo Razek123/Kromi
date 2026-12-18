@@ -16,7 +16,9 @@ import { sfxTap } from './audio.js';
 import { devShowSpirit } from './sanctuary.js';
 import { unlockGuide } from './unlockGuide.js';
 import { maybeLobbyTour } from './tutorial.js';
-import { devClearRoom } from './dungeon.js';
+import { devClearRoom, spectrumOn } from './dungeon.js';
+import { ULTRA } from './blessings.js';
+import { runXp } from './abyssXp.js';
 import { stageById, stageMode } from './data/stages.js';
 import { LAYOUTS, LAYOUT_NAMES } from './arenaLayouts.js';
 import { BUDDY_IDS } from './companions.js';
@@ -38,6 +40,7 @@ export function devPanelHtml() {
     <div class="row"><button type="button" class="alt" data-dev="p3kit">DESBLOQUEAR ESCUDO PRISMÁTICO (NV. 3) + 5 COMPAÑEROS</button></div>
     <div class="row"><button type="button" class="alt" data-dev="mast" data-l="2">REACCIONES DE ALQUIMIA A NV. 2</button><button type="button" class="alt" data-dev="mast" data-l="3">REACCIONES DE ALQUIMIA A NV. 3</button></div>
     <div class="row"><b class="lbl">SALTAR AL DUELO DE JEFE:</b><button type="button" data-dev="duel" data-s="1-3">M1 · TINTERO</button><button type="button" data-dev="duel" data-s="2-3">M2 · REINA</button><button type="button" data-dev="duel" data-s="3-3">M3 · LORD</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="spectrum">ABISMO · OLEADA 4 CON ESPECTRO TOTAL GARANTIZADO</button></div>
     <div class="row"><b class="lbl">SALTAR AL MINI-JEFE:</b><button type="button" data-dev="duel" data-s="1-1">1-1 · BRUTO</button><button type="button" data-dev="duel" data-s="2-1">2-1 · PRISMATO</button><button type="button" data-dev="duel" data-s="3-1">3-1 · CENTINELA</button></div>
   </div>`;
 }
@@ -104,6 +107,13 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
       const S = stageById(b.dataset.s);
       go(stageMode(S), { stage: S.id, dev: { room: S.plan.length - 1 } });
     },
+    // Abismo desde la oleada 4 con la Ultra Rara al 100 %: se despeja la sala sola y el selector la muestra
+    spectrum: () => {
+      ULTRA.force = true;
+      go('abyss', { dev: { room: 3 } });
+      // En el Abismo la carta sale al subir de nivel de Incursión: se deja 1 subida pendiente y se despeja la oleada 4
+      const t0 = Date.now(), iv = setInterval(() => { player.hp = player.maxHp; if (devClearRoom()) { runXp.pending = Math.max(1, runXp.pending); clearInterval(iv); } else if (Date.now() - t0 > 15000) clearInterval(iv); }, 300);
+    },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
   for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(b); };
@@ -118,7 +128,7 @@ export function initDevChip(inPlay = () => true, paused = () => false) {
   chip = document.createElement('div');
   chip.id = 'dev-chip';
   chip.className = 'hidden';
-  chip.innerHTML = `<b>DEV</b><button type="button" data-c="ulti">${svgIcon('rainbow')} ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">${svgIcon('heart')} VIDA</button><button type="button" data-c="doors">${svgIcon('door')} PUERTAS</button>`;
+  chip.innerHTML = `<b>DEV</b><button type="button" data-c="ulti">${svgIcon('rainbow')} ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">${svgIcon('heart')} VIDA</button><button type="button" data-c="doors">${svgIcon('door')} PUERTAS</button><button type="button" data-c="spec">${svgIcon('spectrum')} 5 COLORES</button>`;
   chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 8 + env(safe-area-inset-top))';
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -127,12 +137,15 @@ export function initDevChip(inPlay = () => true, paused = () => false) {
     if (!c) return;
     if (c === 'ulti') { player.rbCd = 0; addRainbowCharge(1); }
     if (c === 'hp') player.hp = player.maxHp;
+    if (c === 'spec') spectrumOn();   // Espectro Total al instante (cualquier modo, solo DEV)
     if (c === 'doors') devClearRoom();   // despeja la sala: Puertas de Ruta (etapas) o portales
     if (c === 'lord') {
       const l = enemies.find((q) => q.alive && q.type === 'lord_monocromo');
       if (l) { l.invul = false; damageEnemy(l, l.max * 0.15, 0, 1, { quiet: true }); }
     }
   };
+  // Consola: kromiDev.espectro() activa los 5 colores ya · kromiDev.ultra(true) garantiza la carta en el Abismo (oleada 4+)
+  window.kromiDev = { espectro: () => spectrumOn(), ultra: (on = true) => { ULTRA.force = !!on; return ULTRA; } };
   addEventListener('keydown', (e) => { if (e.key === '`' || e.key === 'F2') { forced = !forced; e.preventDefault(); } });
   setInterval(() => {
     const lobby = document.getElementById('lobby');

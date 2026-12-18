@@ -41,8 +41,9 @@ import { beastName, endingCount, ENDING_TOTAL } from './codex.js';
 import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, setBossPair } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
-import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks } from './hud.js';
-import { run, resetRun, rollCards, grantCard, CARDS, mods } from './blessings.js';
+import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, paletteSpectrum } from './hud.js';
+import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx } from './blessings.js';
+import { applyPalette, PALETTE_SIZE } from './palette.js';
 import { resetShield } from './shield.js';
 import { clearPosture, postureFrac } from './posture.js';
 import { resetBuddy, clearBuddy } from './companions.js';
@@ -60,7 +61,7 @@ import { CARD_IMG, EPILOGUE_TRUE } from './assets.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
 import { checkCostumeGoals } from './customization.js';
-import { addPurified, save, writeSave } from './storage.js';
+import { addPurified, save, writeSave, PALETTE_ALL } from './storage.js';
 import { discoverFragment } from './lore.js';
 import { sfxFanfare, sfxRoar, sfxBossImpact } from './audio.js';
 import { drawBossGround } from './boss.js';
@@ -95,7 +96,8 @@ function shieldChance() {
 }
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
-function endRunState() { resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
+// Espectro Total solo dura la incursión: al terminar la run vuelven los 3 colores de la paleta elegida
+function endRunState() { if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
 // Rompibles exclusivos por mundo: barril de madera (M1) · Geoda de Cristal (M2) · Urna de Obsidiana (M3)
@@ -340,6 +342,7 @@ function startIntro() {
   dungeon.timer = 1.5;
   const n = dungeon.wave + 1, type = roomType(dungeon.wave), cyc = roomCycle(dungeon.wave);
   const abyss = dungeon.mode === 'abyss';
+  cardCtx.abyss = abyss; cardCtx.wave = n; cardCtx.colors = PIGMENT_KEYS.length;   // Ultra Rara: solo Abismo, oleada 4+
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   const S = dungeon.stage;
   if (abyss) setArenaSkin(ABYSS_SKINS[cyc % ABYSS_SKINS.length]);   // cada ciclo del Abismo cambia de mundo
@@ -742,6 +745,7 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
   showBlessings(cards, (id) => run[id], (id) => {
     grantCard(id);
     if (isEvo(id)) evolved(id);
+    if (id === 'espectro_total') spectrumOn();
     syncPerks();
     for (const col of RAINBOW) burst(player.x, player.y, col, 3, 280, { size: 5 });
     burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 90, life: 0.4 });
@@ -759,6 +763,28 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
     if (dungeon.mode !== 'practice' && unlockGuide.trigger(isEvo(id) ? 'first_evolution' : 'first_card', g)) return;
     go();
   }, { rerolls: dungeon.rerolls, onReroll: reroll });
+}
+
+// Selectores de oleada del Abismo: pueden sacar la Ultra Rara (blessings.js · ultraEligible decide el resto)
+const abyssRoll = () => (dungeon.mode === 'abyss' ? { ultra: true } : {});
+
+// Espectro Total: los 2 pigmentos que faltan entran a la paleta SOLO en esta incursión (save.palette no cambia;
+// endRunState la restaura). Llegan con medio depósito para poder usarlos ya. Pulso cromático sobre Kromi.
+export function spectrumOn() {
+  const add = PALETTE_ALL.filter((k) => !PIGMENT_KEYS.includes(k));
+  if (!add.length) return false;
+  PIGMENT_KEYS.push(...add);
+  cardCtx.colors = PIGMENT_KEYS.length;
+  for (const k of add) player.stomach[k] = Math.max(player.stomach[k] || 0, player.stomachMax * 0.5);
+  paletteSpectrum();
+  for (const k of PIGMENT_KEYS) burst(player.x, player.y - 20, COLORS[k], 6, 320, { size: 6, life: 0.7, up: 60 });
+  burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 130, life: 0.5 });
+  sparkles(player.x, player.y - 30, 14, 340);
+  player.squashV += 12;
+  showBanner('@spectrum ¡ESPECTRO TOTAL!', 'Los 5 pigmentos hasta el final de la incursión', 2);
+  addShake(0.3);
+  sfxFanfare(true);
+  return true;
 }
 
 // Foto de la run para la Run Card compartible (antes de que resetRun la borre)
@@ -1123,7 +1149,7 @@ export function updateDungeon(dt) {
         if (dungeon.mode === 'abyss') abyssRestPassed();   // el altar cuenta como oleada (récord, hito de 15, Arena en la 3)
         if (res.offer?.length) offerBlessing(res.offer, res.roll, res.brutes ? () => wakeBrutes(res.brutes) : go);
         else if (res.brutes) wakeBrutes(res.brutes);
-        else if (dungeon.mode === 'abyss' && !player.dead && takeLevelUp()) offerBlessing(withEvolution(rollCards(3)), {}, go);   // pausa segura tras el altar
+        else if (dungeon.mode === 'abyss' && !player.dead && takeLevelUp()) offerBlessing(withEvolution(rollCards(3, abyssRoll())), abyssRoll(), go);   // pausa segura tras el altar
         else go();
       }
       break;
@@ -1176,9 +1202,9 @@ export function updateDungeon(dt) {
       if (dungeon.timer <= 0) {
         // Campaña: cartas solo en Alquimia, Élite y Mini-Jefe (las salas de combate normales no dan carta)
         if (dungeon.stage && dungeon.blessDue && !player.dead) { dungeon.blessDue = false; if (doorReward()) break; dungeon.blessDue = CARD_ROOMS.includes(roomType(dungeon.wave)); }
-        const cards = dungeon.blessDue && !player.dead ? withEvolution(rollCards(3)) : [];
+        const cards = dungeon.blessDue && !player.dead ? withEvolution(rollCards(3, abyssRoll())) : [];
         dungeon.blessDue = false;
-        if (cards.length) offerBlessing(cards, {}, afterRoom);
+        if (cards.length) offerBlessing(cards, abyssRoll(), afterRoom);
         else afterRoom();
       }
       break;

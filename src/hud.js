@@ -58,6 +58,16 @@ export function rebuildOrbs() {
   if (el.aim?.offsetWidth) layoutCluster(); else delete last.aimHome;   // posiciones en línea: nunca quedan sin coordenadas
 }
 
+// Espectro Total: la paleta pasa a 5 colores al instante (.palette-five) con un destello de llegada.
+// Solo cambia el contenido de #pigs y sus variables; los botones de ataque no se tocan.
+export function paletteSpectrum() {
+  rebuildOrbs();
+  const pigs = el.root?.querySelector('#pigs');
+  if (!pigs) return;
+  pigs.classList.remove('spectrum'); void pigs.offsetWidth; pigs.classList.add('spectrum');
+  setTimeout(() => pigs.classList.remove('spectrum'), 800);
+}
+
 export function initHud() {
   const root = document.getElementById('hud');
   root.innerHTML = `
@@ -485,17 +495,17 @@ function releaseJoy() {
   el.aim?.classList.remove('active'); last.aimA = false;
 }
 
-// Centro del stick de disparo en px CSS (offsetLeft/Top no dependen de transformaciones)
-// Lado derecho en 2 ZONAS RÍGIDAS (px CSS, relativas al área segura; escala k = clamp(.92, --u, 1)):
-//  · Ataque: Disparo 68–74 px anclado abajo a la derecha (right 16 · bottom 14) y, en arco a su IZQUIERDA
-//    (de abajo hacia arriba), Dash 196°, Escudo 157° y Rayo 120° (≈ 11:00): el espacio justo encima del
-//    Disparo queda libre. Ángulos desde el centro del Disparo: 0° = derecha, 90° = arriba, 180° = izquierda.
-//  · Paleta: zona exclusiva ENCIMA del Disparo (right 14 · bottom 104) y debajo de Pausa. 3 colores en columna
-//    de 48–52 px; 4–5 colores bajan a 42–46 px y, si no caben en una columna, van en zigzag de 2 columnas
-//    (la izquierda empieza por encima del Rayo). Cada orbe lleva su posición en línea (left/top) calculada aquí:
-//    cambiar de color o de paleta jamás la pisa (rebuildOrbs vuelve a llamar a layoutCluster).
+// Clúster táctil derecho (hotfix paleta). TODAS las coordenadas viven en style.css («Clúster rígido»);
+// aquí solo se escriben variables en los contenedores (#hud: --ck · #pigs: --orb, --pg, --palb y la clase
+// .palette-five), nunca top/left/right/bottom/transform en línea sobre un botón: cambiar de color o de paleta
+// no puede mover nada.
+//  · Ataque: Disparo 68–74 px (right 16 · bottom 14) y, en arco a su IZQUIERDA, Dash 196°, Escudo 157° y
+//    Rayo 120° (≈ 11:00) a 84 px·k del centro del Disparo: el espacio justo encima del Disparo queda libre.
+//  · Paleta: zona exclusiva ENCIMA del Disparo y DEBAJO de Pausa (right 14 · bottom ≥ 104). 3 colores en
+//    columna de 50–52 px (10 px entre orbes); 5 colores (Espectro Total) → .palette-five: 3 arriba + 2 abajo
+//    escalonados de 40–42 px (8 px entre orbes). La base sube lo justo para dejar ≥ 8 px libres al Rayo y al Disparo.
 export const CLUSTER = { fireR: 16, fireB: 14, fire: 74, small: 48, ray: 50, r1: 84, smallA: { dash: 196, shield: 157, rainbow: 120 },
-  palR: 14, palB: 104, orb3: 52, orbMin3: 48, orbN: 46, orbMinN: 42, gap3: 10, gapN: 8, pauseGap: 8, edge: 4 };
+  palR: 14, palB: 104, orb3: 52, orbMin3: 50, gap3: 10, orb5: 42, orbMin5: 40, gap5: 8, clear: 8, pauseGap: 8, pad: 8 };
 export function clusterLayout(ui = view.ui) {
   const C = CLUSTER, k = Math.min(1, Math.max(0.92, ui));
   const fire = C.fire * k, small = C.small * k, ray = C.ray * k, r1 = C.r1 * k;
@@ -503,55 +513,44 @@ export function clusterLayout(ui = view.ui) {
   const at = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
   return { k, fire, small, ray, r1, fx, fy, at };
 }
-// Ranuras de la paleta: [{ x, y }] = centro del orbe medido hacia la IZQUIERDA y hacia ARRIBA desde la esquina
-// (right palR · bottom palB) de la zona; s = diámetro. avail = alto libre (px) entre la zona y Pausa.
-export function paletteSlots(n, k, avail, rayTop) {
-  const C = CLUSTER, few = n <= 3;
-  const gap = few ? C.gap3 : C.gapN, lo = few ? C.orbMin3 : C.orbMinN;
-  let s = few ? Math.min(C.orb3, Math.max(C.orbMin3, C.orb3 * k)) : Math.min(C.orbN, Math.max(C.orbMinN, C.orbN * k));
-  const col = (m, sz) => m * sz + (m - 1) * gap;
-  // 1) Una columna si cabe (encogiendo hasta el mínimo del rango)
-  const s1 = Math.min(s, (avail - (n - 1) * gap) / n);
-  if (s1 >= lo) return { s: s1, slots: Array.from({ length: n }, (_, i) => ({ x: s1 / 2, y: s1 / 2 + i * (s1 + gap) })) };
-  // 2) Zigzag de 2 columnas: derecha (índices pares) desde abajo; izquierda por encima del Rayo
-  const left0 = Math.max(0, rayTop + gap - C.palB);
-  for (; s >= 36; s -= 1) {
-    const nr = Math.ceil(n / 2), nl = n - nr;
-    if (col(nr, s) <= avail && left0 + col(nl, s) <= avail) break;
+// Centros de los orbes (x hacia la IZQUIERDA, y hacia ARRIBA) desde la esquina de la zona, tal como los
+// coloca style.css: columna (n ≤ 3) o 3 arriba + 2 abajo escalonados (.palette-five). s = diámetro.
+export function paletteSlots(n, s, g) {
+  if (n <= 3) return Array.from({ length: n }, (_, i) => ({ x: s / 2, y: s / 2 + i * (s + g) }));
+  const row = (s + g) * 0.866 + 1, out = [];
+  for (let i = 0; i < n; i++) out.push(i < 3 ? { x: s / 2 + i * (s + g), y: s / 2 + row } : { x: s + g / 2 + (i - 3) * (s + g), y: s / 2 });
+  return out;
+}
+// Altura de la base de la paleta: la mínima (≥ palB) que deja `clear` px libres entre cada orbe y el Disparo/Rayo
+export function paletteBase(n, s, g, L = clusterLayout()) {
+  const C = CLUSTER, [rx, ry] = L.at(C.smallA.rainbow, L.r1);
+  const foes = [{ x: L.fx, y: L.fy, r: L.fire / 2 }, { x: L.fx - rx, y: L.fy + ry, r: L.ray / 2 }];
+  let base = C.palB;
+  for (const q of paletteSlots(n, s, g)) for (const f of foes) {
+    const need = f.r + s / 2 + C.clear, dx = C.palR + q.x - f.x;
+    if (Math.abs(dx) < need) base = Math.max(base, f.y + Math.sqrt(need * need - dx * dx) - q.y);
   }
-  const slots = [];
-  for (let i = 0, r = 0, l = 0; i < n; i++) {
-    if (i % 2 === 0) slots.push({ x: s / 2, y: s / 2 + (r++) * (s + gap) });
-    else slots.push({ x: s * 1.5 + gap, y: left0 + s / 2 + (l++) * (s + gap) });
-  }
-  return { s, slots };
+  return Math.ceil(base);
 }
 function layoutCluster() {
   const L = clusterLayout(), C = CLUSTER, R = el.root;
-  const put = (node, size, cx, cy) => {   // cx, cy: centro desde los bordes seguros (derecha, abajo)
-    Object.assign(node.style, { width: size + 'px', height: size + 'px', right: `calc(var(--sar) + ${(cx - size / 2).toFixed(1)}px)`, bottom: `calc(var(--sab) + ${(cy - size / 2).toFixed(1)}px)` });
-  };
-  put(el.aim, L.fire, L.fx, L.fy);
-  for (const [id, size] of [['dash', L.small], ['shield', L.small], ['rainbow', L.ray]]) {
-    const [x, y] = L.at(C.smallA[id], L.r1);
-    put(el[id], size, L.fx - x, L.fy + y);
-  }
-  // Zona de la paleta: alto libre entre su base y el borde inferior de Pausa (+ margen)
-  const sc = view.scale, sab = view.safe.b * sc;
+  R.style.setProperty('--ck', L.k.toFixed(3));
+  const n = PIGMENT_KEYS.length, five = n > 3, g = five ? C.gap5 : C.gap3;
+  // Alto libre hasta Pausa (+ margen): si la zona no alcanza, los orbes encogen (nunca se cortan ni tocan Pausa)
+  const sab = view.safe.b * view.scale;
   const pb = el.pauseBtn?.getBoundingClientRect(), pauseBottom = pb && pb.height ? pb.bottom : view.cssH * 0.16;
-  const avail = view.cssH - sab - C.palB - pauseBottom - C.pauseGap;
-  const rayTop = L.fy + L.at(C.smallA.rainbow, L.r1)[1] + L.ray / 2;
-  const P = paletteSlots(PIGMENT_KEYS.length, L.k, avail, rayTop), hit = P.s + 16;
+  const room = view.cssH - sab - pauseBottom - C.pauseGap;
+  let s = five ? Math.min(C.orb5, Math.max(C.orbMin5, C.orb5 * L.k)) : Math.min(C.orb3, Math.max(C.orbMin3, C.orb3 * L.k));
+  let base = paletteBase(n, s, g, L);
+  const top = (sz, b) => b + Math.max(...paletteSlots(n, sz, g).map((q) => q.y)) + sz / 2;
+  while (s > 34 && top(s, base) > room) { s -= 1; base = paletteBase(n, s, g, L); }
   const pigs = R.querySelector('#pigs');
-  Object.assign(pigs.style, { right: `calc(var(--sar) + ${C.palR}px)`, bottom: `calc(var(--sab) + ${C.palB}px)` });
-  pigs.style.setProperty('--orb', P.s.toFixed(1) + 'px');
-  pigs.style.setProperty('--hit', hit.toFixed(1) + 'px');
-  PIGMENT_KEYS.forEach((k, i) => {
-    const h = R.querySelector(`[data-pig="${k}"]`), q = P.slots[i];
-    if (!h || !q) return;
-    Object.assign(h.style, { left: (-q.x - hit / 2).toFixed(1) + 'px', top: (-q.y - hit / 2).toFixed(1) + 'px' });
-  });
+  pigs.classList.toggle('palette-five', five);
+  pigs.style.setProperty('--orb', s.toFixed(1) + 'px');
+  pigs.style.setProperty('--pg', g + 'px');
+  pigs.style.setProperty('--palb', base + 'px');
 }
+
 function syncAimHome() {
   const k = view.cssW + 'x' + view.cssH + '@' + view.ui;
   if (last.aimHome === k || !el.aim.offsetWidth) return;
@@ -833,6 +832,13 @@ export function showBlessings(cards, lv, onPick, o = {}) {
         <span class="req">${c.req}</span>
         <span class="evn">Evoluciones ${runEvoCount()}/${MAX_RUN_EVOS} → ${runEvoCount() + 1}/${MAX_RUN_EVOS}</span>
         <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
+      </button>`;
+      if (c.ultra) return `<button class="card candy r-ultra" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
+        <span class="rar">ULTRA RARA</span>
+        <span class="up new">SOLO ABISMO</span>
+        <span class="art"><span class="ico">${ic(c.icon)}</span></span>
+        <span class="nm">${c.name}</span>
+        <span class="ds">${c.desc(1)}</span>
       </button>`;
       const n = lv(c.id) + 1, rar = rarityOf(c.id);
       return `<button class="card candy r-${rar}${n > 1 ? ' lvup lv' + n : ''}" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
