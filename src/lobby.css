@@ -1417,3 +1417,20 @@ body.wmap #lobby { visibility: hidden; }
   font-size: max(10.5px, calc(var(--u) * 8.5)); }
 .wm-card .wc-go { justify-self: stretch; padding: calc(var(--u) * 8) calc(var(--u) * 10) calc(var(--u) * 11); font-size: calc(var(--u) * 13.5); }
 .wc-pills .pill .ki { width: 1.25em; height: 1.25em; vertical-align: -.3em; }
+
+/* ===================== Hotfix: tarjeta de etapa como modal bajo demanda =====================
+   Cerrado → display:none (ni el fondo ni la tarjeta interceptan toques del mapa, SANTUARIO o ABISMO).
+   Abierto → tarjeta centrada sobre un fondo tenue; tocar solo el fondo o ✕ la cierra. */
+.wm-modal { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(16, 14, 30, .55);
+  padding: calc(var(--sat) + 8px) calc(var(--sar) + 12px) calc(var(--sab) + 8px) calc(var(--sal) + 12px); animation: wmFade .18s ease-out; }
+.wm-modal.hidden { display: none; pointer-events: none; }
+@keyframes wmFade { from { opacity: 0; } to { opacity: 1; } }
+.wm-modal .wm-card, .wm-modal .wm-card.right { position: relative; inset: auto; left: auto; right: auto; top: auto; bottom: auto; z-index: 1;
+  width: clamp(280px, 46vw, 400px); max-width: 100%; max-height: 100%; overflow: hidden auto;
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main' 'mast' 'mods' 'prep' 'go';
+  opacity: 1; pointer-events: auto; transform: none; transition: none; animation: wmPop .26s var(--elastic); }
+@keyframes wmPop { from { transform: scale(.9); } to { transform: scale(1); } }
+.wm-modal .wm-card .wc-go { animation: wmGo 1.6s ease-in-out infinite; }
+/* Kromi (canvas) SIEMPRE encima de nodos (z 3), caminos y brújulas; debajo de la barra superior y del modal */
+.wm-kromi { z-index: 4; }
+.wm-top { z-index: 5; }

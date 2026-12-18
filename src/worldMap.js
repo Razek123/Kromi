@@ -2,7 +2,10 @@
 // Panorámica completa (cromalia-overworld.webp entera en pantalla, sin desplazar ni recortar el Mundo 3) con las
 // 9 etapas sobre sus plataformas, el camino entre nodos (dorado = conquistado · punteado oscuro con candado =
 // bloqueado), Kromi con su Aspecto y su Estela de pie en el nodo elegido (camina dando saltitos hasta el que
-// toques) y un panel lateral compacto y cerrable con ¡EXPLORAR! (Mundo 1 → borde derecho · Mundos 2-3 → izquierdo).
+// toques) y la tarjeta de etapa como modal bajo demanda: cerrada al entrar (los 9 nodos libres), se abre centrada
+// sobre un fondo tenue al tocar un nodo y se cierra con ✕ o tocando solo el fondo.
+// Toques: nodos, ✕ y ¡EXPLORAR! escuchan 'click' — en pantallas táctiles tap.js atrapa el pointerdown de los
+// <button> en captura y dispara click() al instante, así que un listener de pointerdown en un botón nunca llega.
 // Kromi se dibuja en un canvas fijo del tamaño de la pantalla (no del mapa entero): poca memoria y 60 FPS.
 import { STAGES, STAGE_IDS, NODE_POS, PATH_BEND, PATH_VIA, LANDMARKS, MAP_ASPECT, WORLDS, stageById, stageIndex } from './data/stages.js';
 import { WORLD_MAP_URL, ADV_ICON, imgOr, hasFluid } from './assets.js';
@@ -67,7 +70,7 @@ function viaSeg(P) {
 const M = {
   open: false, sel: '1-1', hooks: {}, raf: 0, last: 0, t: 0,
   kromi: makeKromiState({ r: 30, lookY: 0.25, facing: 1 }),
-  kx: 0, ky: 0,                    // posición de Kromi en % del mapa
+  kx: 0, ky: 0, lift: 0,                    // posición de Kromi en % del mapa
   walk: null,                      // { pts: [[x%, y%]], i, f, to } camino en curso
   z: 0, vz: 0, hopT: 0, follow: false, trail: makeTrail(), sparks: [],
 };
@@ -103,7 +106,7 @@ function build() {
       <b class="wm-title toon-text">MAPA DE CROMALIA</b>
       <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button>
     </div>
-    <div class="wm-card closed">
+    <div class="wm-modal hidden"><div class="wm-card" role="dialog" aria-modal="true">
       <button class="wc-x" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
       <div class="wc-main">
         <span class="wc-ic"></span>
@@ -113,25 +116,26 @@ function build() {
       <span class="wc-mods"></span>
       <div class="wc-prep"><button class="companion-slot-btn" type="button" aria-label="Elegir compañero"></button><span class="wc-pills"></span></div>
       <button class="wc-go btn-big candy" type="button"><span>¡EXPLORAR!</span></button>
-    </div>`;
+    </div></div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.scroll = root.querySelector('.wm-scroll');
   el.map = root.querySelector('.wm-map');
   el.cv = root.querySelector('.wm-kromi');
   el.ctx = el.cv.getContext('2d');
+  el.modal = root.querySelector('.wm-modal');
   el.card = root.querySelector('.wm-card');
   el.nodes = {};
   for (const b of root.querySelectorAll('.wm-node')) {
     el.nodes[b.dataset.id] = b;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tapNode(b.dataset.id); });
+    b.addEventListener('click', () => tapNode(b.dataset.id));
   }
   el.segs = [...root.querySelectorAll('.wm-path .base .seg')];
   el.flows = [...root.querySelectorAll('.wm-path .flow .seg')];
   el.locks = [...root.querySelectorAll('.wm-lock')];
-  // Tocar una zona vacía del mapa cierra el panel; ✕ también (los nodos siguen siempre tocables)
-  el.scroll.addEventListener('pointerdown', (e) => { if (!e.target.closest('.wm-node')) showCard(false); });
-  el.card.querySelector('.wc-x').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfxTap(); showCard(false); });
+  // ✕ o tocar SOLO el fondo cierra el modal (nunca un toque dentro de la tarjeta ni en ¡EXPLORAR!)
+  el.card.querySelector('.wc-x').addEventListener('click', () => { sfxTap(); showCard(false); });
+  el.modal.addEventListener('click', (e) => { if (e.target === el.modal) { sfxTap(); showCard(false); } });
   root.querySelector('.home').onclick = () => { sfxTap(); closeWorldMap(); M.hooks.onClose?.(); };
   root.querySelector('.abyss').onclick = () => {
     if (!save.boss) { sfxDeny(); showToast('@lock ABISMO INFINITO', 'Vence a El Tintero Mayor (etapa 1-3) para abrirlo.', 2.6); return; }
@@ -165,6 +169,7 @@ function layout() {
   dpr = Math.min(2, devicePixelRatio || 1);
   el.cv.width = Math.round(innerWidth * dpr); el.cv.height = Math.round(innerHeight * dpr);
   M.kromi.r = mapH * 0.05;
+  M.lift = lift();
   fitWorldLabels();
 }
 // Títulos de mundo: nunca pegados ni cortados en los bordes del mapa (celulares 19.5:9 / 20:9)
@@ -180,6 +185,8 @@ function fitWorldLabels() {
   }
 }
 const px = (x) => mapX + (x / 100) * mapW;
+// Kromi se para ENCIMA del ícono del nodo (no sobre su centro) para que nunca lo tape ni quede detrás
+const lift = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1) * 50 * 0.5;
 const py = (y) => mapY + (y / 100) * mapH;
 
 // ---------- API ----------
@@ -197,7 +204,7 @@ export function openWorldMap(o = {}) {
   M.walk = null; M.z = 0; M.vz = 0;
   clearTrail(M.trail);
   paint();
-  showCard(true);
+  showCard(false);   // el mapa abre libre: la tarjeta aparece solo al tocar un nodo
   if (o.walkTo && o.walkTo !== M.sel && stageOpen(o.walkTo)) {
     // Nodo recién abierto: un instante de pausa, destello y Kromi camina hasta él
     const to = o.walkTo;
@@ -214,6 +221,7 @@ export function closeWorldMap() {
   M.open = false;
   cancelAnimationFrame(M.raf);
   root.classList.add('hidden');
+  showCard(false);
   closeBuddyPicker();
   document.body.classList.remove('wmap');
   if (!document.querySelector('.lb-modal:not(.hidden)')) document.body.classList.remove('modal');
@@ -222,17 +230,17 @@ export const worldMapOpen = () => M.open;
 export const worldMapSel = () => M.sel;
 
 function explore() {
-  if (M.walk) return;
   const S = stageById(M.sel);
   if (!stageOpen(S.id)) return;
+  if (M.walk) { [M.kx, M.ky] = NODE_POS[M.walk.to]; el.nodes[M.walk.to]?.classList.remove('fresh'); M.walk = null; }   // ¡EXPLORAR! nunca espera la caminata
+  showCard(false);
   sfxTap(); haptic(12);
   M.vz = 520; M.hopT = 0.3;
-  const at = { x: px(M.kx), y: py(M.ky) - M.kromi.r };
+  const at = { x: px(M.kx), y: py(M.ky) - lift() - M.kromi.r };
   M.hooks.onExplore?.(S.id, at);
 }
 
 function tapNode(id) {
-  if (M.walk) return;
   if (!stageOpen(id)) {
     sfxDeny(); haptic([10, 30, 10]);
     const b = el.nodes[id];
@@ -240,13 +248,14 @@ function tapNode(id) {
     showToast('@lock ETAPA ' + id, lockWhy(id) + ' para abrir este camino.', 2.2);
     return;
   }
-  if (id === M.sel) { sfxTap(); M.vz = 420; showCard(true); return; }
-  select(id);
+  if (id === M.sel && !M.walk) { sfxTap(); M.vz = 420; showCard(true); return; }
+  if (id !== M.sel) select(id);
   showCard(true);
 }
 
 // Kromi salta y camina por el camino (pasando por los nodos intermedios) hasta el nodo id
 function select(id, fresh = false) {
+  if (M.walk) { [M.kx, M.ky] = NODE_POS[M.walk.to]; el.nodes[M.walk.to]?.classList.remove('fresh'); M.walk = null; }   // otro nodo a media caminata: parte del destino anterior
   const a = stageIndex(M.sel), b = stageIndex(id);
   if (a < 0 || b < 0) return;
   const pts = [];
@@ -300,11 +309,15 @@ function paintCard() {
   el.card.querySelector('.wc-mods').textContent = MASTERY_LV[sel].mods || '';
   el.card.querySelector('.wc-mods').classList.toggle('hard', sel > 1);
   paintPrep(S.id);
-  // Lado fijo por Mundo: Mundo 1 (izquierda del mapa) → panel a la derecha; Mundos 2-3 → a la izquierda.
-  // El centro (2-1, 2-2, 2-3) nunca queda debajo del panel.
-  el.card.classList.toggle('right', S.world === 1);
 }
-function showCard(on) { el.card.classList.toggle('closed', !on); }
+// Modal de etapa: cerrado → display:none (el fondo jamás intercepta toques del mapa, SANTUARIO ni ABISMO)
+function showCard(on) {
+  if (!el.modal) return;
+  if (on) paintCard();
+  el.modal.classList.toggle('hidden', !on);
+  root.classList.toggle('card-open', on);
+}
+export const stageModalOpen = () => !!el.modal && !el.modal.classList.contains('hidden');
 
 // Preparación Recomendada de los nodos de jefe (bloqueo suave: solo avisa, nunca impide entrar)
 const PREP = {
@@ -348,13 +361,13 @@ function update(dt) {
       if (Math.abs(q[0] - c[0]) > 0.05) p.facing = q[0] > c[0] ? 1 : -1;
     }
     speed = mapH * 0.42;
-    if (M.z <= 0 && M.vz <= 0) { M.vz = 300; p.squashV += 5; spark(px(M.kx), py(M.ky)); }
+    if (M.z <= 0 && M.vz <= 0) { M.vz = 300; p.squashV += 5; spark(px(M.kx), py(M.ky) - M.lift); }
     if (W.i >= W.pts.length - 1) {
       [M.kx, M.ky] = NODE_POS[W.to];
       M.walk = null;
       p.squashV += 9; M.vz = 380;
       sfxJoy(); haptic(15);
-      for (let i = 0; i < 6; i++) spark(px(M.kx), py(M.ky) - 4);
+      for (let i = 0; i < 6; i++) spark(px(M.kx), py(M.ky) - M.lift - 4);
       el.nodes[W.to]?.classList.remove('fresh');
       paintCard();
     }
@@ -371,7 +384,7 @@ function update(dt) {
   ANIM_IN.moving = !!M.walk;
   ANIM_IN.fluid = hasFluid();
   animate(p.anim, dt, ANIM_IN);
-  const x = px(M.kx), y = py(M.ky);
+  const x = px(M.kx), y = py(M.ky) - M.lift;
   p.x = x; p.y = y - p.r * 0.74 - M.z;
   updateTrail(M.trail, dt, save.cos.trail, x - p.facing * p.r * 0.3, y - p.r * 0.2 - M.z * 0.5, speed, false);
   for (const s of M.sparks) if (s.on) { s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt; if (s.life <= 0) s.on = false; }
@@ -389,7 +402,7 @@ function draw() {
   const c = el.ctx, W = innerWidth, H = innerHeight;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  const p = M.kromi, x = px(M.kx), y = py(M.ky);
+  const p = M.kromi, x = px(M.kx), y = py(M.ky) - M.lift;
   if (x < -p.r * 3 || x > W + p.r * 3) return;
   const zk = 1 - Math.min(0.5, M.z / (mapH * 0.2));
   floorShadow(c, x, y, p.r * (1 + p.squash * 0.8) * zk, p.r * 0.26 * zk);
