@@ -10,6 +10,7 @@ import { PIGMENTS, COLORS, RAINBOW } from './config.js';
 import { save } from './storage.js';
 import { costumeById } from './customization.js';
 import { CARDS } from './blessings.js';
+import { drawIcon, hasIcon } from './ui/icons.js';
 import { EVOS } from './evolutions.js';
 import { ENDINGS, ROUTES } from './data/routes.js';
 import { sfxTap } from './audio.js';
@@ -152,7 +153,7 @@ export async function renderRunCard(snap) {
     c.lineWidth = k.evo ? 6 : 4; c.strokeStyle = k.evo ? '#FFD23F' : OUT; c.stroke();
     const im = ims[CARD_IMG[k.id]];
     if (im) contain(c, im, x + 6, y + 4, 80, 78);
-    else { c.font = '44px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = OUT; c.fillText(info?.icon || '★', x + 46, y + 60); c.textAlign = 'left'; }
+    else drawIcon(c, hasIcon(info?.icon) ? info.icon : 'star', x + 46, y + 44, 52);
     if (k.evo) { c.fillStyle = '#FFD23F'; c.font = '900 14px system-ui, sans-serif'; c.fillText('★', x + 6, y + 18); }
     else if (k.lv > 1) {
       c.beginPath(); c.arc(x + 82, y + 10, 14, 0, Math.PI * 2); c.fillStyle = '#FFD23F'; c.fill(); c.lineWidth = 3; c.strokeStyle = OUT; c.stroke();

@@ -7,6 +7,7 @@
 // El SDK de Firebase se descarga aquí de forma diferida: el arranque del juego no espera por él.
 // Toques: tap.js activa los botones en el mismo pointerdown; la capa corta pointerdown (stopPropagation)
 // para que el Canvas nunca robe el toque. Sin backdrop-filter (caro en GPU móvil).
+import { ic, svgIcon } from './icons.js';
 import './beta.css';
 import {
   beta, MOCK, PREVIEW, authApi, setMockMode, firebaseConfigured, validateUsername, DENIED_MSG,
@@ -106,7 +107,7 @@ function screenLogin(err = '', email = '') {
     <form class="bg-col bg-form" novalidate autocomplete="on">
       <h2>Acceso Beta Cerrada</h2>
       <label class="bg-lbl">Correo<input class="bg-in" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="tu@correo.com" value="${esc(email)}"></label>
-      <label class="bg-lbl">Contraseña<span class="bg-pw"><input class="bg-in" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="KROMI-XXXX-XXXX"><button class="bg-eye" type="button" aria-label="Mostrar contraseña">👁</button></span></label>
+      <label class="bg-lbl">Contraseña<span class="bg-pw"><input class="bg-in" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="KROMI-XXXX-XXXX"><button class="bg-eye" type="button" aria-label="Mostrar contraseña">${svgIcon('eye')}</button></span></label>
       <div class="bg-err" role="alert" aria-live="assertive">${esc(err)}</div>
       <button class="bg-btn bg-go" type="submit">Entrar a la Beta</button>
       ${FORGOT_BTN}
@@ -153,7 +154,7 @@ function screenWelcome(r) {
     </div>
     <div class="bg-col">
       <h2>Tus recompensas de Fundador</h2>
-      <ul class="bg-rewards">${FOUNDER_REWARDS.map((id) => { const R = FOUNDER_REWARD_INFO[id]; return `<li><span class="ic">${R.icon}</span><span><b>${R.name}</b><small>${R.desc}</small></span><em>EXCLUSIVO</em></li>`; }).join('')}</ul>
+      <ul class="bg-rewards">${FOUNDER_REWARDS.map((id) => { const R = FOUNDER_REWARD_INFO[id]; return `<li><span class="ic">${ic(R.icon)}</span><span><b>${R.name}</b><small>${R.desc}</small></span><em>EXCLUSIVO</em></li>`; }).join('')}</ul>
       <button class="bg-btn bg-next" type="button">Elegir mi usuario →</button>
       <button class="bg-link bg-out" type="button">No soy ${esc(r.email)} · Cerrar sesión</button>
     </div>`;
@@ -231,7 +232,7 @@ function screenUsername(r, value = '') {
 function screenClaimed(r) {
   card().className = 'bg-card bg-mini bg-claimed';
   card().innerHTML = `${brand('BETA TESTER FUNDADOR')}
-    <div class="bg-seal">🏅</div>
+    <div class="bg-seal">${svgIcon('medal')}</div>
     <h2>¡Listo, @${esc(r.username)}!</h2>
     <p class="bg-p">Tus 3 recompensas de Fundador quedaron <b>aseguradas</b> en tu cuenta.</p>
     <button class="bg-btn bg-go" type="button">Entrar al Santuario</button>`;
@@ -316,10 +317,10 @@ export function founderBadge(onFeedback) {
   n.innerHTML = `
     <div class="bf-card">
       <b class="bf-user"></b>
-      <span class="bf-badge">🏅 Beta Tester Fundador — Recompensas aseguradas</span>
+      <span class="bf-badge">${svgIcon('medal')} Beta Tester Fundador — Recompensas aseguradas</span>
       <button class="bf-claim hidden" type="button">Canjear Recompensas de Beta</button>
     </div>
-    <button class="bf-fb" type="button">💬 Enviar Opinión / Reportar Bug</button>`;
+    <button class="bf-fb" type="button">${svgIcon('chat')} Enviar Opinión / Reportar Bug</button>`;
   n.addEventListener('pointerdown', (e) => e.stopPropagation());
   n.querySelector('.bf-fb').onclick = () => { sfxTap(); onFeedback?.(); };
   n.querySelector('.bf-claim').onclick = () => { sfxTap(); /* v1.0: canje real en el Lanzamiento Oficial */ };

@@ -12,16 +12,16 @@ export const DENIED_MSG = 'Este correo no está autorizado en la beta cerrada de
 
 // Recompensas de Fundador tal como se muestran en la bienvenida
 export const FOUNDER_REWARD_INFO = {
-  skin_beta_founder: { name: 'Skin Fundador Beta', icon: '🛡️', desc: 'Atuendo exclusivo de los 20 testers fundadores' },
-  power_prisma_founder: { name: 'Poder / Efecto Prisma Fundador', icon: '🌈', desc: 'Efecto prismático único para tu Kromi' },
-  badge_beta_20: { name: 'Insignia Beta 20', icon: '🏅', desc: 'Insignia visible junto a tu @usuario' },
+  skin_beta_founder: { name: 'Skin Fundador Beta', icon: 'shield', desc: 'Atuendo exclusivo de los 20 testers fundadores' },
+  power_prisma_founder: { name: 'Poder / Efecto Prisma Fundador', icon: 'rainbow', desc: 'Efecto prismático único para tu Kromi' },
+  badge_beta_20: { name: 'Insignia Beta 20', icon: 'medal', desc: 'Insignia visible junto a tu @usuario' },
 };
 
 // Feedback: categorías y contextos permitidos (deben coincidir con firestore.rules)
 export const FEEDBACK_CATEGORIES = [
-  { id: 'bug', label: '🐞 Bug' },
-  { id: 'sugerencia', label: '💡 Sugerencia' },
-  { id: 'opinion', label: '💬 Opinión' },
+  { id: 'bug', label: 'Bug', icon: 'bug' },
+  { id: 'sugerencia', label: 'Sugerencia', icon: 'bulb' },
+  { id: 'opinion', label: 'Opinión', icon: 'chat' },
 ];
 export const FEEDBACK_CONTEXTS = ['Pradera Prisma', 'Jardín de Cristal', 'Jefe: El Tintero Mayor', 'Alquimia / Cartas', 'Otro'];
 export const MSG_MIN = 3, MSG_MAX = 1500;

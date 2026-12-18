@@ -7,6 +7,7 @@ import { OUTLINE_W, RAINBOW } from './config.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { sprites, w3Props } from './assets.js';
+import { drawIcon } from './ui/icons.js';
 import { player, addRainbowCharge } from './player.js';
 import { run, rollCards, grantCard, cardById, rarityOf, MAX_LV, CARDS, mods } from './blessings.js';
 import { refillShield } from './shield.js';
@@ -179,9 +180,7 @@ function drawPrismAltar(ctx, a, E, alpha) {
     const top = y + 6 - f.ay * k, oy = top - 26 + Math.sin(t * 2.6) * 4;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '26px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(E.icon, x, oy);
+    drawIcon(ctx, E.icon, x, oy, 30, E.color, alpha);
     label(ctx, E, x, oy - 50);
     ctx.restore();
   }
@@ -216,7 +215,20 @@ export function drawAltar(ctx, a) {
     ctx.restore();
     return;
   }
-  // Pedestal de piedra
+  // Pedestal ilustrado (npm run slice-pedestals → props/pedestal_<tipo>.webp)
+  const pop = a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.5 : 1;
+  const ps = E.ped ? sprites['ped' + E.ped[0].toUpperCase() + E.ped.slice(1)] : null;
+  if (ps) {
+    const h = 132 * (a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.08 : 1), w = h * ps.aspect;
+    const top = y - h + 10;
+    ctx.drawImage(ps.cv, x - w / 2, top + Math.sin(t * 2) * 0.8, w, h);
+    const iy = top - 22 + Math.sin(t * 2.6) * 4 - (a.chosen ? a.pickT * 40 : 0);
+    drawIcon(ctx, E.icon, x, iy, 30 * pop, E.color, alpha);
+    if (!a.chosen) label(ctx, E, x, iy - 46);
+    ctx.restore();
+    return;
+  }
+  // Respaldo vectorial: pedestal de piedra + orbe con ícono
   ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
   ctx.fillStyle = '#968CAE';
   ctx.beginPath(); ctx.ellipse(x, y - 2, 40, 13, 0, 0, TAU); ctx.fill(); ctx.stroke();
@@ -226,8 +238,6 @@ export function drawAltar(ctx, a) {
   ctx.beginPath(); ctx.ellipse(x, y - 46, 33, 11, 0, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.fillStyle = E.color;
   ctx.beginPath(); ctx.rect(x - 26, y - 30, 52, 7); ctx.fill();
-  // Orbe flotante con el ícono
-  const pop = a.chosen ? 1 + Math.min(1, a.pickT * 3) * 0.5 : 1;
   const oy = y - 92 + Math.sin(t * 2.6) * 5 - (a.chosen ? a.pickT * 40 : 0), R = 30 * pop;
   ctx.globalAlpha = alpha * 0.35;
   ctx.fillStyle = E.color;
@@ -237,9 +247,7 @@ export function drawAltar(ctx, a) {
   ctx.fillStyle = E.color; ctx.fill(); ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.beginPath(); ctx.ellipse(x - R * 0.35, oy - R * 0.45, R * 0.28, R * 0.14, -0.5, 0, TAU); ctx.fill();
-  ctx.font = `${Math.round(30 * pop)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(E.icon, x, oy + 2);
+  drawIcon(ctx, E.icon, x, oy + 1, R * 1.15, '#FFFFFF', alpha);
   // Cartel: nombre y efecto
   if (!a.chosen) label(ctx, E, x, oy - R - 40);
   ctx.restore();

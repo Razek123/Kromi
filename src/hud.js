@@ -2,7 +2,8 @@
 // Solo escribe en el DOM cuando un valor cambia.
 import { seasonStrip } from './seasonbar.js';
 import { view } from './canvas.js';
-import { input, addButton, addVirtualButton, bindAimStick, setAimHome, setDpadHome, setJoyHome } from './input.js';
+import { svgIcon, splitIconTitle, plainTitle, ic } from './ui/icons.js';
+import { input, addButton, addVirtualButton, addPalette, bindAimStick, setAimHome, setDpadHome, setJoyHome } from './input.js';
 import { PIGMENTS, PIGMENT_KEYS, COLORS, DEBUG, TUNING } from './config.js';
 import { beam, SHOT } from './projectiles.js';
 import { CSHIELD_MAX, RAINBOW_CD } from './player.js';
@@ -16,9 +17,9 @@ import { openShareCard } from './sharecard.js';
 
 // Arco de colores sobre el stick de disparo: desplazamiento (en --u) desde su centro, de derecha a izquierda.
 // Radio 108 a 60°/86°/112°: al alcance del pulgar sin tocar el stick (radio 62) ni el Rayo.
-// Orbes de color (40u) en curva compacta pegada al borde derecho, justo encima del disparo: desplazamiento
-// (u) desde el centro del stick de disparo (x → derecha, y → arriba)
-const ARC = [[28, 66], [22, 114], [8, 162]];
+// Paleta de colores: 3 orbes grandes en arco sobre el disparo, radio 112u a 64°/100°/136° (desplazamiento en u
+// desde el centro del stick: x → derecha, y → arriba). Separación ≥ 10 px entre orbes en 667×375.
+const ARC = [64, 100, 136].map((a) => [Math.cos(a * Math.PI / 180) * 112, Math.sin(a * Math.PI / 180) * 112].map((v) => +v.toFixed(1)));
 import { sfxTap, sfxDeny, sfxCards, sfxPick, sfxEvolution } from './audio.js';
 
 const O = COLORS.outline;
@@ -40,13 +41,13 @@ const last = {};
 
 // Orbes de color en arco sobre el disparo: exactamente los 3 colores de la PALETA
 function orbsHtml() {
-  return PIGMENT_KEYS.map((k, i) => `<button class="orb candy" data-pig="${k}" style="--c:${PIGMENTS[k].color};--ox:${ARC[i][0]};--oy:${ARC[i][1]}" aria-label="${PIGMENTS[k].name}"><span class="fill"></span>${ICONS[k] || ''}</button>`).join('');
+  return PIGMENT_KEYS.map((k, i) => `<button class="orb-hit" type="button" data-hold="1" data-pig="${k}" style="--c:${PIGMENTS[k].color};--ox:${ARC[i][0]};--oy:${ARC[i][1]}" aria-label="${PIGMENTS[k].name}"><span class="orb candy"><span class="fill"></span>${ICONS[k] || ''}</span></button>`).join('');
 }
 function bindOrbs() {
   el.orbs = {};
   for (const k of PIGMENT_KEYS) {
-    el.orbs[k] = el.root.querySelector(`[data-pig="${k}"]`);
-    addButton('pig-' + k, el.orbs[k]);
+    el.orbs[k] = el.root.querySelector(`[data-pig="${k}"] .orb`);
+    addVirtualButton('pig-' + k, el.orbs[k]);   // el toque lo maneja la paleta (pointerdown + deslizar)
   }
 }
 export function rebuildOrbs() {
@@ -75,16 +76,17 @@ export function initHud() {
     <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
     <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
     <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
-    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, '💀', 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
+    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
     <button id="btn-dash" class="btn candy" aria-label="Dash Cromático"><span class="cd"></span><span class="icon">${imgOr(DASH_IMG, ICONS.bolt)}</span></button>
-    <button id="btn-shield" class="btn candy hidden" aria-label="Escudo Prismático"><span class="cd"></span><span class="icon">${imgOr(ADV_ICON.shield, '🛡')}</span></button>
+    <button id="btn-shield" class="btn candy hidden" aria-label="Escudo Prismático"><span class="cd"></span><span class="icon">${imgOr(ADV_ICON.shield, svgIcon('shield'))}</span></button>
     <button id="btn-rainbow" class="btn candy" aria-label="Rayo Arcoíris"><span class="ring"></span><span class="core">${imgOr(RAINBOW_IMG, ICONS.rainbow)}</span><span class="cd"></span></button>
     <div id="fps"></div>`;
   el.root = root;
   bindOrbs();
+  addPalette(root.querySelector('#pigs'));   // cambio de color en pointerdown + deslizando el pulgar
   el.aim = root.querySelector('#aim');
   el.fire = root.querySelector('#aim-knob');
   el.fireIcon = el.fire.querySelector('.icon');
@@ -164,7 +166,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy retry" type="button"><span class="lbl">REINTENTAR CALABOZO</span></button>
         <button class="btn-big candy map" type="button"><span class="lbl">VOLVER AL MAPA</span></button>
-        <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
+        <button class="btn-big candy share-run hidden" type="button"><span>${svgIcon('camera')} Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(d);
@@ -179,7 +181,7 @@ function buildOverlays() {
         <div class="title toon-text">PAUSA</div>
         <div class="stats"></div>
         <div class="pcards"></div>
-        <button class="fbk" type="button">💬 Enviar Opinión / Reportar Bug</button>
+        <button class="fbk" type="button">${svgIcon('chat')} Enviar Opinión / Reportar Bug</button>
       </div>
       <div class="acts">
         <button class="btn-big candy resume" type="button"><span>CONTINUAR</span></button>
@@ -203,7 +205,7 @@ function buildOverlays() {
       <div class="acts">
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
         <button class="btn-big candy map" type="button"><span>VOLVER AL MAPA</span></button>
-        <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
+        <button class="btn-big candy share-run hidden" type="button"><span>${svgIcon('camera')} Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(v);
@@ -220,11 +222,11 @@ function buildOverlays() {
       <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
       </div>
       <div class="acts">
-      <div class="unlock"><span class="ico">${imgOr(REAC_IMG.solar, '☀️')}</span><span><b>¡REACCIÓN SOLAR + PARRY!</b><br>Rojo + Oro · y el Dash traga la tinta enemiga</span></div>
+      <div class="unlock"><span class="ico">${imgOr(REAC_IMG.solar, svgIcon('sun'))}</span><span><b>¡REACCIÓN SOLAR + PARRY!</b><br>Rojo + Oro · y el Dash traga la tinta enemiga</span></div>
       <div class="unlock crown"><span class="ico hat"></span><span><b>¡REY DE CROMALIA!</b><br>Nuevo disfraz en el Vestidor</span></div>
       <button class="btn-big candy map" type="button"><span>SEGUIR EXPLORANDO</span></button>
       <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
-      <button class="btn-big candy share-run hidden" type="button"><span>📸 Compartir Run</span></button>
+      <button class="btn-big candy share-run hidden" type="button"><span>${svgIcon('camera')} Compartir Run</span></button>
       </div>
     </div>`;
   document.body.appendChild(w);
@@ -232,7 +234,7 @@ function buildOverlays() {
   const bl = document.createElement('div');
   bl.id = 'bless';
   bl.className = 'hidden';
-  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">🎲 CAMBIAR <b>1</b></button></div>`;
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button></div>`;
   document.body.appendChild(bl);
   el.bless = bl;
   for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -346,7 +348,7 @@ export function showPause(o) {
   setAutoBtn(autoOn);
   P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
   // Cartas activas de la run, claras y con nombre (en el HUD solo queda un contador compacto)
-  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length} · <em class="evn">EVOLUCIONES ${runEvoCount()}/${MAX_RUN_EVOS}</em></small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
+  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length} · <em class="evn">EVOLUCIONES ${runEvoCount()}/${MAX_RUN_EVOS}</em></small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], ic(p.icon), 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -376,6 +378,13 @@ export function edgeFlash(color = '#FFD23F') {
   edgeEl.style.setProperty('--ec', color);
   edgeEl.classList.remove('go'); void edgeEl.offsetWidth; edgeEl.classList.add('go');
 }
+// Título con ícono vectorial opcional: '@lock TEXTO' → <svg> + texto (el texto se inserta escapado)
+function setIconText(node, t) {
+  const [name, txt] = splitIconTitle(t);
+  if (!name) { node.textContent = txt; return; }
+  node.innerHTML = svgIcon(name, null, 'kt');
+  node.appendChild(document.createTextNode(' ' + txt));
+}
 export function showToast(kicker, msg, dur = 3.5, urgent = false) {
   if (!urgent && kicker && quietProbe()) { held.push({ kicker, msg, dur }); return; }
   toastQ.push({ kicker, msg, dur });
@@ -385,7 +394,7 @@ export function showToast(kicker, msg, dur = 3.5, urgent = false) {
 export function flushQuiet() {
   if (held.length === 1) { const t = held.pop(); showToast(t.kicker, t.msg, t.dur, true); }
   else if (held.length > 1) {
-    const n = held.length, txt = held.map((t) => t.kicker.replace(/^[^\p{L}\d]+/u, '').trim()).join(' · ');
+    const n = held.length, txt = held.map((t) => plainTitle(t.kicker).replace(/^[^\p{L}\d]+/u, '').trim()).join(' · ');
     held.length = 0;
     showToast(`✦ RESUMEN · ${n} AVISOS`, txt, Math.min(5.5, 2.4 + n * 0.6), true);
   }
@@ -395,7 +404,7 @@ function nextToast() {
   const t = toastQ.shift();
   if (!t) { toastBusy = false; return; }
   toastBusy = true;
-  el.toastK.textContent = t.kicker;
+  setIconText(el.toastK, t.kicker);
   el.toastK.style.display = t.kicker ? '' : 'none';
   el.toastM.textContent = t.msg;
   el.toast.classList.remove('show'); void el.toast.offsetWidth;
@@ -461,7 +470,7 @@ export function iris(close, cx, cy, dur = 0.38) {
 
 let bannerTimer = 0;
 export function showBanner(title, sub = '', dur = 2) {
-  el.bannerT.textContent = title;
+  setIconText(el.bannerT, title);
   el.bannerS.textContent = sub;
   el.banner.classList.remove('show');
   void el.banner.offsetWidth; // reinicia la animación
@@ -635,6 +644,18 @@ export function updateHud(player, playTime, fps, dt, info) {
     setVar(el.orbs[k], '--v', v, 'v' + k);
     toggle(el.orbs[k], 'sel', player.current === k, 's' + k);
     toggle(el.orbs[k], 'full', v >= 1, 'f' + k);
+    toggle(el.orbs[k], 'empty', player.stomach[k] <= 0, 'e' + k);
+  }
+  // Cambio de color: micro-pulso 1,15× del orbe + pulso del nuevo color en el aro del disparo
+  if (last.cur !== player.current) {
+    const was = last.cur;
+    last.cur = player.current;
+    if (was !== undefined && player.current && el.orbs[player.current]) {
+      const o = el.orbs[player.current];
+      o.classList.remove('pick'); void o.offsetWidth; o.classList.add('pick');
+      el.aim.style.setProperty('--pc', PIGMENTS[player.current]?.color || '#fff');
+      el.aim.classList.remove('cpulse'); void el.aim.offsetWidth; el.aim.classList.add('cpulse');
+    }
   }
 
   // Botón de disparo: color e ícono del disparo actual
@@ -668,7 +689,7 @@ export function updateHud(player, playTime, fps, dt, info) {
 
   // Joystick de movimiento FIJO (px CSS): siempre abajo a la izquierda; solo la perilla se mueve
   const j = input.joy, sc = view.scale, u = view.ui;
-  const bx = view.safe.l * sc + 64 * u, by = view.cssH - view.safe.b * sc - 64 * u;   // base 100u a 14u de la esquina
+  const bx = view.safe.l * sc + view.cssW * 0.15 + 30 * u, by = view.cssH - view.safe.b * sc - 96 * u;
   setJoyHome(bx, by);
   let kx = 0, ky = 0;
   if (j.active) {
@@ -726,7 +747,7 @@ export function showBlessings(cards, lv, onPick, o = {}) {
     box.innerHTML = list.map((c, i) => {
       if (isEvo(c.id)) return `<button class="card candy evo" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
         <span class="rar">★ EVOLUCIÓN ★</span>
-        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${c.icon}</span>`, 'pic')}</span>
+        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${ic(c.icon)}</span>`, 'pic')}</span>
         <span class="nm">${c.name}</span>
         <span class="ds">${c.desc()}</span>
         <span class="req">${c.req}</span>
@@ -737,7 +758,7 @@ export function showBlessings(cards, lv, onPick, o = {}) {
       return `<button class="card candy r-${rar}${n > 1 ? ' lvup lv' + n : ''}" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
         <span class="rar">${RARITY[rar].name.toUpperCase()}</span>
         ${n > 1 ? `<span class="up">NV ${n - 1} → ${n}</span>` : '<span class="up new">¡NUEVA!</span>'}
-        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${c.icon}</span>`, 'pic')}</span>
+        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${ic(c.icon)}</span>`, 'pic')}</span>
         <span class="nm">${c.name}</span>
         <span class="ds">${c.desc(n)}</span>
         <span class="dots">${[1, 2, 3].map((k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>
@@ -794,5 +815,5 @@ export function setPerks(list) {
   if (sig === perksSig) return;
   perksSig = sig; perksList = list.slice();
   const show = list.slice(-3);
-  el.root.querySelector('#perks').innerHTML = list.length ? `<span class="pkn">🃏<b>${list.length}</b></span>` + show.map((p) => `<span class="pk candy${p.evo ? ' evo' : ''}" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], p.icon, 'pki')}${p.lv > 1 && !p.evo ? `<b>${p.lv}</b>` : ''}</span>`).join('') : '';
+  el.root.querySelector('#perks').innerHTML = list.length ? `<span class="pkn">${svgIcon('card')}<b>${list.length}</b></span>` + show.map((p) => `<span class="pk candy${p.evo ? ' evo' : ''}" style="--c:${p.c}" title="${p.name}">${imgOr(CARD_IMG[p.id], ic(p.icon), 'pki')}${p.lv > 1 && !p.evo ? `<b>${p.lv}</b>` : ''}</span>`).join('') : '';
 }

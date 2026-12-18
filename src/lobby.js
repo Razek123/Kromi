@@ -2,6 +2,7 @@
 // (barra superior delgada, columna de accesos a la izquierda, Kromi al centro, modos + JUGAR abajo a la derecha,
 // Vestidor partido en 2, Misiones panorámicas, Ajustes).
 // El mundo queda en pausa mientras el Santuario está abierto (solo se dibuja esta escena).
+import { svgIcon } from './ui/icons.js';
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
@@ -100,13 +101,13 @@ const SVG = {
   check: `<svg viewBox="-20 -20 40 40"><path d="M-11 0L-3 8L12-9" fill="none" stroke="${O}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M-11 0L-3 8L12-9" fill="none" stroke="#57D9A3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   none: `<svg viewBox="-20 -20 40 40"><circle r="13" fill="#fff" stroke="${O}" stroke-width="3.5"/><path d="M-9 9L9-9" stroke="#FF4D6D" stroke-width="4" stroke-linecap="round"/></svg>`,
 };
-const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦', react: '⚗', shield: '🛡' };
+const MISSION_ICON = { kill: 'swords', crystal: 'gem', beam: 'rainbow', arena: 'flag', clean: 'brush', brute: 'fist', essence: 'sparkle', react: 'flask', shield: 'shield' };   // ui/icons.js
 // v1.0 · Íconos ilustrados por categoría (ui-icons/, hoja ui-missions-icons); si faltan, quedan los de siempre
-const missionIcon = (m) => { const c = missionCat(m); return c ? imgOr(UI_ICON[c], MISSION_ICON[m.kind] || '★') : MISSION_ICON[m.kind] || '★'; };
+const missionIcon = (m) => { const c = missionCat(m), fb = svgIcon(MISSION_ICON[m.kind] || 'star'); return c ? imgOr(UI_ICON[c], fb) : fb; };
 
 // Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
 const TABS = [
-  { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, '🛡') },
+  { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, svgIcon('shield')) },
   { id: 'wardrobe', name: 'VESTIDOR', icon: imgOr(UI_ICON.wardrobe, SVG.shirt) },
   { id: 'upgrades', name: 'MEJORAS', icon: imgOr(UI_ICON.upgrades, SVG.up) },
   { id: 'missions', name: 'MISIONES', icon: imgOr(UI_ICON.missions, SVG.scroll) },
@@ -140,13 +141,13 @@ function build() {
   root.innerHTML = `
     <div class="lb-top">
       <button class="lv candy" type="button" aria-label="Nivel de Pintor">
-        <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, '👑')}</span></span>
+        <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, svgIcon('crown'))}</span></span>
         <span class="info"><small>NIVEL DE PINTOR</small><span class="xpbar"><i></i></span><em>0 / 150 XP</em></span>
       </button>
       <button class="rank candy" type="button" aria-label="Medalla de Rango"><img alt="" src=""><b></b></button>
       <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
       <div class="ess candy">${ESS_IMG}<b>0</b></div>
-      <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, '💎')}<b>0</b><i class="plus">+</i></button>
+      <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, svgIcon('gem'))}<b>0</b><i class="plus">+</i></button>
       <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
     </div>
     <nav class="lb-nav lb-side">
@@ -211,7 +212,7 @@ function build() {
   el.rank.onclick = () => {
     sfxTap();
     const R = rankInfo();
-    showToast(`🏅 RANGO ${R.roman} · ${R.name.toUpperCase()}`, R.next ? `${R.pts} Puntos de Rango · ${R.next.min - R.pts} para ${R.next.name}. Suma con salas, jefes y oleadas del Abismo.` : `${R.pts} Puntos de Rango · ¡el rango más alto de Cromalia!`, 3.2);
+    showToast(`@medal RANGO ${R.roman} · ${R.name.toUpperCase()}`, R.next ? `${R.pts} Puntos de Rango · ${R.next.min - R.pts} para ${R.next.name}. Suma con salas, jefes y oleadas del Abismo.` : `${R.pts} Puntos de Rango · ¡el rango más alto de Cromalia!`, 3.2);
   };
   el.essBox = root.querySelector('.lb-top .ess');
   el.play = root.querySelector('.play');
@@ -239,7 +240,7 @@ function build() {
     if (!w) return;
     if (!setLevel(w, l)) {
       sfxDeny();
-      showToast('🔒 MAESTRÍA ' + MASTERY_LV[l].stars, `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6);
+      showToast('@lock MAESTRÍA ' + MASTERY_LV[l].stars, `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6);
       return;
     }
     sfxTap(); refreshLobby();
@@ -386,7 +387,7 @@ export function refreshLobby() {
   el.goal.querySelector('small').textContent = G.tag;
   el.goal.querySelector('b').textContent = G.txt;
   el.goal.querySelector('.gi span').textContent = G.sub;
-  el.goal.querySelector('.go').textContent = G.go + ' ▶';
+  el.goal.querySelector('.go').innerHTML = `${G.go} ${svgIcon('chevR', null, 'chev')}`;
   for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode || (k === 'adventure' && !el.modes[L.mode]));
   el.playSub.textContent = MODES.find((m) => m.id === L.mode).name + (w && selLevel(w) > 1 ? ' · ' + MASTERY_LV[selLevel(w)].stars : '');
   // Puntos rojos: algo para reclamar o comprar
@@ -403,7 +404,7 @@ function pickMode(id) {
     sfxTap();
     const b = el.modes[id];
     if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
-    showToast('🏰 ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
+    showToast('@castle ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
     return;
   }
   if (why) {
@@ -413,7 +414,7 @@ function pickMode(id) {
     if (id === 'garden') {   // Mundo 2: requisito claro y atajo directo al combate que lo cumple
       const to = modeLock(MODES.find((m) => m.id === 'boss')) ? 'adventure' : 'boss';
       L.mode = to; refreshLobby();
-      showToast('🔒 MUNDO 2 · JARDÍN DE CRISTAL', `${W2_REQ}. Elegimos «${MODES.find((m) => m.id === to).name}» para ti: toca JUGAR.`, 3.4);
+      showToast('@lock MUNDO 2 · JARDÍN DE CRISTAL', `${W2_REQ}. Elegimos «${MODES.find((m) => m.id === to).name}» para ti: toca JUGAR.`, 3.4);
       el.goal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.9,.45,1)' });
       return;
     }
@@ -451,7 +452,7 @@ export function openMap(o = {}) {
 
 // ---------- Vestidor (v1.0 · Opción A: ASPECTOS agrupados por rareza + ESTELAS DE LUZ) ----------
 const RARITY_ORDER = ['common', 'epic', 'season', 'mythic', 'founder'];   // Legendario va con los Míticos · Fundador: Beta Final
-const GEM_IMG = imgOr(SEASON_IMG.gem, '💎');
+const GEM_IMG = imgOr(SEASON_IMG.gem, svgIcon('gem'));
 function renderWardrobe() {
   const kind = L.wkind;
   for (const b of el.wardrobe.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.k === kind);
@@ -563,7 +564,7 @@ function wardrobeAction() {
     const on = !equipped('trail', id);
     equip('trail', id);
     setPreview('trail', null);
-    if (on) { sfxFanfare(); haptic(15); hop(true); showToast('✨ ESTELA DE LUZ', `${trailById(id).name} equipada`, 1.8); }
+    if (on) { sfxFanfare(); haptic(15); hop(true); showToast('@sparkle ESTELA DE LUZ', `${trailById(id).name} equipada`, 1.8); }
     else sfxTap();
     renderWardrobe(); refreshLobby();
     return;
@@ -580,7 +581,7 @@ function wardrobeAction() {
   // Formas Míticas con Gemas Prisma: doble toque para confirmar
   const g = gemPrice('set', id);
   if (g) {
-    if (save.gems < g) { deny(); showToast('💎 GEMAS PRISMA', `Te faltan ${g - save.gems} Gemas · ábrelas en la Tienda Prisma`, 2.4); return; }
+    if (save.gems < g) { deny(); showToast('@gem GEMAS PRISMA', `Te faltan ${g - save.gems} Gemas · ábrelas en la Tienda Prisma`, 2.4); return; }
     if (L.sure !== id) { sfxTap(); L.sure = id; paintAction(); return; }
     L.sure = '';
     if (buyWithGems(id) === 'ok') { setPreview(kind, null); celebrateBuy(costumeById(id).name); }
@@ -594,8 +595,8 @@ function wardrobeAction() {
   deny();
   if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
   else if (r === 'locked') {
-    if (C.goal) showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
-    else showToast('🔒 ' + C.name.toUpperCase(), lockHint(kind, id), 2.6);
+    if (C.goal) showToast('@lock ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+    else showToast('@lock ' + C.name.toUpperCase(), lockHint(kind, id), 2.6);
   }
 }
 
@@ -894,7 +895,7 @@ function tapBuddy(id) {
   if (!B || !equippable().includes(id)) return;
   if (buddyEquipped() === id) { sfxJoy(); openBuddyPicker(); return; }   // tapSanctuary ya lo hizo saltar/celebrar
   equipBuddy(id);
-  showToast('¡COMPAÑERO ACTIVO!', `${B.icon} ${B.name} te acompaña: ${B.short}.`, 2.6);
+  showToast('@paw ¡COMPAÑERO ACTIVO!', `${B.name} te acompaña: ${B.short}.`, 2.6);
   sfxJoy();
   buddyIntro(id);
 }

@@ -18,7 +18,7 @@ export const UPGRADES = {
     fx: (l) => `Velocidad +${l * 8}%` },
   // v1.0 Campaña Parte 3 · Escudo Prismático (se gana en el nodo 1-2): 3 niveles para llegar listo al Mundo 3
   shield: { name: 'Escudo Prismático', color: '#7FDBFF', costs: [60, 120, 200],
-    locked: () => !save.pshield, lockTxt: '🔒 Completa el nodo 1-2 (Corazón del Prisma) del Mapa',
+    locked: () => !save.pshield, lockTxt: 'Completa el nodo 1-2 (Corazón del Prisma) del Mapa',
     fx: (l) => ['Cúpula 1,5 s · recarga 12 s', 'Recarga 11 s', 'Recarga 10 s · cúpula 1,75 s', 'Recarga 9 s · pulso que rompe +50 % de Postura'][l] },
 };
 export const maxLevel = (id) => UPGRADE_MAX[id] || MAX_LEVEL;

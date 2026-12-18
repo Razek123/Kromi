@@ -33,5 +33,5 @@ export function recordKill(type, name) {
   if (G.ess) player.essence += G.ess;
   if (G.gems) save.gems += G.gems;
   markDirty();
-  showToast('🏆 LOGRO DEL BESTIARIO', `${name || type}: ${n} derrotados · ${goalReward(G)}`, 3);
+  showToast('@trophy LOGRO DEL BESTIARIO', `${name || type}: ${n} derrotados · ${goalReward(G)}`, 3);
 }

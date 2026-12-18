@@ -2,6 +2,7 @@
 // la partida guardada → micro-pausa de 0,8 s con zoom leve sobre ella, una placa con su NOMBRE y su silueta
 // (sin debilidades ni tácticas: se aprende combatiendo) y un estallido de humo de pintura al reanudar.
 // Los Jefes no pasan por aquí: tienen su propia intro cinematográfica (bossIntro.js).
+import { svgIcon } from './ui/icons.js';
 import { save, markDirty } from './storage.js';
 import { camera } from './camera.js';
 import { burst, hitStop } from './fx.js';
@@ -49,7 +50,7 @@ function showPlate(name, img) {
     el.innerHTML = '<span class="pic"></span><div><small>¡NUEVA CRIATURA!</small><b></b></div>';
     document.body.appendChild(el);
   }
-  el.querySelector('.pic').innerHTML = img ? `<img src="${img}" alt="">` : '❓';
+  el.querySelector('.pic').innerHTML = img ? `<img src="${img}" alt="">` : svgIcon('question');
   el.querySelector('b').textContent = `¡${String(name).toUpperCase()}!`;
   el.classList.remove('show'); void el.offsetWidth;
   el.classList.add('show');

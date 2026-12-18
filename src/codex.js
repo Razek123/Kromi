@@ -2,6 +2,7 @@
 // + (v3.2) Epílogos: los 3 finales coleccionables de las Rutas de portal (1/3, 2/3, 3/3)
 // El Códice es solo enciclopedia (Fragmentos · Bestiario · Epílogos). La Alquimia (fórmulas, Árbol de
 // Maestría por detonaciones y mejoras con Esencia) y las Evoluciones viven juntas en MEJORAS › ALQUIMIA.
+import { ic, svgIcon } from './ui/icons.js';
 import { FRAGMENTS, FRAGMENT_TOTAL } from './lore.js';
 import { save } from './storage.js';
 import { spriteThumb, imgOr, EPILOGUE_TRUE } from './assets.js';
@@ -34,7 +35,7 @@ function trueEnding() {
   const got = save.trueEnding, E = FORT_REWARDS.ending;
   const title = save.titles.includes('arquitecto') ? `<i>Título: ${FORT_REWARDS.title}</i>` : '';
   // Ícono ilustrado del Renacer de Cromalia: silueta con candado mientras está bloqueado, a todo color al conseguirlo
-  return `<div class="frag end te ${got ? '' : 'lock'}" style="--c:#FFB82E"><div class="pic">${imgOr(EPILOGUE_TRUE, '🌈')}${got ? '' : '<i class="lk">🔒</i>'}</div><div class="t"><b>${got ? '★ FINAL VERDADERO · ' + E.title : '??? · Final Verdadero'}</b>
+  return `<div class="frag end te ${got ? '' : 'lock'}" style="--c:#FFB82E"><div class="pic">${imgOr(EPILOGUE_TRUE, svgIcon('rainbow'))}${got ? '' : `<i class="lk">${svgIcon('lock')}</i>`}</div><div class="t"><b>${got ? '★ FINAL VERDADERO · ' + E.title : '??? · Final Verdadero'}</b>
     <span>${got ? E.txt : 'Vence a Lord Monocromo en la Fortaleza de Obsidiana.'}</span>${title}</div></div>`;
 }
 // Títulos de los fragmentos (el texto vive en lore.js)
@@ -83,7 +84,7 @@ function render() {
   } else if (tab === 'end') {
     body.innerHTML = `<div class="count">Epílogos <b>${endingCount()}/${ENDING_TOTAL}</b> · completa una Grieta o un Asalto eligiendo una Ruta tras la Sala 2</div>` + ROUTE_IDS.map((id) => {
       const got = save.endings.includes(id), R = ROUTES[id], E = ENDINGS[id];
-      return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, R.icon)}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
+      return `<div class="frag end ${got ? '' : 'lock'}" style="--c:${R.color}"><div class="pic">${imgOr(R.img, ic(R.icon))}</div><div class="t"><b>${got ? E.title : '??? · ' + R.name}</b>
         <span>${got ? E.txt : `Termina una run habiendo elegido la ${R.name} tras la Sala 2.`}</span></div></div>`;
     }).join('') + trueEnding();
   } else {
@@ -93,7 +94,7 @@ function render() {
       const n = Math.max(killsOf(B.id), save.kills[B.id] || 0), seen = n > 0, src = thumb(B.sprite), G = BEAST_GOALS[B.id];
       const pic = src ? `<img src="${src}" alt="">` : `<span class="blob"></span>`;
       const ok = goalDone(B.id), verb = B.boss ? 'Vence' : 'Derrota';
-      const goal = G ? `<div class="goal ${ok ? 'ok' : ''}"><em>${ok ? '🏆' : '🎯'} ${verb} ${G.n} ${G.n === 1 ? 'vez' : B.boss ? 'veces' : ''} → ${goalReward(G)}</em>
+      const goal = G ? `<div class="goal ${ok ? 'ok' : ''}"><em>${svgIcon(ok ? 'trophy' : 'target')} ${verb} ${G.n} ${G.n === 1 ? 'vez' : B.boss ? 'veces' : ''} → ${goalReward(G)}</em>
         <div class="mbar"><i style="width:${Math.min(100, (n / G.n) * 100)}%"></i><small>${ok ? '✓ LOGRADO' : `${Math.min(n, G.n)} / ${G.n}`}</small></div></div>` : '';
       return `<div class="beast ${seen ? '' : 'lock'} ${B.boss ? 'boss' : ''}"><div class="pic">${pic}</div>
         <div class="t"><b>${seen ? B.name : '???'}</b><span>${seen ? B.txt : 'Aún no lo has derrotado.'}</span>

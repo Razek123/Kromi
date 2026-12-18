@@ -69,6 +69,38 @@ export function addButton(id, el) {
     el.classList.add('pressed');
   });
 }
+// Paleta de colores (contenedor con hijos [data-pig]): el color cambia en el mismo pointerdown (sin esperar a
+// click/touchend: cero retraso de 300 ms) y, sin despegar el dedo, al deslizar el pulgar sobre otro orbe
+// (document.elementFromPoint). Cada orbe es un botón virtual 'pig-<color>' que player.js consume.
+export function addPalette(root) {
+  let ptr = -1, cur = '', cap = null;
+  const pick = (x, y) => {
+    const h = document.elementFromPoint(x, y)?.closest?.('[data-pig]');
+    if (!h || !root.contains(h)) return;
+    const id = 'pig-' + h.dataset.pig;
+    if (id === cur) return;
+    cur = id;
+    const b = input.buttons.get(id);
+    if (b) b.pressed = true;
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest?.('[data-pig]');
+    if (!h) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!input.enabled || ptr !== -1) return;
+    input.usingTouch = e.pointerType !== 'mouse';
+    setKbm(!input.usingTouch);
+    ptr = e.pointerId; cur = ''; cap = h;
+    try { h.setPointerCapture?.(e.pointerId); } catch { /* sin captura: igual llegan los move al contenedor */ }
+    pick(e.clientX, e.clientY);
+  });
+  root.addEventListener('pointermove', (e) => { if (e.pointerId === ptr) { e.preventDefault(); pick(e.clientX, e.clientY); } });
+  const end = (e) => { if (e.pointerId !== ptr) return; ptr = -1; cur = ''; try { cap?.releasePointerCapture?.(e.pointerId); } catch { /* ya liberado */ } cap = null; };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+  root.addEventListener('lostpointercapture', end);
+}
 // Botón sin toque propio (p.ej. 'fire', que lo dispara el stick derecho o el teclado)
 export function addVirtualButton(id, el) {
   input.buttons.set(id, { el, ptr: -1, held: false, pressed: false });

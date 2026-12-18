@@ -8,14 +8,14 @@
 import { save, writeSave, ALCH_ALL } from './storage.js';
 
 export const ALCH_KINDS = ALCH_ALL;
-export const REAC_ICON = { steam: '💨', storm: '⚡', solar: '☀️', crystal: '❄️', nova: '🌀', acid: '☣️', eclipse: '🌑' };
+export const REAC_ICON = { steam: 'cloud', storm: 'bolt', solar: 'sun', crystal: 'snow', nova: 'spiral', acid: 'acid', eclipse: 'moon' };   // nombres de ui/icons.js
 export const ALCH_MAX = 5;
 export const ALCH_COSTS = [30, 60, 100, 160, 240];
 const DMG_STEP = 0.15, R_STEP = 0.1;
 
 export const ALCH_INFO = {
   steam: { name: 'Vapor', recipe: ['cyan', 'red'], txt: 'Explosión amplia de doble daño que empuja a todos lejos.', hint: 'Libre desde el inicio' },
-  storm: { name: 'Tormenta', recipe: ['cyan', 'gold'], txt: 'Rayo que encadena daño hasta 3 enemigos y los frena.', hint: 'Se desbloquea al superar tu primera sala Élite (puerta ☠) o sellar una Grieta' },
+  storm: { name: 'Tormenta', recipe: ['cyan', 'gold'], txt: 'Rayo que encadena daño hasta 3 enemigos y los frena.', hint: 'Se desbloquea al superar tu primera sala Élite (puerta Élite) o sellar una Grieta' },
   solar: { name: 'Solar', recipe: ['red', 'gold'], txt: 'Charco dorado hirviendo que quema 4 s a quien lo pise.', hint: 'Se desbloquea al vencer al Tintero Mayor (Nodo 1-3)' },
   crystal: { name: 'Cristalización', recipe: ['cyan', 'violet'], txt: 'Congela 2 s al enemigo y a los que estén pegados a él.', hint: 'Se desbloquea con el Violeta (Nodo 2-1 · Puente de Cuarzo)' },
   nova: { name: 'Supernova', recipe: ['red', 'violet'], txt: 'Vórtice que atrae a los enemigos cercanos y luego explota.', hint: 'Se desbloquea con el Violeta (Nodo 2-1 · Puente de Cuarzo)' },

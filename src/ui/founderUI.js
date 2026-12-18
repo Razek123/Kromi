@@ -3,6 +3,7 @@
 //   · openLinkModal(): @usuario + correo real + contraseña → popup festivo "¡Cuenta Vinculada!"
 //   · openVault(): tarjeta [FUNDADOR] + las 3 recompensas con su estado
 //   · showBetaFinale(): pantalla de agradecimiento al vencer a Lord Monocromo (solo VITE_APP_STAGE 'beta_final')
+import { svgIcon } from './icons.js';
 import './beta.css';
 import './founder.css';
 import { save } from '../storage.js';
@@ -15,7 +16,7 @@ import { FORGOT_BTN, bindForgot } from './forgotPassword.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const userName = () => save.founderLink?.username || beta.username || '';
-const skinImg = (id, state = 'idle', i = 0, fb = '🫧') => {
+const skinImg = (id, state = 'idle', i = 0, fb = svgIcon('bubble')) => {
   const src = aspectFrame(id, state, i);
   return src ? `<img src="${src}" alt="" draggable="false">` : `<span class="fd-fb">${fb}</span>`;
 };
@@ -90,7 +91,7 @@ export function openLinkModal(o = {}) {
       <div class="bg-col bg-left fd-hero">
         <div class="fd-kicker">REGALO DE BETA · FUNDADOR</div>
         <h2 class="fd-h">¡Asegura tu Kromi Fundador!</h2>
-        <div class="fd-skin">${skinImg('skin_proto', 'idle', 0, '✏️')}</div>
+        <div class="fd-skin">${skinImg('skin_proto', 'idle', 0, svgIcon('pencil'))}</div>
         <p class="bg-p">Vincula tu <b>correo real</b> para guardar tu progreso y desbloquear para siempre a <b>Kromi Prototipo</b>. Lo reclamas en el lanzamiento oficial sin perder nada.</p>
       </div>
       <form class="bg-col fd-form" novalidate>
@@ -128,9 +129,9 @@ function linkedPopup(r, after) {
   show(`
     <div class="bg-scroll scroll"><div class="bg-card bg-mini fd-card fd-party">
       ${confetti(18)}
-      <div class="fd-skin big">${skinImg('skin_proto', 'rainbow', 0, '✏️')}</div>
+      <div class="fd-skin big">${skinImg('skin_proto', 'rainbow', 0, svgIcon('pencil'))}</div>
       <h2 class="fd-h">¡Cuenta Vinculada!</h2>
-      <p class="bg-p">Tu correo <b>${esc(r.email)}</b> ya está asociado permanentemente a <b>@${esc(r.username)}</b>. Se desbloqueó <b>Kromi Prototipo ✏️</b>.</p>
+      <p class="bg-p">Tu correo <b>${esc(r.email)}</b> ya está asociado permanentemente a <b>@${esc(r.username)}</b>. Se desbloqueó <b>Kromi Prototipo ${svgIcon('pencil')}</b>.</p>
       ${r.pendingVerify ? '<p class="bg-p fd-note">Te enviamos un enlace para confirmar el correo nuevo. Ábrelo desde tu bandeja de entrada.</p>' : ''}
       <div class="fd-acts"><button class="bg-btn" type="button" data-close>¡GENIAL!</button></div>
     </div></div>`, { onClose: after });
@@ -142,8 +143,8 @@ function vaultRows() {
   const linked = isLinked(), proto = linked && hasSkin('skin_proto'), prisma = prismaEarned() && hasSkin('skin_prisma01');
   const row = (img, title, sub, st, ok) => `<li class="fd-row ${ok ? 'ok' : ''}"><span class="fd-ri">${img}</span><span class="fd-rt"><b>${title}</b><em>${sub}</em></span><span class="fd-st">${st}</span></li>`;
   return [
-    row(skinImg('skin_proto', 'idle', 0, '✏️'), 'Kromi Prototipo', 'Recompensa 1 · Vinculación de correo', proto ? STATE.on : STATE.lock, proto),
-    row(skinImg('skin_prisma01', 'idle', 0, '👑'), 'Kromi Prisma 01', 'Recompensa 2 · Vence a Lord Monocromo (3-3)', prisma ? STATE.got : STATE.wait, prisma),
+    row(skinImg('skin_proto', 'idle', 0, svgIcon('pencil')), 'Kromi Prototipo', 'Recompensa 1 · Vinculación de correo', proto ? STATE.on : STATE.lock, proto),
+    row(skinImg('skin_prisma01', 'idle', 0, svgIcon('crown')), 'Kromi Prisma 01', 'Recompensa 2 · Vence a Lord Monocromo (3-3)', prisma ? STATE.got : STATE.wait, prisma),
     row(`<img src="${spriteUrl('season/gem_pack_2.webp')}" alt="" draggable="false">`, '+100 Gemas Prisma', 'Bono Fundador v1.0', linked ? STATE.v1 : STATE.lock, false),
   ].join('');
 }
@@ -194,16 +195,16 @@ export function showBetaFinale(o = {}) {
     <div class="bg-scroll scroll"><div class="bg-card bg-two fd-card fd-finale">
       <div class="bg-col fd-hero fd-crown">
         <div class="fd-glow"></div>
-        <div class="fd-skin huge">${skinImg('skin_prisma01', 'rainbow', 0, '👑')}</div>
+        <div class="fd-skin huge">${skinImg('skin_prisma01', 'rainbow', 0, svgIcon('crown'))}</div>
         <div class="fd-kicker">BETA OFICIAL · COMPLETADA</div>
       </div>
       <div class="bg-col">
         <h2 class="fd-h big">¡Completaste la Beta Oficial de KROMI!</h2>
         <p class="bg-p">Gracias por ayudarnos a pulir cada sala, cada combo y cada jefe. ${u ? `Tu cuenta <b>@${esc(u)}</b>` : 'Tu cuenta'} ya tiene aseguradas tus recompensas exclusivas de <b>Fundador</b> para el lanzamiento final.</p>
-        <div class="fd-unlock ${o.newSkin ? '' : 'hidden'}">¡Desbloqueaste Kromi Prisma 01 de Fundador! 👑</div>
+        <div class="fd-unlock ${o.newSkin ? '' : 'hidden'}">¡Desbloqueaste Kromi Prisma 01 de Fundador! ${svgIcon('crown')}</div>
         <p class="bg-p fd-note fd-sync">${isLinked() ? 'Guardando tu logro en la Bóveda…' : 'Vincula tu correo en la Bóveda de Fundadores para asegurarlo en tu cuenta.'}</p>
         <div class="fd-acts col">
-          <button class="bg-btn ghost fd-feedback" type="button">💬 Enviar Comentarios (Beta Feedback)</button>
+          <button class="bg-btn ghost fd-feedback" type="button">${svgIcon('chat')} Enviar Comentarios (Beta Feedback)</button>
           <button class="bg-btn fd-cont" type="button">Seguir jugando (Abismo / Maestría)</button>
         </div>
       </div>
@@ -213,6 +214,6 @@ export function showBetaFinale(o = {}) {
   root.querySelector('.fd-cont').onclick = () => { sfxTap(); close(); o.onContinue?.(); };
   o.synced?.then((ok) => {
     const s = root?.querySelector('.fd-sync');
-    if (s && isLinked()) s.textContent = ok ? '✔ Logro guardado en tu Bóveda de Fundadores.' : 'Sin conexión: tu logro se guardará la próxima vez que abras la Bóveda.';
+    if (s && isLinked()) s.textContent = ok ? '✓ Logro guardado en tu Bóveda de Fundadores.' : 'Sin conexión: tu logro se guardará la próxima vez que abras la Bóveda.';
   });
 }

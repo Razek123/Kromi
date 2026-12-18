@@ -4,6 +4,7 @@
 //    (Nv.1 → Nv.2 → ★Nv.3 por detonaciones, antes en el Códice), mejora permanente (Daño/Radio) con
 //    Esencia y, debajo, las Evoluciones (Cartas Dúo Doradas) con sus 2 requisitos.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
+import { ic, svgIcon } from './ui/icons.js';
 import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade } from './upgrades.js';
 import { ESSENCE_URL, REAC_IMG, DASH_IMG, ADV_ICON, imgOr } from './assets.js';
 import { COLORS } from './config.js';
@@ -22,7 +23,7 @@ const ICON = {
   magnet: `<svg viewBox="-20 -20 40 40"><path d="M-12 10V-2A12 12 0 0 1 12-2V10H4V-2A4 4 0 0 0-4-2V10Z" fill="#FF4D6D" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-12 4H-4V10H-12ZM4 4H12V10H4Z" fill="#fff" stroke="${O}" stroke-width="3" stroke-linejoin="round"/><path d="M-16-12L-12-8M16-12L12-8M0-18V-14" stroke="#29C5F6" stroke-width="3" stroke-linecap="round"/></svg>`,
   rainbow: `<svg viewBox="-24 -22 48 36"><g fill="none" stroke-linecap="round"><path d="M-18 8A18 18 0 0 1 18 8" stroke="${O}" stroke-width="16"/><path d="M-18 8A18 18 0 0 1 18 8" stroke="#FF4D6D" stroke-width="4.5"/><path d="M-13.5 8A13.5 13.5 0 0 1 13.5 8" stroke="#FFD23F" stroke-width="4.5"/><path d="M-9 8A9 9 0 0 1 9 8" stroke="#29C5F6" stroke-width="4.5"/></g></svg>`,
   heart: `<svg viewBox="-20 -20 40 40"><path d="M0 15C-20 2-16-14-6-14C-2-14 0-10 0-8C0-10 2-14 6-14C16-14 20 2 0 15Z" fill="#FF7AA8" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-3 0H3M0-3V3" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="-8" cy="-7" rx="3.5" ry="2" fill="#fff" transform="rotate(-30 -8 -7)"/></svg>`,
-  shield: imgOr(ADV_ICON.shield, '🛡'),
+  shield: imgOr(ADV_ICON.shield, svgIcon('shield')),
   speed: `<svg viewBox="-22 -20 44 40"><path d="M4-14C11-4 14 1 14 6A10 10 0 0 1-6 6C-6 1-3-4 4-14Z" fill="#57D9A3" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-19-4H-9M-21 3H-10M-18 10H-8" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="1" cy="0" rx="2" ry="3.5" fill="#fff"/></svg>`,
 };
 
@@ -136,7 +137,7 @@ function render() {
     c.el.classList.toggle('max', cost === null && !lock);
     c.el.classList.toggle('lock', lock);
     c.buy.classList.toggle('poor', cost !== null && p.essence < cost);
-    c.cost.textContent = lock ? '🔒' : cost === null ? 'MÁX' : cost;
+    if (lock) c.cost.innerHTML = svgIcon('lock'); else c.cost.textContent = cost === null ? 'MÁX' : cost;
   }
 }
 
@@ -145,15 +146,15 @@ function renderAlch(keepScroll = false) {
   const v = root.querySelector('.view-alch'), y = v.scrollTop;
   const ess = getPlayer().essence;
   const parry = parryUnlocked();
-  let h = MAST_NOTE() + `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, '⚡')}</div><div class="t"><b>Dash Cromático</b>
+  let h = MAST_NOTE() + `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, svgIcon('bolt'))}</div><div class="t"><b>Dash Cromático</b>
     <span>Libre desde el inicio · recarga 1,5 s. Rompe barriles y te hace invulnerable un instante.</span>
-    <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : '🔒'} Parry «Tragar Tinta»</b>
+    <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : svgIcon('lock')} Parry «Tragar Tinta»</b>
     <span>${parry ? 'Dashea contra una bola de tinta: te la tragas y cargas el Arcoíris.' : PARRY_HINT}</span></div></div></div>`;
   for (const k of ALCH_KINDS) {
     const I = ALCH_INFO[k], on = reactionUnlocked(k);
-    h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], REAC_ICON[k])}${on ? '' : '<em class="pad">🔒</em>'}</div><div class="t">
+    h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], ic(REAC_ICON[k]))}${on ? '' : `<em class="pad">${svgIcon('lock')}</em>`}</div><div class="t">
       <b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b>
-      <span>${on ? I.txt : '🔒 ' + I.hint}</span>${on ? masteryTree(k) : ''}`;
+      <span>${on ? I.txt : svgIcon('lock') + ' ' + I.hint}</span>${on ? masteryTree(k) : ''}`;
     if (on) for (const st of ['dmg', 'r']) {
       const l = alchLevel(k, st), cost = alchCost(k, st);
       h += `<div class="arow" data-k="${k}" data-s="${st}"><div class="lv"><em>${statText(st, l)}</em>
@@ -190,13 +191,13 @@ function renderPal() {
   const cols = PALETTE_ALL.map((k) => {
     const P = PAL_INFO[k], un = colorUnlocked(k), eq = equippedColor(k);
     return `<button class="pcol candy ${eq ? 'eq' : ''} ${un ? '' : 'lk'}" type="button" data-c="${k}" style="--c:${P.color}">
-      <span class="orbc">${un ? (eq ? '✓' : '') : '🔒'}</span><b>${P.name}</b><span class="d">${un ? P.txt : P.hint}</span></button>`;
+      <span class="orbc">${un ? (eq ? '✓' : '') : svgIcon('lock')}</span><b>${P.name}</b><span class="d">${un ? P.txt : P.hint}</span></button>`;
   }).join('');
   const reacs = activeReactions();
   const rx = reacs.length ? reacs.map(({ kind, on }) => {
     const I = ALCH_INFO[kind];
-    return `<div class="rx ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[kind], REAC_ICON[kind])}</div>
-      <div class="t"><b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b><span>${on ? I.txt : '🔒 ' + I.hint}</span></div></div>`;
+    return `<div class="rx ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[kind], ic(REAC_ICON[kind]))}</div>
+      <div class="t"><b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b><span>${on ? I.txt : svgIcon('lock') + ' ' + I.hint}</span></div></div>`;
   }).join('') : '<div class="none">Ninguna combinación con estos colores</div>';
   v.innerHTML = `
     <div class="pleft">
@@ -225,7 +226,7 @@ function masteryTree(k) {
 function evoSection() {
   return `<div class="evohead"><b>✦ EVOLUCIONES ${save.evos.length}/${EVOS.length}</b><span>Máx. 3 por partida · reúne sus 2 requisitos en la misma run</span></div>` + EVOS.map((E) => {
     const got = save.evos.includes(E.id);
-    return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), E.icon)}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
+    return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), ic(E.icon))}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
       ${got ? `<span>${E.desc()}</span>` : ''}<i>Requisitos: ${E.req}</i></div></div>`;
   }).join('');
 }

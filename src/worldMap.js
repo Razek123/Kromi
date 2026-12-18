@@ -1,8 +1,8 @@
 // v1.0 Campaña Parte 2 — Mapa Vivo de Cromalia (AVENTURA).
-// Panorámica horizontal desplazable (cromalia-overworld.webp a la altura completa de la pantalla) con las
+// Panorámica completa (cromalia-overworld.webp entera en pantalla, sin desplazar ni recortar el Mundo 3) con las
 // 9 etapas sobre sus plataformas, el camino entre nodos (dorado = conquistado · punteado oscuro con candado =
 // bloqueado), Kromi con su Aspecto y su Estela de pie en el nodo elegido (camina dando saltitos hasta el que
-// toques, con la cámara siguiéndolo) y una tarjeta compacta con ¡EXPLORAR!.
+// toques) y un panel lateral compacto y cerrable con ¡EXPLORAR! (Mundo 1 → borde derecho · Mundos 2-3 → izquierdo).
 // Kromi se dibuja en un canvas fijo del tamaño de la pantalla (no del mapa entero): poca memoria y 60 FPS.
 import { STAGES, STAGE_IDS, NODE_POS, PATH_BEND, PATH_VIA, LANDMARKS, MAP_ASPECT, WORLDS, stageById, stageIndex } from './data/stages.js';
 import { WORLD_MAP_URL, ADV_ICON, imgOr, hasFluid } from './assets.js';
@@ -20,6 +20,7 @@ import { RAINBOW } from './config.js';
 import { equipped as buddyEquipped } from './companions.js';
 import { openBuddyPicker, closeBuddyPicker, slotHTML } from './ui/buddyPicker.js';
 import { VORTEX, PORTAL_BACK, LOCK } from './ui/matIcons.js';
+import { svgIcon } from './ui/icons.js';
 import { reactionsAtLeast } from './alchemyMastery.js';
 import { parryUnlocked } from './alchemy.js';
 import { TAU, clamp } from './utils/math.js';
@@ -81,15 +82,15 @@ function build() {
   const nodes = STAGES.map((S) => {
     const [x, y] = NODE_POS[S.id], boss = S.plan[S.plan.length - 1] === 'boss';
     return `<button class="wm-node${boss ? ' boss' : ''}" type="button" data-id="${S.id}" style="left:${x}%;top:${y}%;--wc:${WORLDS[S.world].color}">
-      ${imgOr(boss ? ADV_ICON.boss : ADV_ICON.stage, boss ? '👑' : '◆', 'nimg')}
+      ${imgOr(boss ? ADV_ICON.boss : ADV_ICON.stage, boss ? svgIcon('crown') : '◆', 'nimg')}
       <b class="nid">${S.id}</b><i class="nst"></i></button>`;
   }).join('');
   const paths = segs.map((g, k) => `<path class="seg" data-k="${k}" d="${g.d}"/>`).join('');
-  const locks = segs.map((g, k) => `<span class="wm-lock" data-k="${k}" style="left:${g.mid[0]}%;top:${g.mid[1]}%">🔒</span>`).join('');
+  const locks = segs.map((g, k) => `<span class="wm-lock" data-k="${k}" style="left:${g.mid[0]}%;top:${g.mid[1]}%">${LOCK}</span>`).join('');
   const marks = LANDMARKS.map((L) => `<span class="wm-mark" style="left:${L.x}%;top:${L.y}%;--wc:${L.c}">${L.name}</span>`).join('');
   const labels = marks + Object.entries(WORLDS).map(([n, W]) => `<span class="wm-world" data-x="${W.labelX}" style="left:${W.labelX}%;--wc:${W.color}"><small>MUNDO ${n}</small>${W.name}</span>`).join('');
   root.innerHTML = `
-    <div class="wm-scroll"><div class="wm-map">
+    <div class="wm-scroll"><img class="wm-bg" src="${WORLD_MAP_URL}" alt="" draggable="false"><div class="wm-map">
       <img class="wm-img" src="${WORLD_MAP_URL}" alt="" draggable="false">
       <svg class="wm-path" viewBox="0 0 100 100" preserveAspectRatio="none">
         <g class="base">${paths}</g><g class="flow">${paths}</g>
@@ -102,7 +103,8 @@ function build() {
       <b class="wm-title toon-text">MAPA DE CROMALIA</b>
       <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button>
     </div>
-    <div class="wm-card">
+    <div class="wm-card closed">
+      <button class="wc-x" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
       <div class="wc-main">
         <span class="wc-ic"></span>
         <div class="wc-txt"><small class="wc-w"></small><b class="wc-n"></b><span class="wc-i"></span></div>
@@ -127,16 +129,17 @@ function build() {
   el.segs = [...root.querySelectorAll('.wm-path .base .seg')];
   el.flows = [...root.querySelectorAll('.wm-path .flow .seg')];
   el.locks = [...root.querySelectorAll('.wm-lock')];
-  // Si el jugador arrastra el mapa, la cámara deja de seguir a Kromi
-  el.scroll.addEventListener('pointerdown', () => { M.follow = false; }, { passive: true });
+  // Tocar una zona vacía del mapa cierra el panel; ✕ también (los nodos siguen siempre tocables)
+  el.scroll.addEventListener('pointerdown', (e) => { if (!e.target.closest('.wm-node')) showCard(false); });
+  el.card.querySelector('.wc-x').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfxTap(); showCard(false); });
   root.querySelector('.home').onclick = () => { sfxTap(); closeWorldMap(); M.hooks.onClose?.(); };
   root.querySelector('.abyss').onclick = () => {
-    if (!save.boss) { sfxDeny(); showToast('🔒 ABISMO INFINITO', 'Vence a El Tintero Mayor (etapa 1-3) para abrirlo.', 2.6); return; }
+    if (!save.boss) { sfxDeny(); showToast('@lock ABISMO INFINITO', 'Vence a El Tintero Mayor (etapa 1-3) para abrirlo.', 2.6); return; }
     sfxTap(); M.hooks.onAbyss?.(center());
   };
   for (const b of el.card.querySelectorAll('.mst')) b.onclick = () => {
     const S = stageById(M.sel), w = WORLDS[S.world].mastery, l = +b.dataset.l;
-    if (!setLevel(w, l)) { sfxDeny(); showToast('🔒 MAESTRÍA ' + MASTERY_LV[l].stars, `Vence al Jefe de ${WORLDS[S.world].name} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6); return; }
+    if (!setLevel(w, l)) { sfxDeny(); showToast('@lock MAESTRÍA ' + MASTERY_LV[l].stars, `Vence al Jefe de ${WORLDS[S.world].name} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6); return; }
     sfxTap(); paintCard();
   };
   el.card.querySelector('.wc-go').onclick = explore;
@@ -149,11 +152,16 @@ function build() {
 }
 
 const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
-let mapW = 0, mapH = 0, dpr = 1;
+let mapW = 0, mapH = 0, mapX = 0, mapY = 0, dpr = 1;
+// Encuadre completo: la ilustración entera cabe en la pantalla (contain); lo que sobra arriba/abajo (o a los lados
+// en pantallas más anchas que 21:9) lo cubre la misma ilustración desenfocada detrás.
 function layout() {
-  mapH = root.clientHeight;
-  mapW = Math.round(mapH * MAP_ASPECT);
-  el.map.style.width = mapW + 'px';
+  const W = root.clientWidth, H = root.clientHeight;
+  mapW = Math.round(Math.min(W, H * MAP_ASPECT));
+  mapH = Math.round(mapW / MAP_ASPECT);
+  mapX = Math.round((W - mapW) / 2);
+  mapY = Math.round(Math.max(0, (H - mapH) * 0.42));
+  Object.assign(el.map.style, { width: mapW + 'px', height: mapH + 'px', left: mapX + 'px', top: mapY + 'px' });
   dpr = Math.min(2, devicePixelRatio || 1);
   el.cv.width = Math.round(innerWidth * dpr); el.cv.height = Math.round(innerHeight * dpr);
   M.kromi.r = mapH * 0.05;
@@ -163,14 +171,16 @@ function layout() {
 function fitWorldLabels() {
   const cs = getComputedStyle(document.documentElement);
   const u = parseFloat(cs.getPropertyValue('--u')) || 1, sar = parseFloat(cs.getPropertyValue('--sar')) || 0, sal = parseFloat(cs.getPropertyValue('--sal')) || 0;
+  const topBar = root.querySelector('.wm-top').getBoundingClientRect().bottom;
   for (const w of root.querySelectorAll('.wm-world')) {
+    w.style.top = Math.max(u * 4, topBar + u * 4 - mapY) + 'px';
     const half = w.offsetWidth / 2, x = (parseFloat(w.dataset.x) / 100) * mapW;
     const lo = half + sal + u * 14, hi = mapW - half - sar - u * 18;
     w.style.left = clamp(x, lo, Math.max(lo, hi)) + 'px';
   }
 }
-const px = (x) => (x / 100) * mapW - el.scroll.scrollLeft;
-const py = (y) => (y / 100) * mapH;
+const px = (x) => mapX + (x / 100) * mapW;
+const py = (y) => mapY + (y / 100) * mapH;
 
 // ---------- API ----------
 // o: { select: id, walkTo: id (Kromi camina desde select), onExplore(id, at), onAbyss(at), onClose() }
@@ -187,7 +197,7 @@ export function openWorldMap(o = {}) {
   M.walk = null; M.z = 0; M.vz = 0;
   clearTrail(M.trail);
   paint();
-  el.scroll.scrollLeft = clamp((M.kx / 100) * mapW - innerWidth / 2, 0, mapW - innerWidth);
+  showCard(true);
   if (o.walkTo && o.walkTo !== M.sel && stageOpen(o.walkTo)) {
     // Nodo recién abierto: un instante de pausa, destello y Kromi camina hasta él
     const to = o.walkTo;
@@ -227,11 +237,12 @@ function tapNode(id) {
     sfxDeny(); haptic([10, 30, 10]);
     const b = el.nodes[id];
     b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
-    showToast('🔒 ETAPA ' + id, lockWhy(id) + ' para abrir este camino.', 2.2);
+    showToast('@lock ETAPA ' + id, lockWhy(id) + ' para abrir este camino.', 2.2);
     return;
   }
-  if (id === M.sel) { sfxTap(); M.vz = 420; return; }
+  if (id === M.sel) { sfxTap(); M.vz = 420; showCard(true); return; }
   select(id);
+  showCard(true);
 }
 
 // Kromi salta y camina por el camino (pasando por los nodos intermedios) hasta el nodo id
@@ -257,7 +268,7 @@ function paint() {
     b.classList.toggle('locked', !open);
     b.classList.toggle('done', done);
     b.classList.toggle('sel', S.id === M.sel);
-    b.querySelector('.nst').textContent = done ? '✓' : open ? '' : '🔒';
+    b.querySelector('.nst').innerHTML = done ? svgIcon('check') : open ? '' : svgIcon('lock');
   }
   segs.forEach((g, k) => {
     const won = stageCleared(STAGES[k].id) || (save.mapAll && stageCleared(STAGES[k + 1].id));
@@ -275,10 +286,10 @@ function paintCard() {
   const S = stageById(M.sel), W = WORLDS[S.world], w = W.mastery;
   el.card.style.setProperty('--wc', W.color);
   const boss = S.plan[S.plan.length - 1] === 'boss';
-  el.card.querySelector('.wc-ic').innerHTML = imgOr(boss ? ADV_ICON.boss : ADV_ICON.stage, boss ? '👑' : '◆');
+  el.card.querySelector('.wc-ic').innerHTML = imgOr(boss ? ADV_ICON.boss : ADV_ICON.stage, boss ? svgIcon('crown') : '◆');
   el.card.querySelector('.wc-w').textContent = `MUNDO ${S.world} · ${W.name.toUpperCase()}`;
   el.card.querySelector('.wc-n').textContent = `${S.id} · ${S.name}`;
-  el.card.querySelector('.wc-i').textContent = `${S.plan.length} salas · ${S.info.split('·').slice(1).join('·').trim() || S.info}` + (stageCleared(S.id) ? ' · ✓' : '');
+  el.card.querySelector('.wc-i').textContent = `${S.plan.length} salas · ${S.info.split('·').slice(1).join('·').trim() || S.info}` + (stageCleared(S.id) ? ' · Completada' : '');
   const sel = selLevel(w), mx = maxLevel(w), got = stars(w);
   for (const b of el.card.querySelectorAll('.mst')) {
     const l = +b.dataset.l;
@@ -289,17 +300,11 @@ function paintCard() {
   el.card.querySelector('.wc-mods').textContent = MASTERY_LV[sel].mods || '';
   el.card.querySelector('.wc-mods').classList.toggle('hard', sel > 1);
   paintPrep(S.id);
-  cardSide(true);
+  // Lado fijo por Mundo: Mundo 1 (izquierda del mapa) → panel a la derecha; Mundos 2-3 → a la izquierda.
+  // El centro (2-1, 2-2, 2-3) nunca queda debajo del panel.
+  el.card.classList.toggle('right', S.world === 1);
 }
-// La tarjeta se acomoda del lado contrario al nodo elegido (nodo en la mitad derecha → tarjeta a la izquierda).
-// Se reevalúa cada cuadro porque la cámara del mapa se desplaza; margen de histéresis para que no titile.
-let cardRight = null;
-function cardSide(force) {
-  if (!M.sel || !el.card) return;
-  const x = px(NODE_POS[M.sel][0]), mid = innerWidth * 0.5, h = force ? 0 : innerWidth * 0.06;
-  const want = cardRight === null || force ? x < mid : cardRight ? x < mid + h : x < mid - h;
-  if (want !== cardRight) { cardRight = want; el.card.classList.toggle('right', want); }
-}
+function showCard(on) { el.card.classList.toggle('closed', !on); }
 
 // Preparación Recomendada de los nodos de jefe (bloqueo suave: solo avisa, nunca impide entrar)
 const PREP = {
@@ -312,7 +317,7 @@ function paintPrep(id) {
   b.innerHTML = slotHTML();
   b.classList.toggle('on', !!buddyEquipped());
   const P = PREP[id]?.() || [];
-  el.card.querySelector('.wc-pills').innerHTML = P.map(([t, ok]) => `<i class="pill ${ok ? 'ok' : 'warn'}">${ok ? '✓' : '⚠'} ${t}</i>`).join('');
+  el.card.querySelector('.wc-pills').innerHTML = P.map(([t, ok]) => `<i class="pill ${ok ? 'ok' : 'warn'}">${ok ? svgIcon('check') : svgIcon('warn')} ${t}</i>`).join('');
 }
 
 // ---------- Bucle (solo mientras el mapa está abierto) ----------
@@ -366,12 +371,6 @@ function update(dt) {
   ANIM_IN.moving = !!M.walk;
   ANIM_IN.fluid = hasFluid();
   animate(p.anim, dt, ANIM_IN);
-  // Cámara: sigue a Kromi suavemente mientras camina
-  if (M.follow && M.walk) {
-    const target = clamp((M.kx / 100) * mapW - innerWidth / 2, 0, mapW - innerWidth);
-    el.scroll.scrollLeft += (target - el.scroll.scrollLeft) * Math.min(1, dt * 4);
-  }
-  cardSide(false);
   const x = px(M.kx), y = py(M.ky);
   p.x = x; p.y = y - p.r * 0.74 - M.z;
   updateTrail(M.trail, dt, save.cos.trail, x - p.facing * p.r * 0.3, y - p.r * 0.2 - M.z * 0.5, speed, false);

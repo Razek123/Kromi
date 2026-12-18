@@ -5,6 +5,9 @@
 //   diamond_pillars  4 pilares en rombo con el centro libre sobre el emblema
 //   diagonal_cover   2 pilares en diagonal + rompibles en las esquinas opuestas
 // Ninguna formación tapa los dos balcones de portales del norte (roomChoice.js) ni el punto de aparición de Kromi.
+// Salas de Mini-Jefe: solo formaciones abiertas al centro y un círculo libre de CENTER_CLEAR alrededor de su
+// punto de aparición (arenaCenter); si algún pilar quedara dentro, se corre hacia los costados.
+// Pilares que tapan a Kromi o a un Jefe/Mini-Jefe que pasa por detrás se vuelven translúcidos (nunca lo ocultan).
 // Colisión: walls.js (pilar = círculo suave que también bloquea disparos). Las esquinas del claro se redondean con
 // colisión escalonada (roundCorners) para que nadie camine sobre el agua, la lava o los arbustos ilustrados.
 import { area } from './world.js';
@@ -36,26 +39,37 @@ const FORMS = {
 };
 
 const S = { id: 'open_clearing', skin: 'pradera', pillars: [], t: 0 };
+export const CENTER_CLEAR = 180;
+export const MINI_LAYOUTS = ['open_clearing', 'twin_pillars'];   // abiertas al centro
 export const layoutId = () => S.id;
 // Zona caminable → mundo
 const wx = (f) => area.wall + f * (area.w - 2 * area.wall), wy = (f) => area.wall + f * (area.h - 2 * area.wall);
 // Punto de aparición de Kromi en la formación actual (nunca encima de un pilar)
 export function spawnPoint(id = S.id) { const F = FORMS[id] || FORMS.open_clearing; return { x: Math.round(wx(F.spawn[0])), y: Math.round(wy(F.spawn[1])) }; }
 // Esquinas donde la formación pide rompibles (barrels.js los coloca primero)
+// Centro abierto de la arena (un poco arriba): aparición de los Mini-Jefes
+export function arenaCenter() { return { x: Math.round(wx(0.5)), y: Math.round(wy(0.5) - 30) }; }
 export function breakSpots(id = S.id) { return (FORMS[id] || FORMS.open_clearing).breaks.map(([fx, fy]) => [Math.round(wx(fx)), Math.round(wy(fy))]); }
 
 // Arma la geometría en la arena actual (los muros ya se limpiaron). skin: 'pradera' | 'crystal' | 'obsidian'
-export function buildLayout(id, skin) {
+export function buildLayout(id, skin, o = {}) {
   S.id = FORMS[id] ? id : 'open_clearing';
   S.skin = PAL[skin] ? skin : 'pradera';
   S.pillars.length = 0;
-  const P = PAL[S.skin], cr = 56;
+  const P = PAL[S.skin], cr = 56, mid = arenaCenter();
   roundCorners();
   for (const [fx, fy] of FORMS[S.id].pillars) {
-    const cx = Math.round(wx(fx)), cy = Math.round(wy(fy));
+    let cx = Math.round(wx(fx)), cy = Math.round(wy(fy));
+    if (o.clearCenter) {   // Mini-Jefe: radio libre alrededor del centro; el pilar se corre hacia su costado
+      const need = CENTER_CLEAR + cr, dy = cy - mid.y;
+      if (Math.hypot(cx - mid.x, dy) < need) {
+        const side = cx >= mid.x ? 1 : -1;
+        cx = Math.round(mid.x + side * Math.sqrt(Math.max(0, need * need - dy * dy)) + side * 4);
+      }
+    }
     addCircleCollider(cx, cy, cr * 0.92);
     S.pillars.push({ cx, cy, cr });
-    walls.push({ kind: 'wall', x: cx, y: cy + cr * 0.5, w: cr * 2.3, h: 190, sortY: cy + cr * 0.35, cr, P, draw: drawPillar, shadow: pillarShadow });
+    walls.push({ kind: 'wall', x: cx, y: cy + cr * 0.5, w: cr * 2.3, h: 190, sortY: cy + cr * 0.35, cr, P, fade: 1, draw: drawPillar, shadow: pillarShadow });
   }
   return S.id;
 }
@@ -107,7 +121,31 @@ export function steerAround(e, pl, tx, ty, out) {
 // ---------- Dibujo ----------
 function pillarShadow(ctx, w) { floorShadow(ctx, w.x, w.y - w.cr * 0.45, w.cr * 1.15, w.cr * 0.42); }
 
+// Quién no debe quedar oculto detrás de un pilar: main.js registra Kromi + Jefes/Mini-Jefes vivos.
+// fn(visit) llama visit(x, y, r, sortY) por cada uno. Sin asignaciones por cuadro.
+let focusFn = null;
+export const setPillarFocus = (fn) => { focusFn = fn; };
+let occW = null, occHit = false;
+const occVisit = (x, y, r, sy) => {
+  const w = occW, H = w.h * 1.08, half = w.cr * 1.25 + r * 0.6;
+  if (sy < w.sortY && Math.abs(x - w.x) < half && y + r * 0.4 > w.y - H && y - r < w.y) occHit = true;
+};
+function pillarAlpha(w) {
+  occW = w; occHit = false;
+  focusFn?.(occVisit);
+  const now = performance.now(), dt = Math.min(0.05, (now - (w.fadeT || now)) / 1000);
+  w.fadeT = now;
+  const to = occHit ? 0.42 : 1;
+  w.fade += (to - w.fade) * Math.min(1, dt * 10);
+  return w.fade;
+}
+
 function drawPillar(ctx, w) {
+  const a = pillarAlpha(w);
+  if (a < 0.995) { ctx.save(); ctx.globalAlpha *= a; drawPillarBody(ctx, w); ctx.restore(); return; }
+  drawPillarBody(ctx, w);
+}
+function drawPillarBody(ctx, w) {
   const spr = sprites[PILLAR_SPR[S.skin]];
   if (spr) {   // base del sprite sobre el círculo de colisión; alto ≈ el de la columna procedural
     const H = w.h * 1.08, W = H * spr.aspect;

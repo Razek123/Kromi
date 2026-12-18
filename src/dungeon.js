@@ -18,7 +18,7 @@ import { showBetaFinale } from './ui/founderUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { IS_BETA_FINAL } from './appStage.js';
 import { stageById, stageIndex, STAGE_IDS, DOORS, DOOR_ENDING, DOOR_REWARD, MINI_BOSS } from './data/stages.js';
-import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, safeRowY, roundCorners, spawnPoint as layoutSpawn } from './arenaLayouts.js';
+import { buildLayout, clearLayout, drawLayoutGround, LAYOUTS, MINI_LAYOUTS, safeRowY, roundCorners, arenaCenter, spawnPoint as layoutSpawn } from './arenaLayouts.js';
 import { placeDoors, clearDoors, updateDoors, rollDoors, placeTreasure, clearTreasure, updateTreasure, showStageMap, tickStageMap, hideStageMap, stageMapHtml } from './roomChoice.js';
 import { ELITE, SHIELDS, ABYSS, BARRELS_PER_ROOM, REST } from './data/rooms.js';
 import { BIOME, JARDIN } from './data/biomes.js';
@@ -159,7 +159,7 @@ function setupArena() {
   setRoomPlan(S ? S.plan : null);
   dungeon.picks = {}; dungeon.lastDoor = null; dungeon.layouts = {};
   clearDoors(); clearTreasure(); hideStageMap();
-  if (S) buildLayout(layoutFor(dungeon.portal?.dev?.room || 0), arenaSkin());
+  if (S) buildLayout(layoutFor(dungeon.portal?.dev?.room || 0), arenaSkin(), { clearCenter: miniRoom(dungeon.portal?.dev?.room || 0) });
   else {
     clearLayout();
     roundCorners();   // esquinas redondeadas del claro caminable
@@ -209,6 +209,8 @@ function setupArena() {
 
 // ---------- Etapas (Mapa de Cromalia) ----------
 const arenaSkin = () => (isFortress() ? 'obsidian' : isGarden() ? 'crystal' : 'pradera');
+// ¿La sala i trae Mini-Jefe? (nodos x-1 de cada Mundo · Sala Élite de la Fortaleza sin etapas)
+const miniRoom = (i) => { const t = roomType(i); return t === 'miniboss' || (isFortress() && !dungeon.stage && t === 'elite'); };
 // Geometría de la sala i: la 1.ª y la del Jefe abiertas; el resto, una de las otras 3 sin repetir seguida
 function layoutFor(i) {
   const dev = dungeon.portal?.dev?.layout;
@@ -216,7 +218,11 @@ function layoutFor(i) {
   if (dungeon.layouts[i]) return dungeon.layouts[i];
   const t = roomType(i);
   let id = 'open_clearing';
-  if (i > 0 && t !== 'boss') {
+  if (miniRoom(i)) {   // Mini-Jefe: solo formaciones abiertas al centro (aparece en el centro despejado)
+    const prev = dungeon.layouts[i - 1];
+    const opts = MINI_LAYOUTS.filter((l) => l !== prev);
+    id = opts[(Math.random() * opts.length) | 0];
+  } else if (i > 0 && t !== 'boss') {
     const prev = dungeon.layouts[i - 1];
     const opts = LAYOUTS.filter((l) => l !== 'open_clearing' && l !== prev);
     id = opts[(Math.random() * opts.length) | 0];
@@ -230,7 +236,7 @@ function rebuildRoom(i) {
   clearCoins();
   resetArena();
   clearWalls();
-  buildLayout(layoutFor(i), arenaSkin());
+  buildLayout(layoutFor(i), arenaSkin(), { clearCenter: miniRoom(i) });
   loadProps([]);
   clearHearts(); clearNodes(); clearProjectiles(); clearInkPools();
   clearAltars(); clearDoors(); clearTreasure();
@@ -255,7 +261,7 @@ function stageDoors() {
   dungeon.state = 'doors';
   if (nx >= plan.length - 1) {
     placeDoors([], plan[plan.length - 1]);
-    showBanner('🚪 PUERTA MONUMENTAL', plan[plan.length - 1] === 'boss' ? 'Más allá espera el Jefe' : plan[plan.length - 1] === 'miniboss' ? 'Un guardián cierra el paso' : 'La última prueba de la etapa', 1.3);
+    showBanner('@door PUERTA MONUMENTAL', plan[plan.length - 1] === 'boss' ? 'Más allá espera el Jefe' : plan[plan.length - 1] === 'miniboss' ? 'Un guardián cierra el paso' : 'La última prueba de la etapa', 1.3);
     return;
   }
   const ids = rollDoors(dungeon.stage.doors, dungeon.lastDoor);
@@ -272,7 +278,7 @@ function chooseDoor(id) {
     dungeon.lastDoor = id;
     if (dungeon.wave === 1 && endingsOn()) dungeon.endRoute = DOOR_ENDING[id];   // Pradera: el Epílogo
     emitEv('route', id);
-    showBanner(`${D.icon} ${D.name.toUpperCase()}`, D.desc, 1.4);
+    showBanner(`@${D.icon} ${D.name.toUpperCase()}`, D.desc, 1.4);
   }
   dungeon.state = 'doorWarp';
   dungeon.timer = 0.95;
@@ -310,7 +316,7 @@ function doorReward() {
       pairs.length = 0; pairs.push([sh[(Math.random() * sh.length) | 0], other]);
     }
     placeAltars(area.w / 2, safeRowY(), pairs[(Math.random() * pairs.length) | 0]);
-    showBanner('⚒ FORJA', 'Camina hacia un altar', 1.6);
+    showBanner('@hammer FORJA', 'Camina hacia un altar', 1.6);
     dungeon.state = 'rest';
     return true;
   }
@@ -344,7 +350,7 @@ function startIntro() {
   const inList = HAZARDS.siphons.rooms.includes(dungeon.wave);
   if (isFortress() && (S ? type !== 'treasure' && (S.siphons ? dungeon.wave > 0 : inList) : inList)) spawnSiphons(HAZARDS.siphons.perRoom);
   if (S) {   // salas propias de las etapas
-    if (type === 'treasure') { showBanner(isFortress() ? '💰 TESORO · ALTAR DEL PRISMA PERDIDO' : '💰 SALA DEL TESORO', 'Abre los cofres y elige un altar', 2); return; }
+    if (type === 'treasure') { showBanner(isFortress() ? '@bag TESORO · ALTAR DEL PRISMA PERDIDO' : '@bag SALA DEL TESORO', 'Abre los cofres y elige un altar', 2); return; }
     if (type === 'miniboss') {
       const MB = MINI_BOSS[S.world];
       startBossIntro(S.world === 3 ? { id: 'centinela', intro: FORTALEZA.miniBossIntro } : S.world === 2 ? { id: 'prismato_rey', intro: MB.intro } : BIOME.roomBoss);
@@ -360,15 +366,15 @@ function startIntro() {
       startBossIntro(BIOME.boss);
       return;
     }
-    if (type === 'alchemy') { showBanner(`${room} · ⚗ ALQUIMIA`, 'Despéjala: carta de Alquimia garantizada', 1.8); return; }
-    if (type === 'forge') { showBanner(`${room} · ⚒ FORJA`, 'Despéjala: vida, curación o recarga', 1.8); return; }
-    if (type === 'elite') { showBanner(`${room} · ☠ SALA ÉLITE`, 'Enemigos más fuertes · premio raro', 1.8); return; }
+    if (type === 'alchemy') { showBanner(`@flask ${room} · ALQUIMIA`, 'Despéjala: carta de Alquimia garantizada', 1.8); return; }
+    if (type === 'forge') { showBanner(`@hammer ${room} · FORJA`, 'Despéjala: vida, curación o recarga', 1.8); return; }
+    if (type === 'elite') { showBanner(`@skull ${room} · SALA ÉLITE`, 'Enemigos más fuertes · premio raro', 1.8); return; }
   }
-  if (type === 'rest') { showBanner(isFortress() ? '💎 ALTAR DEL PRISMA PERDIDO' : '✨ SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }
+  if (type === 'rest') { showBanner(isFortress() ? '@gem ALTAR DEL PRISMA PERDIDO' : '@sparkle SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }
   if (type === 'boss') { startBossIntro(roomBoss()); return; }
   if (type === 'elite' && isFortress() && !S) { startBossIntro({ id: 'centinela', intro: FORTALEZA.miniBossIntro }); return; }
-  if (type === 'elite') showBanner(`${room} · ☠ MINI-JEFE ÉLITE`, 'Enemigos más fuertes y con escudo', 2);
-  else if (type === 'intense') showBanner(`${room} · 🔥 COMBATE INTENSO`, 'Más enemigos y más duros: ¡el Jefe espera!', 2);
+  if (type === 'elite') showBanner(`@skull ${room} · MINI-JEFE ÉLITE`, 'Enemigos más fuertes y con escudo', 2);
+  else if (type === 'intense') showBanner(`@flame ${room} · COMBATE INTENSO`, 'Más enemigos y más duros: ¡el Jefe espera!', 2);
   else if (isFortress()) showBanner(`${room} · FORTALEZA DE OBSIDIANA`, dungeon.wave === 1 ? '¡Sifones del Vacío! Rómpelos con Alquimia: +12 % Rayo' : '¡Cuidado con las Grietas de Ámbar!', 1.8);
   else if (isGarden()) {
     const col = !S && JARDIN.colorRewards[dungeon.wave], C = col && !save[col] ? (col === 'violet' ? 'el Violeta' : 'la Esmeralda') : '';
@@ -402,10 +408,12 @@ function queueWave() {
     queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite + (roomType(dungeon.wave) === 'intense' ? INTENSE.elite : 0) });
   });
   const S = dungeon.stage, mini = S && roomType(dungeon.wave) === 'miniboss';
-  if (mini && S.world === 1) queue.push({ type: 'bruto', x: area.w / 2, y: area.wall + 170, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
-  if (mini && S.world === 2) queue.push({ type: MINI_BOSS[2].type, x: area.w / 2, y: area.wall + 200, delay: 0.5, puddle: PUDDLE * 1.8, king: true });
+  // Mini-Jefes: siempre en el centro abierto de la arena (un poco arriba), con radio libre de pilares
+  const mc = arenaCenter();
+  if (mini && S.world === 1) queue.push({ type: 'bruto', x: mc.x, y: mc.y, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
+  if (mini && S.world === 2) queue.push({ type: MINI_BOSS[2].type, x: mc.x, y: mc.y, delay: 0.5, puddle: PUDDLE * 1.8, king: true });
   if (isFortress() && (S ? mini : roomType(dungeon.wave) === 'elite')) {   // Sala 5: el Centinela de Cuarzo Negro
-    queue.push({ type: FORTALEZA.miniBoss, x: area.w / 2, y: area.wall + 200, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true });
+    queue.push({ type: FORTALEZA.miniBoss, x: mc.x, y: mc.y, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true });
   }
   if (isKingWave() && isFortress()) {   // Lord Monocromo baja del trono
     queue.push({ type: 'lord_monocromo', x: area.w / 2, y: area.wall + 220, delay: 0.4, puddle: PUDDLE * 1.8, king: true, foe: true });
@@ -526,7 +534,7 @@ function abyssCleared() {
   dungeon.state = 'between';
   dungeon.timer = 2;
   dungeon.blessDue = takeLevelUp();   // carta solo si la XP de Incursión subió de nivel
-  if (ms) showBanner(`🏆 HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
+  if (ms) showBanner(`@trophy HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
   else showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · +Vida`, 1.8);
   sfxFanfare(record);
 }
@@ -542,7 +550,7 @@ function abyssRestPassed() {
   if (ms) {
     dropCoins(player.x, player.y - 20, Math.ceil(ms.ess / 5), true, 5);
     emitEv('abyssMilestone', ms);
-    showBanner(`🏆 HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
+    showBanner(`@trophy HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
   }
 }
 
@@ -627,9 +635,9 @@ function foeDown() {
 function lordCards() {
   const news = dungeon.lordNews || [];
   dungeon.lordNews = null;
-  if (news.includes('title')) showCard({ tag: 'TÍTULO', title: FORT_REWARDS.title, imgFb: '🏛️', txt: 'Venciste a Lord Monocromo en Maestría ★★★. Cromalia ya tiene arquitecto.', btn: '¡A LA ALTURA!' });
-  if (news.includes('aspect')) showCard({ tag: 'ASPECTO MÍTICO', title: 'Obsidiana Forja', imgFb: '🔥', txt: 'Kromi de obsidiana con vetas de oro fundido y brasas de forja. Ya está en tu Vestidor.', btn: '¡ME LO PONGO!' });
-  if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, img: EPILOGUE_TRUE, imgFb: '🌈', txt: FORT_REWARDS.ending.txt,
+  if (news.includes('title')) showCard({ tag: 'TÍTULO', title: FORT_REWARDS.title, imgFb: 'column', txt: 'Venciste a Lord Monocromo en Maestría ★★★. Cromalia ya tiene arquitecto.', btn: '¡A LA ALTURA!' });
+  if (news.includes('aspect')) showCard({ tag: 'ASPECTO MÍTICO', title: 'Obsidiana Forja', imgFb: 'flame', txt: 'Kromi de obsidiana con vetas de oro fundido y brasas de forja. Ya está en tu Vestidor.', btn: '¡ME LO PONGO!' });
+  if (news.includes('ending')) showCard({ tag: 'FINAL VERDADERO', title: FORT_REWARDS.ending.title, img: EPILOGUE_TRUE, imgFb: 'rainbow', txt: FORT_REWARDS.ending.txt,
     extra: 'Vuelve a leerlo en el Códice › Epílogos. Nuevo: Maestría ★★★★ Pesadilla al conseguir ★★★ en cada mundo.', btn: '¡CROMALIA VIVE!' });
 }
 
@@ -654,7 +662,7 @@ function chooseRoute(id) {
   if (dungeon.wave === ENDING_ROOM && endingsOn()) dungeon.endRoute = id;   // los Epílogos son de la Pradera
   emitEv('route', id);
   const R = ROUTES[id];
-  showBanner(`${R.icon} ${R.name.toUpperCase()}`, R.desc, 1.8);
+  showBanner(`@${R.icon} ${R.name.toUpperCase()}`, R.desc, 1.8);
   dungeon.state = 'routeDone';
   dungeon.timer = 1.4;
 }
@@ -676,16 +684,16 @@ function roomBonuses() {
     dungeon.emblemT = 1.6;
     const R = floorRect();
     sparkles(R.x + R.w / 2, R.y + R.h / 2, 8, 260);
-    parts.push(`🎨 Lienzo Iluminado +${CANVAS_ESS} · +10 % Rayo`);
+    parts.push(`Lienzo Iluminado +${CANVAS_ESS} · +10 % Rayo`);
   }
   if (flawless && roomEss > 0) {
     const n = Math.max(1, Math.round(roomEss * FLAWLESS));
     player.essence += n;
-    parts.push(`💎 Sala Impecable +${n} Esencia`);
+    parts.push(`Sala Impecable +${n} Esencia`);
   }
   if (!parts.length) return;
   edgeFlash(flawless && !lit ? '#BDEFFF' : '#FFD23F');
-  showToast('✨ BONO DE SALA', parts.join(' · '), 2.8);
+  showToast('@sparkle BONO DE SALA', parts.join(' · '), 2.8);
 }
 // Pulso dorado del emblema central del suelo ilustrado (anillos que se expanden, mezcla aditiva)
 function drawEmblemPulse(ctx) {
@@ -789,7 +797,7 @@ function wakeBrutes(n) {
   }
   dungeon.eventFight = true;
   dungeon.state = 'fight';
-  showBanner('💀 ¡COFRE MALDITO!', `¡Despertaron ${n} Brutos!`, 1.8);
+  showBanner('@skull ¡COFRE MALDITO!', `¡Despertaron ${n} Brutos!`, 1.8);
   addShake(0.4);
 }
 
@@ -837,7 +845,7 @@ function starCard() {
   const S = dungeon.newStar;
   if (!S) return;
   dungeon.newStar = null;
-  showCard({ tag: 'MAESTRÍA', title: `${S.stars} ${S.world}`, imgFb: '⭐',
+  showCard({ tag: 'MAESTRÍA', title: `${S.stars} ${S.world}`, imgFb: 'star',
     txt: S.next ? `Nuevo nivel disponible: ${S.next.stars} (${S.next.txt}). Elígelo en el Santuario, junto a JUGAR.` : '¡Maestría completa! Repite cuando quieras con ★★★ para máximas recompensas.',
     btn: '¡GENIAL!' });
 }

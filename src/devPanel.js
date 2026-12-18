@@ -6,6 +6,7 @@
 //  · Lord Monocromo directo en Fase 1, 2, 3 o justo antes del Colapso de Color.
 //  · En partida: Ulti instantánea, Lord −15 % y vida llena.
 //  · Campaña Parte 2: los 9 nodos del Mapa abiertos, probar cada geometría de arena y saltar a las Puertas de Ruta.
+import { svgIcon } from './ui/icons.js';
 import { LOCAL_DEV } from './firebase/localDev.js';
 import { save, writeSave } from './storage.js';
 import { COSTUMES, TRAILS } from './data/costumes.js';
@@ -26,7 +27,7 @@ export const devOn = () => LOCAL_DEV;
 export function devPanelHtml() {
   if (!LOCAL_DEV) return '';
   return `<div class="dev-v1">
-    <b>🛠 DEV v1.0 · sandbox local (@DevArkaden)</b>
+    <b>DEV v1.0 · sandbox local (@DevArkaden)</b>
     <div class="row"><button type="button" data-dev="w1">IR AL MUNDO 1</button><button type="button" data-dev="w2">IR AL MUNDO 2</button><button type="button" data-dev="w3">IR AL MUNDO 3</button></div>
     <div class="row"><button type="button" data-dev="lord1">LORD · FASE 1</button><button type="button" data-dev="lord2">LORD · FASE 2</button><button type="button" data-dev="lord3">LORD · FASE 3</button><button type="button" data-dev="lordc">LORD · COLAPSO</button></div>
     <div class="row"><button type="button" data-dev="tut">PROBAR TUTORIAL</button><button type="button" data-dev="bintro">PROBAR INTRO DE JEFE</button><button type="button" data-dev="uguide">VER EJEMPLO DE DESBLOQUEO</button><button type="button" data-dev="tour">VER RECORRIDO SANTUARIO</button></div>
@@ -37,6 +38,7 @@ export function devPanelHtml() {
     <div class="row"><button type="button" class="alt" data-dev="p3kit">DESBLOQUEAR ESCUDO PRISMÁTICO (NV. 3) + 5 COMPAÑEROS</button></div>
     <div class="row"><button type="button" class="alt" data-dev="mast" data-l="2">REACCIONES DE ALQUIMIA A NV. 2</button><button type="button" class="alt" data-dev="mast" data-l="3">REACCIONES DE ALQUIMIA A NV. 3</button></div>
     <div class="row"><b class="lbl">SALTAR AL DUELO DE JEFE:</b><button type="button" data-dev="duel" data-s="1-3">M1 · TINTERO</button><button type="button" data-dev="duel" data-s="2-3">M2 · REINA</button><button type="button" data-dev="duel" data-s="3-3">M3 · LORD</button></div>
+    <div class="row"><b class="lbl">SALTAR AL MINI-JEFE:</b><button type="button" data-dev="duel" data-s="1-1">1-1 · BRUTO</button><button type="button" data-dev="duel" data-s="2-1">2-1 · PRISMATO</button><button type="button" data-dev="duel" data-s="3-1">3-1 · CENTINELA</button></div>
   </div>`;
 }
 
@@ -116,7 +118,7 @@ export function initDevChip(inPlay = () => true, paused = () => false) {
   chip = document.createElement('div');
   chip.id = 'dev-chip';
   chip.className = 'hidden';
-  chip.innerHTML = '<b>🛠 DEV</b><button type="button" data-c="ulti">🌈 ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">♥ VIDA</button><button type="button" data-c="doors">🚪 PUERTAS</button>';
+  chip.innerHTML = `<b>DEV</b><button type="button" data-c="ulti">${svgIcon('rainbow')} ULTI</button><button type="button" data-c="lord">LORD −15 %</button><button type="button" data-c="hp">${svgIcon('heart')} VIDA</button><button type="button" data-c="doors">${svgIcon('door')} PUERTAS</button>`;
   chip.style.cssText = 'bottom:auto;top:calc(var(--u) * 8 + env(safe-area-inset-top))';
   document.body.appendChild(chip);
   chip.addEventListener('pointerdown', (e) => e.stopPropagation());

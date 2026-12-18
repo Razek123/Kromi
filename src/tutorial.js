@@ -4,6 +4,7 @@
 //     Sale sola en la primera partida (tras el prólogo) o desde Ajustes → "Repetir Tutorial".
 //  B) Primera visita al Santuario: 4 avisos cortos y secuenciales con la Guía y "Entendido".
 // Solo DOM ligero (sin blur): el arte de la arena y los muñecos es el de siempre.
+import { svgIcon } from './ui/icons.js';
 import { save, writeSave } from './storage.js';
 import { player } from './player.js';
 import { input } from './input.js';
@@ -35,7 +36,7 @@ function buildUi() {
   const card = document.createElement('div');
   card.id = 'tutcard';
   card.className = 'hidden';
-  card.innerHTML = `<span class="gi">${imgOr(ADV_ICON.guide, '💡')}</span>
+  card.innerHTML = `<span class="gi">${imgOr(ADV_ICON.guide, svgIcon('bulb'))}</span>
     <div class="tx"><div class="k"></div><div class="t"></div><div class="s"></div></div>
     <div class="dots">${STEPS.map(() => '<i></i>').join('')}</div><span class="ok">✓</span>
     ${Array.from({ length: 10 }, (_, i) => `<i class="cf" style="--i:${i};--c:${RAINBOW[i % RAINBOW.length]}"></i>`).join('')}`;
@@ -255,7 +256,7 @@ function tourNext() {
   if (!tour.el) {
     tour.el = document.createElement('div');
     tour.el.id = 'tourtip';
-    tour.el.innerHTML = `<div class="box candy"><span class="gi">${imgOr(ADV_ICON.guide, '💡')}</span><div class="tx"><small></small><p></p></div><button class="ok btn-big candy" type="button"><span>ENTENDIDO</span></button></div><i class="pt"></i>`;
+    tour.el.innerHTML = `<div class="box candy"><span class="gi">${imgOr(ADV_ICON.guide, svgIcon('bulb'))}</span><div class="tx"><small></small><p></p></div><button class="ok btn-big candy" type="button"><span>ENTENDIDO</span></button></div><i class="pt"></i>`;
     tour.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     tour.el.querySelector('.ok').onclick = () => { sfxTap(); tourNext(); };
     document.body.appendChild(tour.el);

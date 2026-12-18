@@ -78,8 +78,8 @@ export const FORTALEZA = {
 
 // Sala 3: Altar del Prisma Perdido (events.js)
 export const FORT_REST = {
-  prism_heal: { name: 'Prisma Perdido', desc: 'Cura 70 % de vida', icon: '💎', color: '#7FE3FF', heal: 0.7 },
-  obsidian_card: { name: 'Carta Maldita de Obsidiana', desc: 'Carta Prismática · −25 % vida máx.', icon: '🂠', color: '#FFB82E', hpCost: 0.25 },
+  prism_heal: { name: 'Prisma Perdido', desc: 'Cura 70 % de vida', icon: 'gem', ped: 'essence', color: '#7FE3FF', heal: 0.7 },
+  obsidian_card: { name: 'Carta Maldita de Obsidiana', desc: 'Carta Prismática · −25 % vida máx.', icon: 'card', ped: 'risk', color: '#FFB82E', hpCost: 0.25 },
 };
 
 // Recompensas

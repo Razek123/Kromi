@@ -31,7 +31,7 @@ export function updateOffscreen(show) {
   const U = view.ui / view.scale;
   // Rectángulo útil: bajo la vida y la barra del Jefe; por encima de los sticks y botones de las esquinas
   const x0 = view.safe.l + 26 * U, x1 = view.w - view.safe.r - 26 * U;
-  const xL = view.safe.l + 130 * U, xR = view.w - view.safe.r - 190 * U;
+  const xL = view.safe.l + (view.cssW * 0.15) / view.scale + 100 * U, xR = view.w - view.safe.r - 300 * U;   // fuera del joystick y del arco de botones
   const y0 = view.safe.t + 84 * U, y1 = view.h - view.safe.b - 130 * U, yR = Math.max(y0, view.h - view.safe.b - 250 * U);
   const toX = (x) => (x - camera.x) * z + hw + camera.sx, toY = (y) => (y - camera.y) * z + hh + camera.sy;
   let anyFoe = false;

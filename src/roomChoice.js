@@ -3,12 +3,13 @@
 // simétricos) con solo una etiqueta corta: ALQUIMIA · FORJA · TESORO · ÉLITE (data/stages.js → DOORS). Kromi
 // elige caminando hacia uno y entra hacia el norte; antes de la sala final aparece 1 sola Puerta Monumental. Sala de Tesoro: cofres de Esencia que se abren al tocarlos.
 // Minimapa: ● — ● — ◉ — ○ — 👑 arriba al centro 2.5 s al cambiar de sala (y en la Pausa).
+import { svgIcon } from './ui/icons.js';
 import { DOORS, FINAL_DOOR, DOOR_IDS, DOOR_REWARD } from './data/stages.js';
 import { ROOM_INFO } from './data/rooms.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { OUTLINE_W, RAINBOW } from './config.js';
-import { sprites, spriteUrl, ADV_ICON } from './assets.js';
+import { sprites, spriteUrl, ADV_ICON, imgOr } from './assets.js';
 import { player } from './player.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { dropCoins } from './loot.js';
@@ -197,7 +198,7 @@ export function stageMapHtml(plan, at, picks) {
     const st = i < at ? 'done' : i === at ? 'cur' : 'next';
     const last = i === plan.length - 1;
     let ic = '';
-    if (last && (t === 'boss' || t === 'miniboss')) ic = `<img src="${spriteUrl(ADV_ICON.boss)}" alt="" onerror="this.replaceWith('${t === 'boss' ? '👑' : '☠'}')">`;
+    if (last && (t === 'boss' || t === 'miniboss')) ic = imgOr(ADV_ICON.boss, svgIcon(t === 'boss' ? 'crown' : 'skull'));
     else if (picks[i] && NODE_ICON[picks[i]]) ic = `<img src="${spriteUrl(NODE_ICON[picks[i]])}" alt="">`;
     const title = t === '?' ? 'Por decidir' : (ROOM_INFO[t]?.name || '');
     return `${i ? '<i class="ln"></i>' : ''}<span class="sn ${st}${ic ? ' ic' : ''}${last ? ' fin' : ''}" title="${title}">${ic}</span>`;

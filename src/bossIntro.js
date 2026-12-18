@@ -2,6 +2,7 @@
 // desliza hasta el jefe con zoom 1.22×, entra una banda arcade diagonal (obsidiana + bisel ámbar, sin blur)
 // con el ícono de jefe, su nombre y su amenaza. Dura 2,2 s y se puede saltar tocando tras 0,6 s.
 // Al terminar la cámara vuelve a Kromi y destella "¡COMBATE!".
+import { svgIcon } from './ui/icons.js';
 import { setCameraFocus } from './camera.js';
 import { ADV_ICON, imgOr } from './assets.js';
 
@@ -15,7 +16,7 @@ function build() {
   root.id = 'bintro';
   root.className = 'hidden';
   root.innerHTML = `<div class="band"><i class="bev top"></i><i class="bev bot"></i></div>
-    <div class="row"><span class="ic">${imgOr(ADV_ICON.boss, '💀', 'bimg')}</span>
+    <div class="row"><span class="ic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span>
     <div class="txt"><div class="k"></div><div class="t"></div><div class="s"></div></div></div>
     <div class="skip">Toca para continuar</div>`;
   document.body.appendChild(root);
@@ -40,7 +41,7 @@ export function startBossCine(o) {
   st = { ...o, t: 0, impact: false };
   setCameraFocus(o.x, o.y, ZOOM);
   root.style.setProperty('--bc', o.color || '#FFB82E');
-  root.querySelector('.k').textContent = o.elite ? '☠ MINI-JEFE ÉLITE' : '♛ JEFE';
+  root.querySelector('.k').innerHTML = o.elite ? svgIcon('skull', null, 'kt') + ' MINI-JEFE ÉLITE' : svgIcon('crown', null, 'kt') + ' JEFE';
   root.querySelector('.t').textContent = o.title;
   root.querySelector('.s').textContent = o.sub || '';
   root.classList.remove('hidden', 'show', 'out', 'skippable');

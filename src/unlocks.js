@@ -6,6 +6,7 @@
 //  - Cada desbloqueo nuevo muestra una tarjeta que explica qué hace y cómo se forma.
 //  - La primera vez que entras a combate (o abres ALQUIMIA) sale un tutorial de 2 pasos con "Entendido".
 // Mientras hay una tarjeta en pantalla, main.js congela la simulación (unlockShown).
+import { ic, svgIcon } from './ui/icons.js';
 import { save, writeSave } from './storage.js';
 import { ALCH_INFO, REAC_ICON, reactionUnlocked } from './alchemy.js';
 import { REAC_IMG, DASH_IMG, ADV_ICON, imgOr, spriteThumb } from './assets.js';
@@ -68,8 +69,8 @@ function renderCard(o) {
   root.innerHTML = `
     <div class="panel candy">
       <div class="rays"></div>
-      ${o.guide ? `<span class="gbadge">${imgOr(ADV_ICON.guide, '💡')}</span>` : ''}
-      <div class="pic">${o.img ? imgOr(o.img, o.imgFb || '✨') : `<span class="emo">${o.imgFb || '✨'}</span>`}</div>
+      ${o.guide ? `<span class="gbadge">${imgOr(ADV_ICON.guide, svgIcon('bulb'))}</span>` : ''}
+      <div class="pic">${o.img ? imgOr(o.img, ic(o.imgFb || 'sparkle')) : `<span class="emo">${ic(o.imgFb || 'sparkle')}</span>`}</div>
       <div class="t">
         <div class="tag">${o.tag || '¡DESBLOQUEADO!'}</div>
         <div class="ttl toon-text ${o.title.length > 14 ? 'long' : ''}">${o.title}</div>
@@ -95,11 +96,11 @@ function renderTutorial() {
           <div class="art"><div class="foe">${foe}<i class="mark" style="--c:${COLORS.red}"></i></div><i class="shot" style="--c:${COLORS.red}"></i></div>
           <p><b>1</b> Marca a un enemigo con un color</p>
         </div>
-        <div class="arrow">➜</div>
+        <div class="arrow">${svgIcon('arrowR')}</div>
         <div class="step s2">
           <div class="art">
-            <div class="arc"><i style="--c:${COLORS.red}"></i><i class="on" style="--c:${COLORS.cyan}"></i><i style="--c:${COLORS.gold}"></i><em class="finger">👆</em></div>
-            <div class="boom">${imgOr(REAC_IMG.steam, '💨')}</div>
+            <div class="arc"><i style="--c:${COLORS.red}"></i><i class="on" style="--c:${COLORS.cyan}"></i><i style="--c:${COLORS.gold}"></i><em class="finger">${svgIcon('tap')}</em></div>
+            <div class="boom">${imgOr(REAC_IMG.steam, svgIcon('cloud'))}</div>
           </div>
           <p><b>2</b> Cambia rápido arriba del disparo y pégale con otro color para detonar Alquimia</p>
         </div>
@@ -126,20 +127,20 @@ const UNLOCK_CARDS = {
   }),
   solar: () => ({
     title: '¡SOLAR!', img: REAC_IMG.solar, imgFb: REAC_ICON.solar, recipe: ALCH_INFO.solar.recipe, recipeTxt: 'Rojo + Oro',
-    txt: ALCH_INFO.solar.txt, extra: `${imgOr(DASH_IMG, '⚡', 'mini')} <b>+ Parry «Tragar Tinta»:</b> dashea contra una bola de tinta para tragártela y cargar el Arcoíris.`,
+    txt: ALCH_INFO.solar.txt, extra: `${imgOr(DASH_IMG, svgIcon('bolt'), 'mini')} <b>+ Parry «Tragar Tinta»:</b> dashea contra una bola de tinta para tragártela y cargar el Arcoíris.`,
   }),
 };
 // Colores del Mundo 2: su tarjeta presenta también las Alquimias que traen (y las da por vistas)
 const COLOR_CARDS = {
   violet: () => ({
-    tag: '¡NUEVO COLOR!', title: '¡VIOLETA!', img: 'crystal_violet.webp', imgFb: '💜',
+    tag: '¡NUEVO COLOR!', title: '¡VIOLETA!', img: 'crystal_violet.webp', imgFb: svgIcon('heart', '#9B5DE5'),
     txt: 'Disparo perforante: atraviesa hasta 3 enemigos en línea.',
-    extra: `Nuevas Alquimias: <b>❄️ Cristalización</b> ${dot('cyan')}+${dot('violet')} y <b>🌀 Supernova</b> ${dot('red')}+${dot('violet')}. Equípalo en MEJORAS › PALETA.`,
+    extra: `Nuevas Alquimias: <b>${svgIcon('snow')} Cristalización</b> ${dot('cyan')}+${dot('violet')} y <b>${svgIcon('spiral')} Supernova</b> ${dot('red')}+${dot('violet')}. Equípalo en MEJORAS › PALETA.`,
   }),
   emerald: () => ({
-    tag: '¡NUEVO COLOR!', title: '¡ESMERALDA!', img: 'crystal_emerald.webp', imgFb: '💚',
+    tag: '¡NUEVO COLOR!', title: '¡ESMERALDA!', img: 'crystal_emerald.webp', imgFb: svgIcon('heart', '#57D9A3'),
     txt: 'Disparo ácido: deja un charco que corroe y derrite los Escudos de Color.',
-    extra: `Nueva Alquimia: <b>☣️ Ácido</b> ${dot('gold')}+${dot('emerald')}. Equípala en MEJORAS › PALETA.`,
+    extra: `Nueva Alquimia: <b>${svgIcon('acid')} Ácido</b> ${dot('gold')}+${dot('emerald')}. Equípala en MEJORAS › PALETA.`,
   }),
 };
 UNLOCK_CARDS.eclipse = () => ({

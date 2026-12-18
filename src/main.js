@@ -12,6 +12,7 @@ import { player, resetPlayer, updatePlayer, absorb, revivePlayer, hurtPlayer, se
 import { drawKromi, drawKromiShadow, kromiBaseY } from './render/kromi.js';
 import { setMusic, setBossPhase2, musicState } from './music.js';
 import { nodes, initPigments, updatePigments, drawCrystal, drawCrystalShadow } from './pigments.js';
+import { setPillarFocus } from './arenaLayouts.js';
 import { enemies, removeZoneEnemies, initWorldEnemies, updateEnemies, drawEnemy, drawEnemyShadow, drawEnemyBars, setKillHandler, spawnEnemy, clearEnemies, damageEnemy, aliveCount } from './enemies.js';
 import { updateProjectiles, drawProjectiles, drawBeam, beam, updateInk, drawInk } from './projectiles.js';
 import { props, initProps, propVisible, drawProp, drawPropShadow } from './props.js';
@@ -114,6 +115,11 @@ let essCarry = 0, xpCarry = 0;
 const inCombat = () => state === 'play' && dungeon.active && aliveCount() > 0 && !player.dead;
 let wasFighting = false;
 setQuietProbe(inCombat);
+// Pilares translúcidos cuando Kromi o un Jefe/Mini-Jefe pasa por detrás (nunca quedan ocultos)
+setPillarFocus((visit) => {
+  if (!player.dead) visit(player.x, player.y, player.r || 30, player.sortY ?? player.y);
+  for (const e of enemies) if (e.alive && (e.king || e.pstMax || e.T.boss)) visit(e.x, e.y, e.r, e.sortY);
+});
 setKillHandler((e) => {
   if (state === 'play') addCombo(1);
   rainbowOnKill(e);
@@ -130,7 +136,7 @@ setKillHandler((e) => {
   xpCarry += (XP[e.type] || 0) * mul;
   const xp = Math.floor(xpCarry); xpCarry -= xp;
   addXp(xp);
-  if (dungeon.active && dungeon.mode === 'abyss' && addRunXp(killXp(e))) { runXpPop(); showToast('⬆ ¡NIVEL ' + runXp.lv + '!', 'Elige una carta al terminar la oleada', 1.8); }
+  if (dungeon.active && dungeon.mode === 'abyss' && addRunXp(killXp(e))) { runXpPop(); showToast('@up ¡NIVEL ' + runXp.lv + '!', 'Elige una carta al terminar la oleada', 1.8); }
   track('kill');
   if (e.type === 'bruto') track('brute');
 });
@@ -159,7 +165,7 @@ checkCostumeGoals();   // por si el guardado ya cumplía un Logro sin anunciar
 // Temporada 0: nivel de pase nuevo y subida de Rango (punto rojo de TEMPORADA lo pinta el lobby)
 ensureSeason();
 setSeasonLevelHook((lv) => { sfxFanfare(true); showToast(`★ TEMPORADA · NIVEL ${lv}`, '¡Recompensa lista para reclamar en TEMPORADA!', 2.6); if (lobbyOpen()) refreshLobby(); });
-setRankUpHook((R) => { sfxFanfare(true); haptic([20, 40, 20, 40, 80]); showToast(`🏅 ¡RANGO ${R.roman}: ${R.name.toUpperCase()}!`, `${R.pts} Puntos de Rango · tu nueva medalla brilla en el Santuario`, 3); if (lobbyOpen()) refreshLobby(); });
+setRankUpHook((R) => { sfxFanfare(true); haptic([20, 40, 20, 40, 80]); showToast(`@medal ¡RANGO ${R.roman}: ${R.name.toUpperCase()}!`, `${R.pts} Puntos de Rango · tu nueva medalla brilla en el Santuario`, 3); if (lobbyOpen()) refreshLobby(); });
 // v2.2: Reacciones Cromáticas, escudos y Guerra de Pintura
 initReactions();
 initShield();                  // Parte 3: la cúpula del Escudo Prismático bloquea golpes
@@ -190,7 +196,7 @@ setReactionHooks({
     }
   },
   shield: () => track('shield'),
-  locked: (kind, info) => showToast('🔒 ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2, true),
+  locked: (kind, info) => showToast('@lock ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2, true),
 });
 // Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
 setHurtHook(() => breakCombo('hurt'));
@@ -230,7 +236,7 @@ setDungeonHooks({
     else if (name === 'room') { addSeasonXp('room'); addRank('room'); }
     else if (name === 'abyssMilestone') {   // Hito del Abismo: Gemas Beta + Puntos de Rango (la Esencia cae en monedas)
       save.gems += d.gems; addRank('wave', d.rankWaves); writeSave();
-      showToast(`🏆 HITO · OLEADA ${d.wave}`, `+${d.ess} Esencia · +${d.gems} Gemas Beta · +${d.rankWaves * 6} Puntos de Rango`, 3.2);
+      showToast(`@trophy HITO · OLEADA ${d.wave}`, `+${d.ess} Esencia · +${d.gems} Gemas Beta · +${d.rankWaves * 6} Puntos de Rango`, 3.2);
     }
     else if (name === 'queen' || name === 'lord') { addSeasonXp('boss'); addRank('boss'); }
     else if (name === 'pshield') unlockGuide.later('prismatic_shield_unlock');   // nodo 1-2 completado
@@ -706,7 +712,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       if (!pending || !safeToReload()) return;
       pending = false;
       writeSave();
-      showToast('✨ Nueva versión', 'Actualizando KROMI…', 1.2);
+      showToast('@sparkle Nueva versión', 'Actualizando KROMI…', 1.2);
       setTimeout(() => location.reload(), 900);
     }, 1500);
   });

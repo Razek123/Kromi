@@ -1386,3 +1386,34 @@ body.wmap #lobby { visibility: hidden; }
 .wc-mods { grid-area: mods; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
   font: 800 max(10.5px, calc(var(--u) * 8.5)) / 1.15 system-ui, sans-serif; letter-spacing: -.01em; color: #4A4663; margin-top: calc(var(--u) * -1); max-width: 100%; }
 .wc-mods.hard { color: #8A2342; }
+
+/* ===================== Mapa completo + panel lateral cerrable (pruebas reales) =====================
+   La ilustración entera cabe en pantalla (worldMap.js la ajusta en modo contain); detrás, la misma imagen
+   desenfocada cubre las franjas. La tarjeta de etapa es un panel lateral angosto pegado a un borde. */
+.wm-scroll { overflow: hidden; touch-action: none; }
+.wm-bg { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; filter: blur(14px) brightness(.5) saturate(1.1); pointer-events: none; user-select: none; }
+.wm-map { position: absolute; height: auto; border-radius: calc(var(--u) * 6); box-shadow: 0 0 0 calc(var(--u) * 2) rgba(18, 11, 36, .5); }
+.wm-world { top: calc(var(--u) * 4); }
+.wm-node { z-index: 3; pointer-events: auto; }
+.wm-lock .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); display: block; }
+.wm-node .nst .ki { width: calc(var(--u) * 15); height: calc(var(--u) * 15); display: block; }
+.wm-node .nimg.ki, .wm-node > .ki { width: 100%; height: 100%; }
+
+.wm-card { z-index: 6; width: clamp(230px, 33vw, 295px); max-width: none; left: calc(var(--sal) + 10px); right: auto; bottom: calc(var(--sab) + 10px);
+  max-height: calc(100% - var(--sat) - var(--u) * 58); overflow: hidden auto; scrollbar-width: none;
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main' 'mast' 'mods' 'prep' 'go'; gap: calc(var(--u) * 5);
+  padding: calc(var(--u) * 9) calc(var(--u) * 9) calc(var(--u) * 10); transition: transform .28s var(--elastic), opacity .2s; }
+.wm-card.right { left: auto; right: calc(var(--sar) + 10px); }
+.wm-card.closed { opacity: 0; pointer-events: none; transform: translateX(-24px) scale(.96); }
+.wm-card.right.closed { transform: translateX(24px) scale(.96); }
+.wm-card .wc-main { padding-right: calc(var(--u) * 26); }
+.wm-card .wc-x { position: absolute; top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: max(30px, calc(var(--u) * 26)); height: max(30px, calc(var(--u) * 26));
+  display: grid; place-items: center; padding: 0; border-radius: 50%; background: #FFF8E7; border: calc(var(--u) * 2.5) solid #232136; box-shadow: 0 calc(var(--u) * 2) 0 #232136; cursor: pointer; z-index: 2; }
+.wm-card .wc-x:active { transform: translateY(calc(var(--u) * 2)); box-shadow: none; }
+.wm-card .wc-x .ki { width: 62%; height: 62%; }
+.wm-card .wc-ic .ki { width: 100%; height: 100%; }
+.wm-card .wc-mast { justify-self: stretch; justify-content: flex-start; }
+.wm-card .wc-mods { white-space: normal; overflow: hidden; text-overflow: clip; line-height: 1.2; min-height: 2.4em; max-height: 2.4em;
+  font-size: max(10.5px, calc(var(--u) * 8.5)); }
+.wm-card .wc-go { justify-self: stretch; padding: calc(var(--u) * 8) calc(var(--u) * 10) calc(var(--u) * 11); font-size: calc(var(--u) * 13.5); }
+.wc-pills .pill .ki { width: 1.25em; height: 1.25em; vertical-align: -.3em; }

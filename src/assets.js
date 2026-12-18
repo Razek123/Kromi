@@ -37,6 +37,9 @@ const MANIFEST = {
   crystalViolet: 'crystal_violet.webp',
   crystalEmerald: 'crystal_emerald.webp',
   fountain: 'prop_fountain.webp',
+  // Pedestales de altares (npm run slice-pedestals; sin archivo → respaldo vectorial en events.js)
+  pedSpeed: 'props/pedestal_speed.webp', pedShield: 'props/pedestal_shield.webp', pedRainbow: 'props/pedestal_rainbow.webp',
+  pedPower: 'props/pedestal_power.webp', pedRisk: 'props/pedestal_risk.webp', pedEssence: 'props/pedestal_essence.webp',
   portalLuz: 'portal_luz.webp',
   portalAlquimia: 'portal_alquimia.webp',
   portalTinta: 'portal_tinta.webp',
@@ -140,7 +143,7 @@ const DISPLAY = {
   tintero: 240, bramble: 200, core: 130, ptotem: 140, chest: 100,
   pedestal: 280, hatCrown: 110,
   barrelBroken: 80, heart: 40,
-  crystalViolet: 44, crystalEmerald: 44, fountain: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
+  crystalViolet: 44, crystalEmerald: 44, fountain: 170, pedSpeed: 170, pedShield: 170, pedRainbow: 170, pedPower: 170, pedRisk: 170, pedEssence: 170, portalLuz: 150, portalAlquimia: 150, portalTinta: 150, crystalProp: 150,
   doorAlchemy: 96, doorForge: 96, doorTreasure: 96, doorElite: 96,
   archAlchemy: 230, archForge: 230, archTreasure: 230, archElite: 230,
   pillarMoss: 200, pillarCrystal: 200, pillarObsidian: 200,

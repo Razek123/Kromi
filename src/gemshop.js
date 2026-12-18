@@ -6,6 +6,7 @@
 //                      Cada apertura, toque, confirmación y cancelación queda en localStorage
 //                      (betaShopAnalytics) para medir qué paquetes llaman más la atención.
 //   'live_payments'  → reservado para el Lanzamiento Oficial v1.0 (sin pasarela aún: la tienda queda cerrada).
+import { svgIcon } from './ui/icons.js';
 import { save, writeSave } from './storage.js';
 import { BILLING_MODE, isBetaBilling, GEM_PACKS, WELCOME_PACK as W, SHOP_MYTHICS } from './data/seasons.js';
 import { spriteUrl, imgOr, aspectSrc } from './assets.js';
@@ -16,7 +17,7 @@ import { haptic } from './fx.js';
 
 const AKEY = 'betaShopAnalytics';
 const LOG_MAX = 120;
-const GEM_ICON = (cls = '') => imgOr('season/gem_pack_1.webp', '💎', cls);
+const GEM_ICON = (cls = '') => imgOr('season/gem_pack_1.webp', svgIcon('gem'), cls);
 
 // ---------- Analítica local (solo Beta, nunca sale del dispositivo) ----------
 function readA() {
@@ -68,7 +69,7 @@ function build() {
         ${GEM_PACKS.map((p, i) => `
           <button class="pack candy" type="button" data-id="${p.id}" style="--d:${i * 70}ms">
             ${p.tag ? `<span class="ptag">${p.tag}</span>` : ''}
-            <span class="pimg">${imgOr(`season/${p.id}.webp`, '💎')}</span>
+            <span class="pimg">${imgOr(`season/${p.id}.webp`, svgIcon('gem'))}</span>
             <span class="pnm">${p.name}</span>
             <span class="pg">${GEM_ICON('mini')}<b>${p.gems}</b></span>
             <span class="pp"><s>${p.price}</s><em>${isBetaBilling() ? 'BETA $0' : 'PRÓXIMAMENTE'}</em></span>
@@ -153,7 +154,7 @@ function tapPack(id, btn) {
   track('tap', id);
   pending = id;
   const C = root.querySelector('.gconf');
-  C.querySelector('.gc-img').innerHTML = imgOr(`season/${id}.webp`, '💎');
+  C.querySelector('.gc-img').innerHTML = imgOr(`season/${id}.webp`, svgIcon('gem'));
   C.querySelector('.gc-t').innerHTML = `${P.name} · ${P.gems} Gemas Prisma <small>(${P.price} → $0 en Beta)</small>`;
   C.querySelector('.gc-d').innerHTML = BETA_TXT;
   C.querySelector('.gc-yes span').textContent = 'CONFIRMAR · $0';

@@ -38,57 +38,57 @@ export const GUIDES = {
   color_violet: { also: 'violet', data: () => unlockCardData('violet') },
   color_emerald: { also: 'emerald', data: () => unlockCardData('emerald') },
   first_card: { data: (c = {}) => ({
-    tag: 'BENDICIÓN PRISMA', title: '¡TU PRIMERA CARTA!', img: c.img, imgFb: c.icon || '🃏',
+    tag: 'BENDICIÓN PRISMA', title: '¡TU PRIMERA CARTA!', img: c.img, imgFb: c.icon || 'card',
     txt: `${c.name ? `<b>${c.name}</b> ya trabaja para ti. ` : ''}Tras cada sala eliges 1 de 3 cartas y suben de nivel si repites.`,
     extra: 'Duran toda la incursión: combínalas para armar tu estilo.' }) },
   first_evolution: { data: (c = {}) => ({
-    tag: '★ EVOLUCIÓN DORADA ★', title: c.name ? c.name.toUpperCase() : '¡EVOLUCIÓN!', img: c.img, imgFb: '🌟',
+    tag: '★ EVOLUCIÓN DORADA ★', title: c.name ? c.name.toUpperCase() : '¡EVOLUCIÓN!', img: c.img, imgFb: 'star',
     txt: 'Al tener una carta a nivel máximo junto a su pareja, puede salir su Evolución Dorada.',
     extra: 'Es mucho más fuerte y queda registrada en el Códice.' }) },
   world_2: { data: () => ({
-    tag: '¡NUEVO MUNDO!', title: 'JARDÍN DE CRISTAL', img: ADV_ICON.stage, imgFb: '💎',
+    tag: '¡NUEVO MUNDO!', title: 'JARDÍN DE CRISTAL', img: ADV_ICON.stage, imgFb: 'gem',
     txt: 'El Mundo 2 ya está abierto en el Mapa de Cromalia: avanza al nodo 2-1 hasta la Reina de Cristal.',
     extra: 'Sus salas te regalan dos colores nuevos: Violeta y Esmeralda.' }) },
   world_3: { data: () => ({
-    tag: '¡NUEVO MUNDO!', title: 'FORTALEZA DE OBSIDIANA', img: ADV_ICON.boss, imgFb: '🏰',
+    tag: '¡NUEVO MUNDO!', title: 'FORTALEZA DE OBSIDIANA', img: ADV_ICON.boss, imgFb: 'castle',
     txt: 'El Mundo 3 te espera en el nodo 3-1: Grietas de Ámbar, Sifones del Vacío y Lord Monocromo.',
     extra: 'Rompe los Sifones con Alquimia para cargar el Rayo más rápido.' }) },
   // v1.0 Campaña Parte 2
   world_map_intro: { data: () => ({
-    tag: 'MAPA DE CROMALIA', title: '¡TU AVENTURA, NODO A NODO!', img: ADV_ICON.stage, imgFb: '🗺️',
+    tag: 'MAPA DE CROMALIA', title: '¡TU AVENTURA, NODO A NODO!', img: ADV_ICON.stage, imgFb: 'map',
     txt: 'Avanza etapa por etapa: cada nodo superado abre el siguiente camino.',
-    extra: 'Al final de cada mundo te espera su Jefe en el nodo 👑.' }) },
+    extra: 'Al final de cada mundo te espera su Jefe en el nodo de la corona.' }) },
   route_doors_intro: { data: () => ({
-    tag: 'PUERTAS DE RUTA', title: '¡ELIGE TU CAMINO!', img: ADV_ICON.doorAlchemy, imgFb: '🚪',
+    tag: 'PUERTAS DE RUTA', title: '¡ELIGE TU CAMINO!', img: ADV_ICON.doorAlchemy, imgFb: 'door',
     txt: 'Camina hacia una puerta: Alquimia, Forja, Tesoro o Élite deciden tu próxima sala y su premio.',
     extra: 'Antes del final aparece una sola Puerta Monumental.' }) },
   // v1.0 Campaña Parte 3
   prismatic_shield_unlock: { data: () => ({
-    tag: '¡NUEVO PODER!', title: 'ESCUDO PRISMÁTICO', img: ADV_ICON.shield, imgFb: '🛡',
+    tag: '¡NUEVO PODER!', title: 'ESCUDO PRISMÁTICO', img: ADV_ICON.shield, imgFb: 'shield',
     txt: 'Toca el botón del Escudo (arriba del Dash): una cúpula de 1,5 s bloquea un golpe entero y estalla empujando a los enemigos.',
     extra: 'Además limpia la tinta cercana y detona a los enemigos que ya tengan marca de color. Mejóralo en MEJORAS.' }) },
   active_companion_intro: { data: (c = {}) => ({
-    tag: 'COMPAÑERO ACTIVO', title: (c.name || '¡UN AMIGO EN COMBATE!').toUpperCase(), img: c.img || ADV_ICON.guide, imgFb: '🐾',
+    tag: 'COMPAÑERO ACTIVO', title: (c.name || '¡UN AMIGO EN COMBATE!').toUpperCase(), img: c.img || ADV_ICON.guide, imgFb: 'paw',
     txt: 'Equipa 1 compañero tocándolo en el Santuario o desde la tarjeta del Mapa: flotará junto a Kromi y usará su habilidad solo.',
     extra: c.short ? `Su habilidad: ${c.short}.` : 'No recibe daño ni añade botones: solo ayuda.' }) },
   boss_posture_intro: { data: () => ({
-    tag: 'DUELO DE JEFE', title: '¡BARRA DE POSTURA!', img: ADV_ICON.boss, imgFb: '💥',
+    tag: 'DUELO DE JEFE', title: '¡BARRA DE POSTURA!', img: ADV_ICON.boss, imgFb: 'burst',
     txt: 'La barra dorada bajo su vida es su Postura: las Reacciones de Alquimia, el Parry y el Escudo Prismático la rompen rápido.',
     extra: 'Al vaciarla queda ATURDIDO 3 s y recibe +45 % de daño: ¡suelta el Rayo Arcoíris!' }) },
   abyss: { data: () => ({
-    tag: '¡NUEVO MODO!', title: 'ABISMO INFINITO', img: ADV_ICON.doorElite, imgFb: '🌀',
+    tag: '¡NUEVO MODO!', title: 'ABISMO INFINITO', img: ADV_ICON.doorElite, imgFb: 'spiral',
     txt: 'Salas sin fin que se endurecen en cada ciclo. ¿Hasta dónde llegas?',
     extra: 'Tu récord se guarda y sube en el ranking.' }) },
   companion: { data: (c = {}) => ({
-    tag: '¡COMPAÑERO RESCATADO!', title: (c.name || 'NUEVO AMIGO').toUpperCase(), img: c.img, imgFb: '🐾',
+    tag: '¡COMPAÑERO RESCATADO!', title: (c.name || 'NUEVO AMIGO').toUpperCase(), img: c.img, imgFb: 'paw',
     txt: 'Ahora vive en tu Santuario y lo verás animado al volver.',
     extra: 'Cada rescate llena de vida y color el Santuario.' }) },
   trails: { data: (c = {}) => ({
-    tag: '¡ESTELA DE LUZ!', title: (c.name || 'ESTELA DE LUZ').toUpperCase(), img: ADV_ICON.shield, imgFb: '✨',
+    tag: '¡ESTELA DE LUZ!', title: (c.name || 'ESTELA DE LUZ').toUpperCase(), img: ADV_ICON.shield, imgFb: 'sparkle',
     txt: 'Kromi deja un rastro de luz al moverse y destella al hacer Dash.',
     extra: 'Equípala en el VESTIDOR › ESTELAS. Es solo visual.' }) },
   mythic: { data: (c = {}) => ({
-    tag: '★ FORMA MÍTICA ★', title: (c.name || 'FORMA MÍTICA').toUpperCase(), img: ADV_ICON.guide, imgFb: '👑',
+    tag: '★ FORMA MÍTICA ★', title: (c.name || 'FORMA MÍTICA').toUpperCase(), img: ADV_ICON.guide, imgFb: 'crown',
     txt: 'Un aspecto legendario con partículas propias que siguen a Kromi.',
     extra: 'Póntelo en el VESTIDOR › ASPECTOS.' }) },
 };

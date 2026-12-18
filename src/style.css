@@ -1609,23 +1609,34 @@ body.cine #stagemap { display: none; }
 @keyframes edgeFlash { 0% { opacity: 0; } 18% { opacity: .85; } 100% { opacity: 0; } }
 .dev-slot { display: contents; }
 
-/* ===================== Controles compactos en las esquinas (pruebas de beta en celular) =====================
-   Centro del stick de disparo: 58u desde la derecha y 56u desde abajo (+ safe-area). Todo el arco cabe en
-   ~160u desde la esquina inferior derecha: el centro de la arena queda libre. En reposo, 65 % de opacidad. */
-#aim { width: calc(var(--u) * 88); height: calc(var(--u) * 88); right: calc(var(--sar) + var(--u) * 14); bottom: calc(var(--sab) + var(--u) * 12); }
-#aim .base { border-width: calc(var(--u) * 3.5); opacity: 1; }
-#aim-knob { width: calc(var(--u) * 54); height: calc(var(--u) * 54); margin: calc(var(--u) * -27) 0 0 calc(var(--u) * -27); }
-#btn-dash { width: calc(var(--u) * 50); height: calc(var(--u) * 50); right: calc(var(--sar) + var(--u) * 109); bottom: calc(var(--sab) + var(--u) * 9); }
-#btn-shield { width: calc(var(--u) * 50); height: calc(var(--u) * 50); right: calc(var(--sar) + var(--u) * 103); bottom: calc(var(--sab) + var(--u) * 71); }
-#btn-rainbow { width: calc(var(--u) * 58); height: calc(var(--u) * 58); right: calc(var(--sar) + var(--u) * 75); bottom: calc(var(--sab) + var(--u) * 131); }
-#btn-rainbow .core { border-width: calc(var(--u) * 3); }
-#btn-rainbow .cd { font-size: calc(var(--u) * 19); }
-#btn-dash .icon, #btn-shield .icon { border-width: calc(var(--u) * 2.5); }
-#pigs { right: calc(var(--sar) + var(--u) * 58); bottom: calc(var(--sab) + var(--u) * 56); }
-#pigs .orb { width: calc(var(--u) * 40); height: calc(var(--u) * 40); left: calc(var(--u) * (var(--ox) - 20)); top: calc(var(--u) * (-1 * var(--oy) - 20)); }
-#joy { width: calc(var(--u) * 100); height: calc(var(--u) * 100); margin: calc(var(--u) * -50) 0 0 calc(var(--u) * -50); border-width: calc(var(--u) * 3.5); }
-#joy-knob { width: calc(var(--u) * 46); height: calc(var(--u) * 46); margin: calc(var(--u) * -23) 0 0 calc(var(--u) * -23); }
-/* Transparencia inteligente: 65 % en reposo; 100 % al tocar o con el Rayo Arcoíris cargado */
-#joy, #aim, #btn-dash, #btn-rainbow, #btn-shield, #pigs .orb { opacity: .65; transition: opacity .15s; }
+/* ===================== Controles cómodos + Paleta de Colores instantánea (pruebas reales) =====================
+   Tamaños de siempre (disparo 124u · Dash 62u · Escudo 54u · Rayo 84u · joystick 116u) con 85 % de opacidad.
+   Paleta: 3 orbes grandes (≥ 50 px) en arco sobre el disparo (radio 112u, cada 36°: ≥ 10 px entre orbes) con
+   un área táctil invisible 8 px más grande por lado; el color cambia en pointerdown y deslizando el pulgar. */
+#btn-rainbow { right: calc(var(--sar) + var(--u) * 208); bottom: calc(var(--sab) + var(--u) * 128); }
+#btn-shield { right: calc(var(--sar) + var(--u) * 265); bottom: calc(var(--sab) + var(--u) * 55); }
+#pigs { --orb: max(50px, calc(var(--u) * 54)); --hit: calc(var(--orb) + 16px); }
+#pigs .orb-hit { position: absolute; width: var(--hit); height: var(--hit); padding: 0; margin: 0; border: 0; background: none; border-radius: 50%;
+  left: calc(var(--u) * var(--ox) - var(--hit) / 2); top: calc(var(--u) * -1 * var(--oy) - var(--hit) / 2);
+  display: grid; place-items: center; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+#pigs .orb { position: relative; left: auto; top: auto; width: var(--orb); height: var(--orb); pointer-events: none; transition: transform .14s var(--elastic), opacity .15s; }
+#pigs .orb.sel { outline: none; transform: scale(1.06);
+  box-shadow: 0 0 0 calc(var(--u) * 3.5) #FFFFFF, 0 0 0 calc(var(--u) * 6) var(--c), 0 calc(var(--u) * 4) 0 calc(var(--u) * 5) var(--out); }
+#pigs .orb.pick { animation: orbPick .26s var(--elastic); }
+@keyframes orbPick { 0% { transform: scale(1); } 45% { transform: scale(1.15); } 100% { transform: scale(1.06); } }
+#pigs .orb.empty { filter: saturate(.35) brightness(.8); }
+/* Pulso del nuevo color en el aro del disparo */
+#aim::after { content: ''; position: absolute; inset: calc(var(--u) * -5); border-radius: 50%; border: calc(var(--u) * 5) solid var(--pc, transparent); opacity: 0; pointer-events: none; }
+#aim.cpulse::after { animation: aimPulse .42s ease-out; }
+@keyframes aimPulse { 0% { opacity: 1; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.12); } }
+/* Visibilidad: 85 % en reposo; 100 % al tocar o con el Rayo Arcoíris cargado */
+#joy, #aim, #btn-dash, #btn-rainbow, #btn-shield, #pigs .orb { opacity: .85; transition: opacity .15s, transform .14s var(--elastic); }
 #joy.active, #aim.active, #btn-dash.pressed, #btn-shield.pressed, #btn-shield.on, #btn-rainbow.pressed, #btn-rainbow.ready, #btn-rainbow.active, #pigs .orb.pressed, #pigs .orb.sel { opacity: 1; }
+#aim .base { opacity: 1; }
 body.kbm #aim, body.kbm #joy { opacity: 0; }
+
+/* Íconos vectoriales (ui/icons.js) en línea con el texto: reemplazan a los emojis */
+.ki { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; overflow: visible; }
+.ki.kt { width: 1.05em; height: 1.05em; }
+:is(.emo, .ico, .lk, .pad, .st, .finger, .arrow, .bg-seal, .pkn, .ic) > .ki { width: 1.3em; height: 1.3em; }
+:is(.bimg, .pki, .pic, .mini) .ki, .ki:only-child:is(.bimg, .pki, .pic, .mini) { width: 100%; height: 100%; }

@@ -4,6 +4,7 @@
 //   derecha:   pista horizontal deslizable con los 25 niveles (carril Gratis arriba, Premium abajo) y
 //              botón "Reclamar" en cada recompensa lista, con efecto festivo.
 // Todo sale de data/seasons.js: una temporada nueva no toca este archivo.
+import { svgIcon } from './ui/icons.js';
 import { save } from './storage.js';
 import { CURRENT_SEASON as S, SEASON_BOOST } from './data/seasons.js';
 import { seasonLevel, rewardsAt, isClaimed, canClaim, claimLevel, claimAll, claimableCount, activatePremium, ensureSeason } from './seasonpass.js';
@@ -16,7 +17,7 @@ import { showToast } from './hud.js';
 import { RAINBOW } from './config.js';
 
 let el = null, o = null, sure = false;
-const GEM = (cls = '') => imgOr('season/gem_pack_1.webp', '💎', cls);
+const GEM = (cls = '') => imgOr('season/gem_pack_1.webp', svgIcon('gem'), cls);
 
 export function buildSeasonSheet(parent, opts) {
   o = opts;
@@ -24,7 +25,7 @@ export function buildSeasonSheet(parent, opts) {
   el.className = 'sheet candy season hidden';
   el.innerHTML = `
     <div class="sh-head">
-      <span class="s-shield">${imgOr(SEASON_IMG.shield, '🛡')}</span>
+      <span class="s-shield">${imgOr(SEASON_IMG.shield, svgIcon('shield'))}</span>
       <b class="toon-text">TEMPORADA ${S.number}</b><span class="s-sub">${S.title.split(': ')[1] || ''}</span>
       <span class="s-lvl">Nivel <b>0</b> / ${S.maxLevel}</span>
       <button class="s-all candy hidden" type="button"><span>RECLAMAR TODO</span></button>
@@ -35,7 +36,7 @@ export function buildSeasonSheet(parent, opts) {
       <div class="s-info">
         <div class="s-lv"><span class="s-badge"><small>NV</small><b>0</b></span>
           <span class="s-xp"><small>NIVEL DE TEMPORADA</small><span class="s-bar"><i></i></span><em></em></span></div>
-        <button class="s-prem btn-big candy" type="button">${imgOr(SEASON_IMG.vip, '🎟')}<span></span></button>
+        <button class="s-prem btn-big candy" type="button">${imgOr(SEASON_IMG.vip, svgIcon('ticket'))}<span></span></button>
         <div class="s-prev">
           <div class="pv" data-id="astro"><img src="${aspectSrc('astro')}" alt="" onerror="this.remove()"><b>Astro Prisma</b><small>Premium · Nv 8</small></div>
           <div class="pv" data-id="arkaden"><img src="${aspectSrc('arkaden')}" alt="" onerror="this.remove()"><b>Campeón Arkaden</b><small>Premium · Nv 18</small></div>
@@ -46,8 +47,8 @@ export function buildSeasonSheet(parent, opts) {
         <div class="s-lanes"><span class="ln free">GRATIS</span><span class="ln prem">PREMIUM ★</span></div>
         <div class="s-trackbox">
           <div class="s-track scroll"></div>
-          <button class="s-arr l candy" type="button" aria-label="Niveles anteriores">◀</button>
-          <button class="s-arr r candy" type="button" aria-label="Niveles siguientes">▶</button>
+          <button class="s-arr l candy" type="button" aria-label="Niveles anteriores">${svgIcon('chevL')}</button>
+          <button class="s-arr r candy" type="button" aria-label="Niveles siguientes">${svgIcon('chevR')}</button>
           <div class="s-tip hidden" role="status"></div>
         </div>
       </div>
@@ -87,12 +88,12 @@ export const seasonSheet = () => el;
 function rewardHtml(r) {
   switch (r.t) {
     case 'ess': return `<span class="rw"><img src="${ESSENCE_URL}" alt=""><b>${r.n}</b></span>`;
-    case 'chest': return `<span class="rw">${imgOr(SEASON_IMG.chest, '🧰')}<b>${r.n}</b></span>`;
+    case 'chest': return `<span class="rw">${imgOr(SEASON_IMG.chest, svgIcon('chest'))}<b>${r.n}</b></span>`;
     case 'gems': return `<span class="rw gem">${GEM()}<b>${r.n}</b></span>`;
     case 'set': { const C = costumeById(r.id), src = aspectSrc(r.id); return `<span class="rw big">${src ? `<img src="${src}" alt="" onerror="this.remove()">` : ''}<b>${C.name}</b></span>`; }
-    case 'vip': return `<span class="rw big">${imgOr(SEASON_IMG.vip, '🎟')}<b>VIP + Marco</b></span>`;
+    case 'vip': return `<span class="rw big">${imgOr(SEASON_IMG.vip, svgIcon('ticket'))}<b>VIP + Marco</b></span>`;
     case 'boost': return `<span class="rw big"><i class="boost">+${Math.round(SEASON_BOOST * 100)}%</i><b>XP Temporada</b></span>`;
-    case 'crown': return `<span class="rw big">${imgOr(SEASON_IMG.crown, '👑')}<b>Corona</b></span>`;
+    case 'crown': return `<span class="rw big">${imgOr(SEASON_IMG.crown, svgIcon('crown'))}<b>Corona</b></span>`;
     case 'trail': { const T = trailById(r.id); return `<span class="rw big">${imgOr(trailIcon(r.id), '<i class="trail"></i>')}<b>${T?.name || 'Estela'}</b></span>`; }
     default: return '';
   }
@@ -116,7 +117,7 @@ function showTip(c) {
   if (!list.length) return;
   const tip = el.querySelector('.s-tip');
   const status = isClaimed(lane, lv) ? '✓ Reclamada' : canClaim(lane, lv) ? '¡Lista para reclamar!'
-    : lane === 'prem' && !save.season.premium ? '🔒 Requiere Pase Premium' : `Se desbloquea en el Nivel ${lv}`;
+    : lane === 'prem' && !save.season.premium ? `${svgIcon('lock')} Requiere Pase Premium` : `Se desbloquea en el Nivel ${lv}`;
   tip.innerHTML = `<div class="tg ${lane}">${lane === 'prem' ? 'PREMIUM ★' : 'GRATIS'} · NIVEL ${lv}</div>` +
     list.map((r) => { const [n, d] = rewardInfo(r); return `<div class="ti">${rewardHtml(r)}<span><b>${n}</b><small>${d}</small></span></div>`; }).join('') +
     `<div class="ts">${status}</div>`;
@@ -137,7 +138,7 @@ function cell(lane, lv, reached) {
   const lockP = lane === 'prem' && !save.season.premium;
   const cls = ['cell', lane, done ? 'done' : '', ok ? 'ready' : '', !reached ? 'far' : '', lockP ? 'plock' : '', list.some((r) => r.t === 'set' || r.t === 'trail') ? 'star' : ''].join(' ');
   const st = done ? '<span class="st ok">✓</span>' : ok ? `<button class="claim candy" type="button" data-l="${lane}" data-v="${lv}"><span>RECLAMAR</span></button>`
-    : lockP ? '<span class="st lk">🔒</span>' : '';
+    : lockP ? `<span class="st lk">${svgIcon('lock')}</span>` : '';
   return `<div class="${cls}" data-l="${lane}" data-v="${lv}">${list.map(rewardHtml).join('')}${st}</div>`;
 }
 

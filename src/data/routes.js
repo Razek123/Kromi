@@ -3,17 +3,17 @@
 // la que elijas tras la Sala 2 decide el Epílogo que se gana al completar la run (Códice → Epílogos).
 export const ROUTES = {
   luz: {
-    name: 'Ruta Luz', icon: '☀', color: '#FFD23F', sprite: 'portalLuz', img: 'portal_luz.webp',
+    name: 'Ruta Luz', icon: 'sun', color: '#FFD23F', sprite: 'portalLuz', img: 'portal_luz.webp',
     desc: 'Cura 30 % · más corazones',
     heal: 0.3, heart: 2,
   },
   alquimia: {
-    name: 'Ruta Alquimia', icon: '⚗', color: '#9B5DE5', sprite: 'portalAlquimia', img: 'portal_alquimia.webp',
+    name: 'Ruta Alquimia', icon: 'flask', color: '#9B5DE5', sprite: 'portalAlquimia', img: 'portal_alquimia.webp',
     desc: 'Cartas Épicas · +25 % Reacciones', txtColor: '#D9C2FF',
     react: 1.25,
   },
   tinta: {
-    name: 'Ruta Tinta', icon: '✒', color: '#3B2D54', sprite: 'portalTinta', img: 'portal_tinta.webp',
+    name: 'Ruta Tinta', icon: 'quill', color: '#3B2D54', sprite: 'portalTinta', img: 'portal_tinta.webp',
     desc: 'Élites y tinta · ×1,5 Esencia · Prismáticas', txtColor: '#C9B8FF',
     ess: 1.5, prismPts: 0.15, elite: 0.5, ink: 1.8,
   },
