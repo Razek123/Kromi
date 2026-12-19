@@ -87,7 +87,7 @@ export function initHud() {
     <button id="btn-enter" class="candy" aria-label="Entrar a la Grieta"><span>ENTRAR A GRIETA</span></button>
     <div id="banner" class="toon-text"><div class="t"></div><div class="s"></div></div>
     <div id="rb-label" class="toon-text">¡ARCOÍRIS!</div>
-    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div></div></div>
+    <div id="bossbar" class="hidden"><span class="bic">${imgOr(ADV_ICON.boss, svgIcon('skull'), 'bimg')}</span><div class="col"><div class="name">${BIOME.boss.hpBarName}</div><div class="bar"><span class="ghost"></span><span class="fill"></span><i></i></div><div class="posture"><i></i></div><div class="guard hidden"><span class="segs"><i></i><i></i><i></i></span><span class="nodes"><b></b><b></b><b></b></span><span class="gst"></span></div></div></div>
     <div id="joy"><div id="joy-knob" class="candy"></div></div>
     <div id="dpad" aria-hidden="true"><i class="arm u"></i><i class="arm r"></i><i class="arm d"></i><i class="arm l"></i><b class="hub"></b></div>
     <div id="aim" aria-label="Disparar"><div class="base"></div><div id="aim-knob" class="candy"><span class="face">${imgOr(SHOOT_IMG, '')}</span><span class="icon">${ICONS.mint}</span></div></div>
@@ -213,6 +213,7 @@ function buildOverlays() {
         <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
         <div class="xp">+<b>0</b> XP de Pintor</div>
         <div class="boss-drop hidden"></div>
+        <div class="vnote hidden"></div>
       </div>
       <div class="acts">
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
@@ -299,6 +300,9 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
   xp.classList.toggle('hidden', !o.xp);
   xp.querySelector('b').textContent = o.xp || 0;
   bossDropLine(el.victory, o.drop);
+  const vn = el.victory.querySelector('.vnote');
+  vn.classList.toggle('hidden', !o.note);
+  vn.innerHTML = o.note || '';
   el.victory.classList.remove('hidden');
   let done = false;
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
@@ -349,13 +353,32 @@ export function comboBroken(n, reason) {
 
 export function bossBar(on, name = BIOME.boss.hpBarName) {
   if (!el.boss) return;
-  if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); last.bps = undefined; }
+  if (on) { el.boss.querySelector('.name').textContent = name; setBossPosture(null); setBossGuard(null); last.bps = undefined; last.bgd = undefined; }
   el.boss.classList.toggle('hidden', !on);
   document.body.classList.toggle('bossfight', on);
   if (on) { last.bf = undefined; el.boss.classList.remove('p2'); el.boss.style.setProperty('--bh', 1); el.boss.style.setProperty('--bg', 1); }
 }
 
 // Barra secundaria de Postura (Parte 3): null = oculta; 0–1 = llenado
+// Lienzo Cero · Coraza de Pigmento: barra segmentada (capas) + 3 nodos (colores del combo en curso).
+// key = "capas/máx|fracción|c1,c2,c3|absorbido|estado" (dungeon.js → lienzoGuardKey) o null para ocultarla.
+const GUARD_C = { red: '#FF4D6D', cyan: '#29C5F6', gold: '#FFD23F', violet: '#9B5DE5', emerald: '#2ECC8F', mint: '#4AE3B5' };
+export function setBossGuard(key) {
+  const g = el.boss?.querySelector('.guard');
+  if (!g) return;
+  g.classList.toggle('hidden', !key);
+  if (!key) return;
+  const [lm, k, nodes, , st] = key.split('|'), [n, max] = lm.split('/').map(Number);
+  g.querySelectorAll('.segs i').forEach((s, i) => {
+    s.classList.toggle('hidden', i >= max);
+    s.style.setProperty('--gf', i < n - 1 ? 1 : i === n - 1 ? +k : 0);
+  });
+  const cs = nodes.split(',');
+  g.querySelectorAll('.nodes b').forEach((b, i) => { b.style.background = GUARD_C[cs[i]] || ''; b.classList.toggle('on', !!cs[i]); });
+  g.querySelector('.gst').textContent = st === 'x' ? 'EXPUESTO' : st === 's' ? 'ATURDIDO' : n ? 'CORAZA' : '';
+  g.classList.toggle('broken', !n);
+}
+
 export function setBossPosture(f) {
   if (!el.posture) return;
   const on = f != null;
@@ -640,7 +663,7 @@ export function updateHud(player, playTime, fps, dt, info) {
   essShow = essT > 0 || !!info.shopOk || !info.inDungeon;
   toggle(el.ess, 'dim', !essShow, 'essDim');
   // Sala actual (píldora compacta bajo la vida)
-  toggle(el.wave, 'hidden', !info.inDungeon || !!info.practice, 'waveH');
+  toggle(el.wave, 'hidden', !info.inDungeon || !!info.practice || !!info.noRoom, 'waveH');
   // Jefe: la barra roja baja al instante y la "fantasma" blanca la sigue con retraso
   if (info.bossFight) {
     const f = info.bossFrac.toFixed(3);
@@ -656,6 +679,7 @@ export function updateHud(player, playTime, fps, dt, info) {
     const ps = info.bossPst == null ? null : info.bossPst.toFixed(3);
     if (last.bps !== ps) { last.bps = ps; setBossPosture(ps == null ? null : +ps); }
     toggle(el.boss, 'stun', !!info.bossStun, 'bstun');
+    if (last.bgd !== info.bossGuard) { last.bgd = info.bossGuard; setBossGuard(info.bossGuard || null); }
   } else bossGhost = 1;
   // Combo / Flujo
   {

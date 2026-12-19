@@ -260,9 +260,9 @@ setDungeonHooks({
 // ---------- Música de fondo: pista según la pantalla (crossfade en music.js) ----------
 function syncMusic() {
   const fight = state === 'play' && dungeon.active && dungeon.mode !== 'practice';
-  const bossRoom = fight && !dungeon.bossFight && roomType(dungeon.wave) === 'boss' && dungeon.state !== 'victory';
+  const bossRoom = fight && !dungeon.bossFight && (roomType(dungeon.wave) === 'boss' || dungeon.mode === 'lienzo') && dungeon.state !== 'victory';
   if (fight && dungeon.bossFight && dungeon.state === 'pre') return;   // el tema de Jefe arranca con su entrada
-  const forge = dungeon.mode === 'fortress';   // Mundo 3: forja synth-arcade
+  const forge = dungeon.mode === 'fortress' || dungeon.mode === 'lienzo';   // Mundo 3 y Lienzo Cero: forja synth-arcade
   setMusic(fight ? (dungeon.bossFight || bossRoom ? (forge ? 'forgeBoss' : 'boss') : forge ? 'forge' : 'combat') : 'calm');
   if (fight && (dungeon.bossFight || dungeon.queen || dungeon.foe)) setBossPhase2(!!(dungeon.boss || dungeon.queen || dungeon.foe)?.p2);
 }
@@ -380,6 +380,20 @@ async function startMode(mode, at, extra = null) {
     return;
   }
   enterDungeon({ lobby: true, mode, boss: mode === 'boss', x: player.x, y: player.y - 140, ...(extra || {}) }, { at, onSwap: begin });
+}
+
+// Jefe Secreto · Lienzo Cero (Probada Beta). Atajo SOLO en desarrollo local (import.meta.env.DEV: Vite lo elimina
+// del build): window.__testLienzoCero() en la consola o /jugar?boss=lienzo. En la Beta se entra desde el Santuario
+// (botón «Desafío Secreto», visible tras vencer a Lord Monocromo).
+if (import.meta.env.DEV) {
+  window.__testLienzoCero = () => {
+    if (state !== 'lobby' || homeBusy || dungeon.busy) return 'Abre el Santuario primero (pantalla de inicio del juego).';
+    startMode('lienzo', center());
+    return 'Lienzo Cero: entrando al Desafío Secreto…';
+  };
+  if (new URLSearchParams(location.search).get('boss') === 'lienzo') {
+    const wait = setInterval(() => { if (state === 'lobby' && !homeBusy && !dungeon.busy) { clearInterval(wait); window.__testLienzoCero(); } }, 500);
+  }
 }
 
 // Tras vencer al jefe (en Aventura o desde el Santuario) el Portal Dorado queda como flor dorada

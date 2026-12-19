@@ -18,7 +18,7 @@ import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
 import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
 import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
-import { dropByTrail, LIENZO } from './data/bossDrops.js';
+import { dropByTrail, ANOMALIA } from './data/bossDrops.js';
 import { dropCount, dropReady, dropLabel, claimBossReward } from './bossDrops.js';
 import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
 import { mythicAmbient } from './aspectFx.js';
@@ -156,6 +156,7 @@ function build() {
       ${TABS.map((t) => `<button class="tab candy" type="button" data-tab="${t.id}"><span class="ic">${t.icon}</span><span class="nm">${t.name}</span><i class="dot"></i></button>`).join('')}
     </nav>
     <div class="lb-home">
+      <button class="lz-ch candy hidden" type="button" aria-label="Desafío Secreto: Lienzo Cero (Probada Beta)"><span class="lzi">${svgIcon('seal')}</span><span class="lzt"><b>Desafío Secreto: Lienzo Cero</b><small>(Probada Beta)</small></span>${svgIcon('chevR', null, 'chev')}</button>
       <div class="modes">
         ${MODES.filter((m) => m.card !== false).map((m) => `
           <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
@@ -233,6 +234,14 @@ function build() {
     };
   }
   for (const x of root.querySelectorAll('.sheet .x')) x.onclick = () => { sfxTap(); setTab('home'); };
+  // Jefe Secreto (Probada Beta): visible tras vencer a Lord Monocromo (3-3). No toca los 9 nodos del Mapa.
+  el.lzch = root.querySelector('.lz-ch');
+  el.lzch.onclick = () => {
+    if (!L.open || !save.monocromo) return;
+    sfxTap(); haptic(12); hop(true);
+    const p = L.kromi;
+    hooks.onPlay?.('lienzo', { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
+  };
   el.modes = {};
   for (const b of root.querySelectorAll('.mode')) { el.modes[b.dataset.m] = b; b.onclick = () => pickMode(b.dataset.m); }
   // Maestría ★/★★/★★★ del mundo del modo elegido
@@ -369,6 +378,7 @@ export function refreshLobby() {
     if (m.id === 'fortress') b.querySelector('.d').textContent = save.monocromo ? 'Mundo 3 · Lord vencido ✓' : 'Mundo 3 · 7 salas · Jefe: Lord Monocromo';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
+  el.lzch.classList.toggle('hidden', !save.monocromo);
   // Abismo: próximo hito
   const ms = nextMilestone();
   el.modes.adventure.querySelector('.d').textContent = `Mapa de Cromalia · ${save.stages.length}/9 etapas`;
@@ -468,14 +478,14 @@ function renderWardrobe() {
       const R = RARITY[r];
       html += `<div class="rh" style="--c:${R.c}"><b>${r === 'mythic' ? 'MÍTICO · LEGENDARIO' : R.name}</b><i></i></div>` + list.map(setCard).join('');
     }
-    html += lienzoCard();   // Beta: teaser bloqueado de la v1.0 (solo visual)
+    html += anomaliaCard();   // Beta: vistazo bloqueado de la v1.0 (solo visual)
   } else {
     html = `<div class="rh" style="--c:#4CD4FF"><b>ESTELAS DE LUZ</b><i></i></div><p class="wnote">Combina cualquier Estela con cualquier Aspecto. Se luce al correr y estalla al hacer Dash.</p>` + TRAILS.map(trailCard).join('');
   }
   grid.innerHTML = html;
   for (const b of grid.querySelectorAll('.item:not(.teaser)')) b.onclick = () => selectItem(b.dataset.id);
   const tz = grid.querySelector('.item.teaser');
-  if (tz) tz.onclick = () => { sfxDeny(); tz.classList.remove('no'); void tz.offsetWidth; tz.classList.add('no'); showToast('@lock ' + LIENZO.name.toUpperCase(), LIENZO.label, 3.4); };
+  if (tz) tz.onclick = () => { sfxTap(); tz.classList.remove('no'); void tz.offsetWidth; tz.classList.add('no'); anomaliaPreview(); };
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
@@ -504,14 +514,39 @@ function setCard(C) {
 }
 // Beta · Teaser de Kromi Lienzo Cero: tarjeta fija bloqueada (no es un Aspecto: no se selecciona, no se
 // prueba en el pedestal y no tiene botón de acción). Barra fija en 0 / 5 Sellos del Lienzo.
-function lienzoCard() {
-  const Z = LIENZO;
-  const pic = `<span class="por teaser-por">${imgOr(Z.img, svgIcon('seal'))}</span>`;
+function anomaliaCard() {
+  const Z = ANOMALIA;
+  const pic = `<span class="por teaser-por anom">${imgOr(Z.img, svgIcon('seal'))}</span>`;
   return `<div class="rh" style="--c:#C9A13B"><b>JEFE SECRETO · v1.0</b><i></i></div>`
     + `<button class="item set teaser candy lk" type="button" data-id="${Z.id}" style="--rc:#C9A13B">${pic}<span class="lockstar">${svgIcon('lockStar')}</span>`
     + `<span class="info"><span class="nm">${Z.name}</span><span class="pill">${Z.label}</span>`
     + `<span class="st goal"><span class="gt">${svgIcon('seal')}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span></span>`
     + `<span class="chip lock">${svgIcon('lockStar')}</span></button>`;
+}
+// Vista previa limpia de Kromi Anomalía: solo mirar. Sin botón de equipar ni de comprar (bloqueada en la Beta).
+function anomaliaPreview() {
+  const Z = ANOMALIA;
+  let m = document.getElementById('anom-preview');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'anom-preview';
+    m.innerHTML = `<div class="ap-card">
+      <div class="ap-pic">${imgOr(Z.img, svgIcon('seal'))}<span class="ap-lock">${svgIcon('lockStar')}</span></div>
+      <div class="ap-info">
+        <small>JEFE SECRETO · VISTA PREVIA</small>
+        <b class="ap-name">${Z.name}</b>
+        <p>${Z.label}</p>
+        <span class="st goal"><span class="gt">${svgIcon('seal')}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span>
+        <span class="ap-note">${svgIcon('lockStar')} Bloqueada en la Beta: no se puede desbloquear ni equipar.</span>
+        <button class="ap-x btn-big candy" type="button"><span>CERRAR</span></button>
+      </div></div>`;
+    m.addEventListener('pointerdown', (e) => e.stopPropagation());
+    document.body.appendChild(m);
+    const close = () => { sfxTap(); m.classList.remove('on'); };
+    m.querySelector('.ap-x').onclick = close;
+    m.onclick = (e) => { if (e.target === m) close(); };
+  }
+  m.classList.add('on');
 }
 // Beta · Drops de Jefes: estado de una Estela de Jefe aún no reclamada
 function dropTrailState(D) {

@@ -30,7 +30,8 @@
     "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting",
     "slice-ui-icons": "node scripts/slice-ui-icons.mjs",
     "slice-adventure": "node scripts/slice-adventure-part1.mjs",
-    "slice-open": "node scripts/slice-open-arenas.mjs"
+    "slice-open": "node scripts/slice-open-arenas.mjs",
+    "slice-lienzo": "node scripts/slice-lienzo-beta.mjs"
   },
   "devDependencies": {
     "firebase-admin": "^13.10.0",

@@ -1455,3 +1455,42 @@ body.wmap #lobby { visibility: hidden; }
 .sheet.wardrobe .item.set.teaser .chip.lock { background: #F6E7B8; }
 .sheet.wardrobe .item.set.teaser .chip.lock .ki { width: 70%; height: 70%; }
 .sheet.wardrobe .item.set.teaser.no { animation: shake .35s ease; }
+
+/* ---------- Jefe Secreto · Lienzo Cero (Probada Beta): acceso en el Santuario ---------- */
+.lb-home .lz-ch {
+  display: flex; align-items: center; gap: calc(var(--u) * 7); pointer-events: auto; width: 100%;
+  margin-bottom: calc(var(--u) * 8); padding: calc(var(--u) * 5) calc(var(--u) * 10) calc(var(--u) * 5) calc(var(--u) * 6);
+  border: calc(var(--u) * 3) solid #232136 !important; border-radius: calc(var(--u) * 14);
+  background: linear-gradient(135deg, #2A2342, #3E2E5C 65%, #5A4A1E); color: #F4F1FA; text-align: left;
+  box-shadow: 0 calc(var(--u) * 4) 0 #232136 !important; font: inherit;
+}
+.lb-home .lz-ch.hidden { display: none; }
+.lb-home .lz-ch:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * 2) 0 #232136 !important; }
+.lb-home .lz-ch .lzi { width: calc(var(--u) * 26); height: calc(var(--u) * 26); flex: none; display: grid; place-items: center; border-radius: 50%; background: #F4F1FA; border: calc(var(--u) * 2) solid #232136; }
+.lb-home .lz-ch .lzi .ki { width: 78%; height: 78%; }
+.lb-home .lz-ch .lzt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); }
+.lb-home .lz-ch b { font: 900 calc(var(--u) * 10) / 1.1 system-ui, sans-serif; color: #E8C25A; }
+.lb-home .lz-ch small { font: 800 calc(var(--u) * 7.5) / 1 system-ui, sans-serif; color: #C9C3DA; letter-spacing: .06em; }
+.lb-home .lz-ch .chev { width: calc(var(--u) * 12); height: calc(var(--u) * 12); color: #E8C25A; flex: none; }
+
+/* Kromi Anomalía: vistazo bloqueado (tarjeta y vista previa) */
+.sheet.wardrobe .item.set.teaser .por.teaser-por.anom { background: radial-gradient(circle at 50% 42%, #5A4F7A, #2A2342 62%, #17131F); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por.anom img { filter: brightness(.55) saturate(.6) contrast(1.1); }
+#anom-preview { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(23, 19, 31, .78); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#anom-preview.on { display: flex; }
+#anom-preview .ap-card { display: flex; align-items: center; gap: calc(var(--u) * 16); width: min(calc(var(--u) * 520), 94vw); padding: calc(var(--u) * 14) calc(var(--u) * 18); background: #FFF8E4; border: calc(var(--u) * 3) solid #232136; border-radius: calc(var(--u) * 18); box-shadow: 0 calc(var(--u) * 6) 0 #232136; animation: popIn .45s var(--elastic); }
+#anom-preview .ap-pic { position: relative; flex: none; width: calc(var(--u) * 190); height: calc(var(--u) * 190); border-radius: calc(var(--u) * 16); border: calc(var(--u) * 3) solid #232136; background: radial-gradient(circle at 50% 42%, #5A4F7A, #2A2342 62%, #17131F); display: grid; place-items: center; overflow: hidden; }
+#anom-preview .ap-pic img { width: 92%; height: 92%; object-fit: contain; filter: brightness(.8) saturate(.85); }
+#anom-preview .ap-lock { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 8); width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+#anom-preview .ap-lock .ki { width: 100%; height: 100%; }
+#anom-preview .ap-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+#anom-preview .ap-info small { font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; color: #9B5DE5; letter-spacing: .1em; }
+#anom-preview .ap-info .ap-name { font: 900 calc(var(--u) * 20) / 1.05 system-ui, sans-serif; color: #232136; }
+#anom-preview .ap-info p { margin: 0; font: 700 calc(var(--u) * 9) / 1.3 system-ui, sans-serif; color: #7A5A12; }
+#anom-preview .st.goal { display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
+#anom-preview .st.goal .gt { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: #232136; }
+#anom-preview .st.goal .gt .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
+#anom-preview .st.goal i { display: block; height: calc(var(--u) * 7); border-radius: 99px; border: calc(var(--u) * 2) solid #232136; background: #E6DFF5; }
+#anom-preview .ap-note { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 800 calc(var(--u) * 8) / 1.2 system-ui, sans-serif; color: #5C5677; }
+#anom-preview .ap-note .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex: none; }
+#anom-preview .ap-x { align-self: flex-start; margin-top: calc(var(--u) * 4); }

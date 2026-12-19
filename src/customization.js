@@ -6,7 +6,7 @@
 // (compatibilidad), pero ya no se leen.
 import { save, writeSave, markDirty } from './storage.js';
 import { COSTUMES, PERK, TRAILS } from './data/costumes.js';
-import { LIENZO, BOSS_DROPS } from './data/bossDrops.js';
+import { ANOMALIA, BOSS_DROPS } from './data/bossDrops.js';
 
 export const costumeById = (id) => COSTUMES.find((c) => c.id === id) || COSTUMES[0];
 export const trailById = (id) => TRAILS.find((t) => t.id === id) || null;
@@ -63,7 +63,7 @@ export const price = (kind, id) => (kind === 'trail' ? 0 : costumeById(id).cost)
 export const gemPrice = (kind, id) => (kind === 'trail' ? 0 : costumeById(id).gems || 0);
 
 export function equip(kind, id) {
-  if (id === LIENZO.id) return false;   // Teaser de la v1.0: nunca se equipa en la Beta
+  if (id === ANOMALIA.id) return false;   // Kromi Anomalía (v1.0): nunca se equipa en la Beta
   if (!owned(kind, id)) return false;
   if (kind === 'trail') save.cos.trail = save.cos.trail === id ? '' : id;   // tocar la equipada la quita
   else save.cos.set = id;
@@ -98,7 +98,7 @@ export function buyWithGems(id) {
 
 // Entregas (Pase, Tienda, recompensas): quedan en el Vestidor con su punto rojo, sin equiparlas a la fuerza
 export function grantAspect(id) {
-  if (id === LIENZO.id) return false;   // Teaser de la v1.0: nunca se entrega en la Beta
+  if (id === ANOMALIA.id) return false;   // Kromi Anomalía (v1.0): nunca se entrega en la Beta
   if (save.cos.sets.includes(id)) return false;
   save.cos.sets.push(id);
   if (!save.cos.fresh.includes(id)) save.cos.fresh.push(id);

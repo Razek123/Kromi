@@ -99,8 +99,8 @@ function pulse() {
   for (const e of enemies) {
     if (!e.alive) continue;
     const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-    if (d > R + e.r) { if (e.pstMax) bossOut = true; continue; }
-    if (e.pstMax) { bossIn = true; postureHit(e, PST.shield * breakMul()); }
+    if (d > R + e.r) { if (e.pstMax || e.lz) bossOut = true; continue; }
+    if (e.pstMax || e.lz) { bossIn = true; postureHit(e, PST.shield * breakMul()); }
     damageEnemy(e, SHIELD.dmg, dx / d, dy / d, { knock: e.T.boss ? 0 : SHIELD.knock, color: '#BDEFFF', numColor: '#E6F8FF', noPst: true });
   }
   // Jefe a distancia (bloqueaste su proyectil desde lejos): el bloqueo vuelve como orbe prismático hacia él

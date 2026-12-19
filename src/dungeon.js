@@ -27,6 +27,10 @@ import { FORTALEZA, LORD, HAZARDS, FORT_REWARDS } from './data/fortress.js';
 import { startFortress, stopFortress, updateHazards, drawHazardsGround, drawDarkness, spawnSiphons, clearHazards } from './hazards.js';
 import { drawW3Ground, drawW3Fx } from './fortressFoes.js';
 import { drawLordGround, drawLordFx, devLordPhase } from './monocromo.js';
+// Jefe Secreto (Probada Beta): Lienzo Cero en su propia arena abierta (modo 'lienzo', desde el Santuario)
+import { LIENZO_CERO } from './data/lienzoCero.js';
+import { clearLienzo, drawLienzoGround, drawLienzoFx, lienzoGuardKey, lienzoTime } from './bosses/lienzoCero.js';
+import { loadLienzoFrames } from './assets.js';
 import { grantAspect } from './customization.js';
 import { placeAltars, clearAltars, updateAltars, resolveRest } from './events.js';
 import { resetCombo } from './combo.js';
@@ -101,11 +105,13 @@ function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map
 function endRunState() { if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
+const isLienzo = () => dungeon.mode === 'lienzo';
 // Rompibles exclusivos por mundo: barril de madera (M1) · Geoda de Cristal (M2) · Urna de Obsidiana (M3)
 const breakSkin = () => (isFortress() ? 'urn' : isGarden() ? 'geode' : 'wood');
 const roomBoss = () => (isFortress() ? LORD : isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
 const FOE_TYPES = ['bruto', 'manchador', 'prismato', 'gotero', 'escudero_bisel', 'tejedor_cromatico', 'cazador_relampago'];
 function waveDef(i) {
+  if (isLienzo()) return {};   // Lienzo Cero pelea solo
   if (dungeon.mode === 'abyss') return abyssEnemies(i + 1);
   if (!isFortress()) return roomEnemies(i, isGarden());
   const t = roomType(i);
@@ -143,7 +149,9 @@ function setupArena() {
   markSeasonRun();   // la barra de XP de Temporada del cierre cuenta desde aquí
   const bossFight = !!dungeon.portal?.boss;
   const garden = isGarden(), fortress = isFortress(), practice = dungeon.mode === 'practice';
-  setArenaSkin(fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
+  setArenaSkin(fortress || isLienzo() ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza y Lienzo Cero: obsidiana
+  clearLienzo();
+  if (isLienzo()) loadLienzoFrames();
   setAbyssRoute(dungeon.mode === 'abyss');   // Abismo: altares cada 3.ª oleada
   resetRunXp(dungeon.mode === 'abyss');      // XP de Incursión (solo Abismo)
   setArea('arena');
@@ -197,7 +205,7 @@ function setupArena() {
   const sp0 = layoutSpawn();
   revivePlayer(bossFight ? cxA : sp0.x, bossFight ? area.h - 270 : sp0.y);
   if (practice) clearBuddy(); else resetBuddy();   // Compañero Activo equipado (Parte 3)
-  if (!bossFight && !practice) spawnArenaBarrels(barrelCount(), breakSkin());   // 3–6 barriles por sala
+  if (!bossFight && !practice && !isLienzo()) spawnArenaBarrels(barrelCount(), breakSkin());   // Lienzo Cero: centro despejado   // 3–6 barriles por sala
   player.regen = false;
   player.facing = 1; player.aimX = 0; player.aimY = -1;
   snapCamera(player.x, player.y);
@@ -419,7 +427,9 @@ function queueWave() {
   if (isFortress() && (S ? mini : roomType(dungeon.wave) === 'elite')) {   // Sala 5: el Centinela de Cuarzo Negro
     queue.push({ type: FORTALEZA.miniBoss, x: mc.x, y: mc.y, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true });
   }
-  if (isKingWave() && isFortress()) {   // Lord Monocromo baja del trono
+  if (isLienzo()) {   // Lienzo Cero: arriba al centro, con todo el claro libre delante
+    queue.push({ type: 'lienzo_cero', x: area.w / 2, y: area.wall + 370, delay: 0.4, puddle: PUDDLE * 1.8, king: true, foe: true });
+  } else if (isKingWave() && isFortress()) {   // Lord Monocromo baja del trono
     queue.push({ type: 'lord_monocromo', x: area.w / 2, y: area.wall + 220, delay: 0.4, puddle: PUDDLE * 1.8, king: true, foe: true });
   } else if (isKingWave() && isGarden()) {   // la Reina de Cristal aparece arriba al centro
     queue.push({ type: 'reina', x: area.w / 2, y: area.wall + 200, delay: 0.4, puddle: PUDDLE * 1.8, king: true, queen: true });
@@ -431,10 +441,10 @@ function queueWave() {
 // Hace aparecer un enemigo de la cola (con su charco ya cumplido)
 function spawnQueued(q) {
   const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen && !q.foe, elite: q.elite });
-  if (e?.pstMax) { if (q.queen || q.foe) setBossPair(e); }   // zoom Jefe+Kromi sólo en duelos: en salas normales se ve toda la arena
+  if (e?.pstMax || e?.lz) { if (q.queen || q.foe) setBossPair(e); }   // zoom Jefe+Kromi sólo en duelos: en salas normales se ve toda la arena
   else if (e && dungeon.mode !== 'practice') introFoe(e, beastName(e.type));   // criatura nueva: placa misteriosa   // Duelo: zoom adaptativo Jefe + Kromi
   if (e && q.queen) { dungeon.queen = e; bossBar(true, JARDIN.roomBoss.hpBarName); }
-  if (e && q.foe) { dungeon.foe = e; dungeon.foeDown = false; bossBar(true, q.type === 'lord_monocromo' ? LORD.hpBarName : 'CENTINELA DE CUARZO NEGRO'); }
+  if (e && q.foe) { dungeon.foe = e; dungeon.foeDown = false; bossBar(true, q.type === 'lord_monocromo' ? LORD.hpBarName : q.type === 'lienzo_cero' ? LIENZO_CERO.hpBarName : 'CENTINELA DE CUARZO NEGRO'); }
   if (e && dungeon.mode === 'abyss') { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
   // Combate Intenso y Maestría (★★/★★★): más vida
   const hk = (roomType(dungeon.wave) === 'intense' && !q.king ? INTENSE.hp : 1) * (dungeon.mastery?.enemy || 1);
@@ -503,7 +513,7 @@ function victory() {
   if (dungeon.stage) {
     stageWin();
     if (roomType(dungeon.wave) !== 'boss') showBanner(`¡ETAPA ${dungeon.stage.id} COMPLETADA!`, dungeon.stage.name, 3.2);
-  } else if (!isGarden() && !isFortress()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
+  } else if (!isGarden() && !isFortress() && !isLienzo()) showBanner(dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', '+ Esencia Cromática', 3.2);
   sfxFanfare(true);
   // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
   const end = dungeon.endRoute;
@@ -634,8 +644,25 @@ function lordWin(q) {
 function foeDown() {
   const f = dungeon.foe;
   dungeon.foeDown = true;
-  if (f.type === 'lord_monocromo') lordWin(f); else centinelaWin(f);
+  if (f.type === 'lord_monocromo') lordWin(f); else if (f.lz) lienzoWin(f); else centinelaWin(f);
 }
+// Lienzo Cero cae (Probada Beta): solo celebración y tiempo de combate. NO entrega Kromi Anomalía ni Sellos
+// (los Sellos del Lienzo se activan en el Lanzamiento Oficial v1.0).
+function lienzoWin(q) {
+  queue.length = 0;
+  dungeon.lienzoTime = lienzoTime(q);
+  clearLienzo();
+  RAINBOW.forEach((c, i) => burst(q.x, q.y - 100, c, 16, 320 + i * 70, { size: 7, life: 1.2 }));
+  for (let i = 0; i < 4; i++) burst(q.x, q.y - 80, i % 2 ? '#ffffff' : '#E8C25A', 1, 0, { kind: 2, size: 260 + i * 220, life: 0.5 + i * 0.18 });
+  sparkles(q.x, q.y - 80, 22, 500);
+  dropCoins(q.x, q.y - 30, 10, true, 4);
+  bossBar(false);
+  addShake(1.2); haptic([60, 40, 60, 40, 200]);
+  showBanner('¡LIENZO CERO SE DESVANECE!', 'Prueba de la Beta superada', 3.2);
+  sfxFanfare(true);
+  setTimeout(() => sfxFanfare(true), 650);
+}
+const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 // Tarjetas del Final Verdadero / gelatina / título (en el cierre de la victoria)
 function lordCards() {
   const news = dungeon.lordNews || [];
@@ -891,6 +918,14 @@ function cleared() {
   const winTitle = dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   labels.drop = dungeon.newDrop; dungeon.newDrop = null;
+  if (isLienzo()) {   // Prueba de Lienzo Cero: pantalla especial (sin Anomalía, sin Sellos todavía)
+    showVictory(got, player.essence,
+      () => { input.enabled = true; exitToWorld(true, true); },
+      () => { input.enabled = true; exitToWorld(true, false); },
+      { title: '¡Prueba de Lienzo Cero superada!', xp, ...labels, share: null,
+        note: `Tiempo de combate: <b>${fmtTime(dungeon.lienzoTime || 0)}</b><br>Los <b>Sellos del Lienzo</b> se activan en el Lanzamiento Oficial v1.0.` });
+    return;
+  }
   if (dungeon.bossFight) {
     player.canDash = true;
     if (dungeon.firstBoss) {
@@ -974,6 +1009,7 @@ function restoreWorld() {
   setRoomFrame(null);
   setArenaSkin('pradera');
   stopFortress();
+  clearLienzo();
   dungeon.queen = null; dungeon.foe = null;
   setRoomPlan(null); clearLayout(); clearDoors(); clearTreasure(); hideStageMap(); clearBuddy();
   cancelBossCine();
@@ -1067,8 +1103,12 @@ export function dungeonInfo(out) {
   out.bossP2 = !!(b && b.p2);
   out.bossPst = out.bossFight ? postureFrac(b) : null;   // Barra de Postura (Parte 3)
   out.bossStun = !!(b && b.pstun > 0);
+  // Lienzo Cero: Coraza de Pigmento (barra segmentada + 3 nodos de color) en lugar de la Postura
+  out.bossGuard = out.bossFight && b?.lz ? lienzoGuardKey(b) : null;
+  if (b?.lz) out.bossStun = b.stunT > 0;
   out.bossMode = dungeon.active && dungeon.bossFight;
   out.practice = dungeon.active && dungeon.mode === 'practice';
+  out.noRoom = dungeon.active && isLienzo();   // Desafío Secreto: sin píldora de sala
   return out;
 }
 
@@ -1091,6 +1131,7 @@ export function updateDungeon(dt) {
         dungeon.crystalT = TUNING.crystalEvery;
         if (dungeon.mode === 'practice') dungeon.state = 'practice';   // tutorial.js dirige la sala
         else if (dungeon.bossFight) startBossIntro(BIOME.boss);
+        else if (isLienzo()) { startBossIntro(LIENZO_CERO); seedCrystals(); }
         else { startIntro(); seedCrystals(); }
       }
       break;
@@ -1180,7 +1221,7 @@ export function updateDungeon(dt) {
           save.eliteClear = true; writeSave();
           checkUnlocks();
         }
-        if (!dungeon.eventFight && dungeon.mode !== 'abyss') emitEv('room', dungeon.mode);   // XP de Temporada y Rango
+        if (!dungeon.eventFight && dungeon.mode !== 'abyss' && !isLienzo()) emitEv('room', dungeon.mode);   // XP de Temporada y Rango
         if (dungeon.eventFight) {   // Brutos del Cofre Maldito vencidos: a la siguiente sala
           dungeon.eventFight = false;
           dungeon.state = 'between';
@@ -1189,7 +1230,7 @@ export function updateDungeon(dt) {
           showBanner('¡MALDICIÓN ROTA!', 'Sigue adelante', 1.5);
           sparkles(player.x, player.y, 6, 220);
         } else if (dungeon.mode === 'abyss') abyssCleared();
-        else if (isLastRoom(dungeon.wave)) victory();
+        else if (isLienzo() || isLastRoom(dungeon.wave)) victory();
         else {
           dungeon.state = 'between';
           dungeon.timer = 1.8;
@@ -1230,10 +1271,10 @@ export function updateDungeon(dt) {
         input.enabled = false;
         const L = dungeon.lobby, m = dungeon.mode;
         showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
-          dungeon.stage ? `REINTENTAR ETAPA ${dungeon.stage.id}` : m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : 'REINTENTAR CALABOZO',
+          dungeon.stage ? `REINTENTAR ETAPA ${dungeon.stage.id}` : m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : m === 'lienzo' ? 'REINTENTAR DESAFÍO' : 'REINTENTAR CALABOZO',
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
-            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : 'Kromi se derramó en la Arena…',
+            sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : m === 'lienzo' ? 'Lienzo Cero borró a Kromi del cuadro…' : 'Kromi se derramó en la Arena…',
             extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : '',
             // Abismo: la Run Card muestra la oleada alcanzada (y si fue récord)
             share: m === 'abyss' && dungeon.cleared > 0 ? runSnap(dungeon.cleared >= save.abyssBest ? '¡NUEVO RÉCORD!' : `Récord: oleada ${save.abyssBest}`, dungeon.cleared, 'OLEADAS SUPERADAS') : null,
@@ -1250,6 +1291,7 @@ export function drawDungeonGround(ctx, time) {
   if (dungeon.emblemT > 0) drawEmblemPulse(ctx);
   if (dungeon.bossFight) drawBossGround(ctx, dungeon.boss, time);
   if (dungeon.queen) drawQueenGround(ctx, dungeon.queen, time);
+  if (isLienzo()) drawLienzoGround(ctx, dungeon.foe, time);
   if (isFortress()) { drawHazardsGround(ctx, time); drawW3Ground(ctx, time); if (dungeon.foe?.type === 'lord_monocromo') drawLordGround(ctx, dungeon.foe, time); }
   for (const q of queue) {
     if (q.delay > 0) continue;
@@ -1266,6 +1308,7 @@ export function drawDungeonGround(ctx, time) {
 // Sobre las entidades: el Rayo Prisma de la Reina
 export function drawDungeonFx(ctx, time) {
   if (dungeon.active && dungeon.queen) drawQueenFx(ctx, dungeon.queen, time);
+  if (dungeon.active && isLienzo()) drawLienzoFx(ctx, dungeon.foe, time);
   if (dungeon.active && isFortress()) {
     drawW3Fx(ctx, time);
     if (dungeon.foe?.type === 'lord_monocromo') drawLordFx(ctx, dungeon.foe, time);

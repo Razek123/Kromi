@@ -492,6 +492,32 @@ async function loadW3Props() {
   }
 }
 
+// Lienzo Cero (Jefe Secreto · Probada Beta · npm run slice-lienzo): 24 cuadros 256×256 con el pivote abajo al
+// centro (pies en y = 246). Se cargan al entrar al Desafío (no frenan el arranque); si falta alguno, el jefe se
+// dibuja con su silueta procedural. lienzoFrames[anim] = [{ cv, w, h }] | null.
+export const LIENZO_ANIMS = { idle: 4, sweep: 4, guard: 3, stun: 2, phase_shift: 4, erase: 3, vortex: 4 };
+export const LIENZO_PIVOT = { x: 128, y: 246, size: 256 };
+export const lienzoFrames = {};
+let lienzoP = null;
+export function loadLienzoFrames() {
+  if (lienzoP) return lienzoP;
+  const one = async (anim, i) => {
+    const img = await loadImage(`${BASE}bosses/lienzo_cero/${anim}_${String(i + 1).padStart(2, '0')}.webp`);
+    if (!img) return null;
+    const cv = canvas(img.naturalWidth, img.naturalHeight);
+    cv.getContext('2d').drawImage(img, 0, 0);
+    return { cv, w: cv.width, h: cv.height };
+  };
+  lienzoP = Promise.all(Object.entries(LIENZO_ANIMS).map(async ([anim, n]) => {
+    const list = await Promise.all(Array.from({ length: n }, (_, i) => one(anim, i)));
+    lienzoFrames[anim] = list.every(Boolean) ? list : null;
+    if (DEBUG && !lienzoFrames[anim]) console.warn(`[assets] faltan cuadros de Lienzo Cero (${anim}): dibujo procedural`);
+  }));
+  return lienzoP;
+}
+// Kromi Anomalía: solo la vista previa del Vestidor (bloqueada en la Beta)
+export const ANOMALIA_PREVIEW = 'skins/anomalia/preview.webp';
+
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
   const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadPuff(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);

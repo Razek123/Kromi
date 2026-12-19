@@ -249,6 +249,7 @@ export function updateProjectiles(dt) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
       else if (p.type === 'emerald') dropAcid(p.x, p.y + 12);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
+      shotLand?.(p.x, p.y + 10, p.color);
       dead = true;
     } else {
       for (const t of targets) {
@@ -350,6 +351,9 @@ export function eraseInkNear(x, y, R) {
 // Espejos de la Reina (queen.js): rebotan los disparos básicos de Kromi. fn(p) → true si lo desvió.
 let deflect = null;
 export function setShotDeflect(fn) { deflect = fn; }
+// Lienzo Cero (bosses/lienzoCero.js): una gota que cae al suelo deja «pintura fresca» durante el Borrado Masivo
+let shotLand = null;
+export function setShotLand(fn) { shotLand = fn; }
 
 function inkSplat(b) {
   if (b.kind >= 2) { burst(b.x, b.y, b.kind === 3 ? '#3A2F5C' : AMBER, 8, 170, { size: 3.5, life: 0.3 }); return; }

@@ -18,10 +18,12 @@ export const dropByTrail = (id) => BOSS_DROPS.find((d) => d.trail === id) || nul
 export const dropByMode = (m) => BOSS_DROPS.find((d) => d.mode === m) || null;
 export const dropsFor = (lvl) => Math.max(1, Math.min(3, lvl | 0));   // ★ 1 · ★★ 2 · ★★★ (y Pesadilla) 3
 
-// Teaser de la v1.0: SOLO VISUAL en la Beta. No es un Aspecto (no está en COSTUMES): no se puede reclamar,
-// comprar, desbloquear ni equipar por ningún camino. customization.js lo rechaza de forma explícita.
-export const LIENZO = {
-  id: 'skin_lienzo0', name: 'Kromi Lienzo Cero', seals: 0, goal: 5, unit: 'Sellos del Lienzo',
-  img: 'skins/lienzo0_teaser.webp',
+// Vistazo de la v1.0: Kromi Anomalía (recompensa de Lienzo Cero). SOLO VISUAL en la Beta. No es un Aspecto
+// (no está en COSTUMES): no se puede reclamar, comprar, desbloquear ni equipar por ningún camino;
+// customization.js lo rechaza de forma explícita y storage.js descarta el id si apareciera en un guardado.
+// La barra queda fija en 0 / 5 Sellos del Lienzo (sello: 'drop_canvas_seal', se activa en la v1.0).
+export const ANOMALIA = {
+  id: 'skin_anomalia', name: 'Kromi Anomalía', seal: 'drop_canvas_seal', seals: 0, goal: 5, unit: 'Sellos del Lienzo',
+  img: 'skins/anomalia/preview.webp',
   label: 'Jefe Secreto · Disponible en el Lanzamiento Oficial v1.0 (Derrota a Lienzo Cero para obtener Sellos del Lienzo)',
 };
