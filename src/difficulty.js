@@ -9,12 +9,13 @@
 import { MASTERY_SCALE } from './mastery.js';
 
 export const TELL_FLOOR = 0.35;
-export const diff = { lv: 1, hp: 1, dmg: 1, cd: 1, tell: 1, proj: 1, dashSpeed: 1, dashDist: 1, extraShots: 0, extraAdds: 0, pst: 1 };
+export const diff = { lv: 1, hp: 1, dmg: 1, cd: 1, tell: 1, proj: 1, dashSpeed: 1, dashDist: 1, extraShots: 0, extraAdds: 0, pst: 1, heal: 1, puddle: 1, bounce: 0 };
 export function setDifficulty(lv = 1) {
   const l = Math.max(1, Math.min(4, lv | 0)), S = MASTERY_SCALE;
   Object.assign(diff, {
     lv: l, hp: S.hpMul[l], dmg: S.dmgMul[l], cd: S.cdMul[l], tell: S.tellMul[l], proj: S.projMul[l],
     dashSpeed: S.dashSpeedMul[l], dashDist: S.dashDistMul[l], extraShots: S.extraShots[l], extraAdds: S.extraAdds[l], pst: S.pstMul[l],
+    heal: S.healMul[l], puddle: S.puddleMul[l], bounce: S.bounceExtra[l],
   });
 }
 // Enfriamiento escalado

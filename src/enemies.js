@@ -33,6 +33,7 @@ import { initQueen, updateQueen, queenShieldAbsorb, queenDmgMul } from './queen.
 import { hitStop } from './fx.js';
 import { initW3, updateW3, w3Absorb, w3Killed, drawSiphon, drawSiphonShadow } from './fortressFoes.js';
 import { initLord, updateLord, lordAbsorb } from './monocromo.js';
+import { bossGate } from './bossGates.js';
 import { initLienzo, updateLienzo, lienzoAbsorb, drawLienzo, drawLienzoShadow } from './bosses/lienzoCero.js';
 import { initPosture, postureDamage, postureTick } from './posture.js';
 
@@ -314,6 +315,7 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.type === 'lord_monocromo') amt = lordAbsorb(t, amt, o);   // Robo de Paleta / interrupción del Colapso
   else if (t.lz) { amt = lienzoAbsorb(t, amt, o); if (amt <= 0) { t.hit = 0.6; if (!o.quiet) flushDamage(t); return; } }   // Coraza de Pigmento
   else if (t.T.w3 || o.elem) amt = w3Absorb(t, amt, dx, dy, o);  // escudo frontal y aura del Tejedor
+  if (t.T.boss) { amt = bossGate(t, amt, o); if (amt <= 0) { t.hit = Math.max(t.hit, 0.5); return; } }   // muros de fase + tope del Rayo
   t.hp -= amt;
   t.flash = 1;
   t.an.hurtT = 0.15;   // frame de golpe (no interrumpe un aviso de ataque)

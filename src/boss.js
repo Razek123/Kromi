@@ -10,7 +10,7 @@ import { sprites, silhouette, atlases } from './assets.js';
 import { area } from './world.js';
 import { collideWalls } from './walls.js';
 import { fireInk, INK_ORB } from './projectiles.js';
-import { dropInk, suckInk } from './inkpools.js';
+import { dropInk, suckInk, INK_LIFE } from './inkpools.js';
 import { postureHit } from './posture.js';
 import { shieldUp, burstShield } from './shield.js';
 import { shoutText } from './reactions.js';
@@ -66,7 +66,7 @@ function updateRain(dt, pl) {
     if (!pl.dead && dd < B.rainR + pl.r * 0.5) hurtPlayer(B.rainDmg, dx / dd, dy / dd, 1.4);
     splash(d.x, d.y, 26, COLORS.ink);
     burst(d.x, d.y, COLORS.ink, 10, 220, { size: 4.5, life: 0.4, up: 60 });
-    if (Math.random() < 0.4) dropInk(d.x, d.y + 6, rand(28, 36), 6);
+    if (Math.random() < 0.4) dropInk(d.x, d.y + 6, rand(28, 36) * diff.puddle, INK_LIFE.boss);
     addShake(0.12);
   }
 }
@@ -97,7 +97,7 @@ function landSlam(e, pl, ringN = bossAi().ringN) {
   addShake(0.75);
   haptic([40, 30, 40]);
   sfxSlam();
-  for (let i = 0; i < 3; i++) { const a = rand(0, TAU); dropInk(e.x + Math.cos(a) * B.slamR * 0.8, e.y + e.r * 0.5 + Math.sin(a) * B.slamR * 0.4, rand(36, 48), 6); }
+  for (let i = 0; i < 3; i++) { const a = rand(0, TAU); dropInk(e.x + Math.cos(a) * B.slamR * 0.8, e.y + e.r * 0.5 + Math.sin(a) * B.slamR * 0.4, rand(36, 48) * diff.puddle, INK_LIFE.boss); }
   splash(e.x, e.y + e.r * 0.6, 60, COLORS.ink);
   burst(e.x, e.y + e.r * 0.5, COLORS.ink, 18, 360, { size: 6, life: 0.6 });
   burst(e.x, e.y + e.r * 0.5, '#ffffff', 1, 0, { kind: 2, size: B.slamR * 2, life: 0.35 });
@@ -145,7 +145,7 @@ export function updateBoss(e, dt, pl) {
   const speed = e.p2 ? B.speed2 : T.speed;
 
   // Cambio de fase: rugido, onda que empuja y breve invulnerabilidad
-  if (!e.p2 && e.hp <= e.max * B.p2At && e.bs !== 'slamAir') {
+  if (!e.p2 && e.hp <= e.max * B.p2At) {   // inmediato (bossGates.js)
     e.p2 = true; e.invul = true; e.z = 0;
     setState(e, 'roar', B.roar);
     showBanner('¡FASE 2!', 'El Tintero se enfurece', 1.8);

@@ -30,7 +30,7 @@ export const LORD = {
   id: 'lord_monocromo',
   stats: { r: 62, hp: 4200, speed: 78, accel: 2.4, dmg: 18, mass: 14, sw: 3.25, base: 0.85, faceL: false, coins: 0, boss: true, w3: true },
   ai: {
-    p2: 0.65, p3: 0.30, collapseAt: 0.15, siphonAt: 0.80,
+    p2: 0.66, p3: 0.33, collapseAt: 0.15, siphonAt: 0.80,
     // Fase 1 — Martillo Bisel: salto que suelta 2 anillos de tinta · Lanzas del Vacío: 4 (la 4.ª parryable)
     hammer: { cd: 5.2, tell: 0.7, air: 0.55, rings: 2, ringN: 14, ringGap: 0.32, ringSpeed: 230, dmg: 14, slamR: 150, slamDmg: 24 },
     spears: { cd: 4.0, tell: 0.6, n: 4, gap: 0.22, speed: 430, dmg: 15 },
@@ -79,7 +79,7 @@ export const FORTALEZA = {
 // Sala 3: Altar del Prisma Perdido (events.js)
 export const FORT_REST = {
   prism_heal: { name: 'Prisma Perdido', desc: 'Cura 70 % de vida', icon: 'gem', ped: 'essence', color: '#7FE3FF', heal: 0.7 },
-  obsidian_card: { name: 'Carta Maldita de Obsidiana', desc: 'Carta Prismática · −25 % vida máx.', icon: 'card', ped: 'risk', color: '#FFB82E', hpCost: 0.25 },
+  obsidian_card: { name: 'Carta Maldita de Obsidiana', desc: 'Carta Épica · −25 % vida máx.', icon: 'card', ped: 'risk', color: '#FFB82E', hpCost: 0.25 },
 };
 
 // Recompensas

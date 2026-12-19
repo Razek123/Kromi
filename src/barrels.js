@@ -3,6 +3,7 @@
 // Al romperse muestra el sprite roto 0,25 s (astillas + pintura derramada), deja manchas y suelta:
 //   25 % Corazón de Gelatina (+25 % de vida) · 40 % Cristal de Esencia (+5) · 35 % Astillas de pintura
 //   (recarga instantánea de un color al azar).
+import { diff } from './difficulty.js';
 import { chestEss } from './customization.js';
 import { PIGMENTS, PIGMENT_KEYS, RAINBOW, OUTLINE_W } from './config.js';
 import { props, makeProp, hitsProp } from './props.js';
@@ -146,7 +147,7 @@ export function updateBarrels(dt, pl) {
 }
 
 function collectHeart(pl, h) {
-  const add = Math.round(pl.maxHp * BARREL.heal);
+  const add = Math.round(pl.maxHp * BARREL.heal * diff.heal);
   pl.hp = Math.min(pl.maxHp, pl.hp + add);
   shoutText(pl.x, pl.y - pl.r * 2.3, `+${add} PV`, '#FFFFFF', '#2FBF93');
   burst(pl.x, pl.y, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.35 });

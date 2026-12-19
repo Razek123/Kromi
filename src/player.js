@@ -134,7 +134,7 @@ export function hurtPlayer(dmg, dx, dy, force = 1) {
 export function refillPigment(type) {
   const p = player;
   p.stomach[type] = p.stomachMax;
-  p.current = type;
+  if (!p.current) p.current = type;   // nunca cambia el color equipado: solo carga
   p.squashV += 6; p.coreFlash = 1;
   addRainbowCharge(PRISM.refill);
 }
@@ -145,7 +145,8 @@ export function absorb(type, x, y) {
   s[type] = Math.min(cap, s[type] + TUNING.nodeCharge * p.capMul * pas.rainbowCharge() * perk.rainbowRate());
   sfxCrystal();
   p.absorbs++;
-  p.current = type;           // el disparo cambia al último color absorbido
+  // Recoger cristales JAMÁS cambia el color activo: solo da carga (o lo arma si no había ninguno)
+  if (!p.current) p.current = type;
   p.squashV += 7;             // "gulp"
   p.coreFlash = 1;
   const c = PIGMENTS[type].color;

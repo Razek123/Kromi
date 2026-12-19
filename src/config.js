@@ -77,11 +77,11 @@ export const TUNING = {
   targetHp: 80,
   targetRespawn: 6,
   goldBounceRange: 260,
-  joyRadius: 56,        // radio del joystick de movimiento (en unidades de UI)
+  joyRadius: 64,        // radio del joystick de movimiento (en unidades de UI)
   aimRadius: 62,        // radio del stick de disparo (unidades de UI)
   aimDead: 0.28,
   aimDelay: 0.11,       // s: toque más corto = disparo auto-apuntado; al mantener, la guía se ve antes del 1.er tiro        // bajo esto el stick de disparo es un toque (auto-apuntado)
-  joyDead: 0.12,
+  joyDead: 0.1,          // Parche de Balance: base +14 % → zona muerta 10 % (≈ 6 px, igual que antes en px)
   // Sprint 2: vida, combate y calabozo
   maxHp: 100,
   invuln: 0.9,          // invulnerabilidad tras recibir daño (s)

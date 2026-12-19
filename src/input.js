@@ -62,7 +62,10 @@ const aimHome = { x: 0, y: 0, r: 0 };
 export function setAimHome(x, y, r) { aimHome.x = x; aimHome.y = y; aimHome.r = r; }
 
 // Botón del HUD (elemento DOM). Teclado y toque comparten el mismo estado.
-export function addButton(id, el) {
+// o.circle: solo cuenta un pointerdown que NACE dentro del círculo del botón (no en las esquinas de su caja)
+// y con un pointerId libre (ni el del joystick, ni el del stick de disparo, ni el de otro botón).
+const ptrBusy = (id) => input.joy.id === id || (input.aim.active && input.aim.id === id) || [...input.buttons.values()].some((q) => q.ptr === id);
+export function addButton(id, el, o = {}) {
   const b = { el, ptr: -1, held: false, pressed: false };
   input.buttons.set(id, b);
   el.dataset.hold = '1';   // tap.js no lo trata como botón de menú
@@ -70,9 +73,14 @@ export function addButton(id, el) {
     e.preventDefault();
     e.stopPropagation();
     if (!input.enabled || b.ptr !== -1) return;
+    if (o.circle) {
+      if (ptrBusy(e.pointerId)) return;
+      const r = el.getBoundingClientRect(), R = r.width / 2;
+      if (Math.hypot(e.clientX - (r.left + R), e.clientY - (r.top + r.height / 2)) > R) return;
+    }
     input.usingTouch = e.pointerType !== 'mouse';
     setKbm(!input.usingTouch);
-    el.setPointerCapture?.(e.pointerId);
+    try { el.setPointerCapture?.(e.pointerId); } catch { /* puntero ya liberado: igual cuenta el toque */ }
     b.ptr = e.pointerId; b.held = true; b.pressed = true;
     el.classList.add('pressed');
   });

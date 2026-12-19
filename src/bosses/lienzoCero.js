@@ -14,6 +14,9 @@
 import { COLORS, PIGMENT_KEYS, RAINBOW, OUTLINE_W } from '../config.js';
 import { LIENZO_CERO as LZ } from '../data/lienzoCero.js';
 import { TAU, rand, clamp } from '../utils/math.js';
+import { save } from '../storage.js';
+import { UPGRADES, maxLevel } from '../upgrades.js';
+import { CARDS, run } from '../blessings.js';
 import { area } from '../world.js';
 import { collideWalls } from '../walls.js';
 import { fireInk, INK_ORB, setShotLand } from '../projectiles.js';
@@ -66,6 +69,8 @@ export function initLienzo(e) {
   L.on = true; L.foe = e;
   loadLienzoFrames();
   if (!landHooked) { landHooked = true; setShotLand(onShotLand); }
+  // La Gran Pelea: vida adaptativa según el Taller y las cartas activas (hasta +45 %)
+  e.max = e.hp = Math.round(e.T.hp * (1 + lienzoAdapt()));
   Object.assign(e, {
     lz: true, bs: 'intro', bt: 1.3, tellDur: 1.3, phase: 1, p2: false, invul: true, z: 0,
     layerMax: G.layers, layers: G.layers, layerHp: 1, layerFlash: 0, exposed: false,
@@ -78,6 +83,14 @@ export function initLienzo(e) {
   e.combo.length = 0;
 }
 function setSt(e, s, t) { e.bs = s; e.bt = t; e.tellDur = t; }
+function lienzoAdapt() {
+  const A = LZ.adapt;
+  let lv = 0, mx = 0;
+  for (const id in UPGRADES) { lv += save.upgrades?.[id] || 0; mx += maxLevel(id); }
+  let cards = 0;
+  for (const c of CARDS) cards += run[c.id] || 0;
+  return Math.min(A.max, (mx ? lv / mx : 0) * A.upg + Math.min(A.cardsMax, cards * A.perCard));
+}
 const frac = (e) => e.hp / e.max;
 const layerCap = (e) => e.max * (e.phase === 4 ? G.layerHpP4 : G.layerHp);
 
@@ -156,7 +169,7 @@ export function lienzoAbsorb(e, amt, o) {
 function phaseClamp(e, amt) {
   const next = PH[e.phase];
   if (!next) return amt;
-  const floor = next.at * e.max - 1;
+  const floor = next.at * e.max;   // exacto en el umbral (bossGates.js descarta el exceso)
   return e.hp - amt < floor ? Math.max(0, e.hp - floor) : amt;
 }
 
@@ -226,10 +239,13 @@ function spawnCracks(pl) {
   }
   sfxCharge(false);
 }
-function spawnClone(pl) {
+// mir: Clon Espejo (P4) — repite tu camino reflejado alrededor del jefe (ángulo opuesto)
+const mirX = (x) => (L.foe ? clamp(2 * L.foe.x - x, area.wall + 40, area.w - area.wall - 40) : x);
+const mirY = (y) => (L.foe ? clamp(2 * L.foe.y - y, area.wall + 40, area.h - area.wall - 40) : y);
+function spawnClone(pl, mir = false) {
   const c = clones.find((q) => !q.on);
   if (!c) return;
-  Object.assign(c, { on: true, t: 0, x: pl.x, y: pl.y, frozen: false });
+  Object.assign(c, { on: true, t: 0, x: mir ? mirX(pl.x) : pl.x, y: mir ? mirY(pl.y) : pl.y, frozen: false, mir });
   burst(pl.x, pl.y - 30, PORCELAIN, 10, 200, { size: 4.5, life: 0.4 });
   shoutText(pl.x, pl.y - 120, '¡CLON DE BOCETO!', '#FFFFFF', '#8A84A0');
 }
@@ -262,7 +278,7 @@ function erasedAt(x, y) {
 }
 function startVortex(e, fast) {
   const V = LZ.vortex;
-  L.vortex.tell = V.tell; L.vortex.life = V.life; L.vortex.a = rand(0, TAU); L.vortex.spin = fast ? V.spinP4 : V.spin;
+  L.vortex.tell = V.tell; L.vortex.life = V.life; L.vortex.a = rand(0, TAU); L.vortex.spin = (fast ? V.spinP4 : V.spin) * (e.phase === 4 ? V.p4Mul : 1);
   setSt(e, 'vortexTell', V.tell);
   sfxCharge(true);
 }
@@ -324,30 +340,30 @@ export function updateLienzo(e, dt, pl) {
       if (e.bt <= 0) { strikeSweep(e, pl); setSt(e, 'sweep', 0.3); if (e.chain === 'ring') { e.ringT = LZ.dsweep.gap; } }
       break;
     case 'sweep':
-      if (e.bt <= 0) { e.rec = 'sweep'; setSt(e, 'recover', 0.45); }
+      if (e.bt <= 0) { e.rec = 'sweep'; setSt(e, 'recover', 0.45 * LZ.pace); }
       break;
     case 'fanTell':
-      if (e.bt <= 0) { fan(e, pl); e.rec = 'fan'; setSt(e, 'recover', 0.5); }
+      if (e.bt <= 0) { fan(e, pl); e.rec = 'fan'; setSt(e, 'recover', 0.5 * LZ.pace); }
       break;
     case 'crackTell':
-      if (e.bt <= 0) { addShake(0.4); sfxSlam(); e.rec = 'crack'; setSt(e, 'recover', 0.4); }
+      if (e.bt <= 0) { addShake(0.4); sfxSlam(); e.rec = 'crack'; setSt(e, 'recover', 0.4 * LZ.pace); }
       break;
     case 'cloneCast': case 'rainCast':
       if (e.bs === 'rainCast' && e.rainLeft > 0 && (e.rainT -= dt) <= 0) { rainMark(pl, LZ.rain.n - e.rainLeft); e.rainLeft--; e.rainT = LZ.rain.gap; }
       if (e.bt <= 0) setSt(e, 'walk', 0);
       break;
     case 'eraseTell':
-      if (e.bt <= 0) { e.rec = 'erase'; setSt(e, 'recover', 0.8); }
+      if (e.bt <= 0) { e.rec = 'erase'; setSt(e, 'recover', 0.8 * LZ.pace); }
       break;
     case 'vortexTell':
       if (e.bt <= 0) { setSt(e, 'vortex', LZ.vortex.life); addShake(0.5); sfxDash(); }
       break;
     case 'vortex':
       if (!pl.dead) { const k = LZ.vortex.pull * dt; pl.vx -= nx * k * 6; pl.vy -= ny * k * 6; }
-      if (e.bt <= 0 || L.vortex.life <= 0) { L.vortex.life = 0; e.rec = 'vortex'; setSt(e, 'recover', 0.6); }
+      if (e.bt <= 0 || L.vortex.life <= 0) { L.vortex.life = 0; e.rec = 'vortex'; setSt(e, 'recover', 0.6 * LZ.pace); }
       break;
     case 'combo':   // Combo Final: anillo exterior apagado → clon → barrido rápido → vórtice acelerado
-      if (e.comboT > 0 && (e.comboT -= dt) <= 0) spawnClone(pl);
+      if (e.comboT > 0 && (e.comboT -= dt) <= 0) { spawnClone(pl); spawnClone(pl, true); }   // 2 clones en ángulos opuestos
       if (e.bt <= 0) { e.chain = 'vortex'; e.swA = Math.atan2(ny, nx); L.sweep.fast = true; setSt(e, 'sweepTell', LZ.sweep.fastTell); sfxCharge(false); }
       break;
     case 'stunned':
@@ -384,7 +400,7 @@ export function updateLienzo(e, dt, pl) {
 
 function chooseAttack(e, pl, d) {
   const cd = e.cd, P = e.phase;
-  const sweep = (chain = null) => { e.chain = chain; e.swA = Math.atan2(pl.y - e.y, pl.x - e.x); setSt(e, 'sweepTell', LZ.sweep.tell); sfxCharge(false); };
+  const sweep = (chain = null) => { if (P === 2 || P === 3) spawnClone(pl); e.chain = chain; e.swA = Math.atan2(pl.y - e.y, pl.x - e.x); setSt(e, 'sweepTell', LZ.sweep.tell); sfxCharge(false); };
   if (P === 4 && cd.combo <= 0) {
     cd.combo = LZ.combo.cd;
     L.ring.tell = LZ.ring.tell; L.ring.life = 7.5;
@@ -445,7 +461,10 @@ function updateHazards(e, dt, pl) {
     c.t += dt;
     if (!c.frozen) {
       if (c.t >= C.life - C.crossTell) { c.frozen = true; sfxCharge(false); }
-      else if (L.trailN > back) { const s = trail[(L.trailI - back + trail.length * 4) % trail.length]; c.x += (s.x - c.x) * Math.min(1, dt * 14); c.y += (s.y - c.y) * Math.min(1, dt * 14); }
+      else if (L.trailN > back) {
+        const s = trail[(L.trailI - back + trail.length * 4) % trail.length], sx = c.mir ? mirX(s.x) : s.x, sy = c.mir ? mirY(s.y) : s.y;
+        c.x += (sx - c.x) * Math.min(1, dt * 14); c.y += (sy - c.y) * Math.min(1, dt * 14);
+      }
     }
     if (c.t >= C.life) {
       c.on = false;

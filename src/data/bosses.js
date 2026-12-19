@@ -57,7 +57,7 @@ export const REINA = {
     beam2: { len: 1.3, tell: 0.72, cd: 0.62 },
     shield: { frac: 0.14, reactMul: 2 },
     // v1.0 Campaña Parte 3 — duelo renovado
-    bounceCd: 6.8, bounceTell: 1.05, bounceTime: 0.55, bounceLen: 760,                    // Rayo Rebotante (2 cristales)
+    bounceCd: 6.8, bounceTell: 0.85, bounceTime: 0.55, bounceLen: 760,                    // Rayo Rebotante (2 cristales)
     mirrorCd: 17, mirrorTime: 10, mirrorFanCd: 1.9, mirrorR: 46, mirrorTake: 0.6, expose: 4, exposeMul: 1.3, exposePst: 30,   // Trío de Espejos (Examen M2)
     sweepCd: 7.5, sweepTell: 0.75, sweepWaves: 3, sweepGap: 0.24, sweepN: 15, sweepArc: 2.3, sweepSpeed: 260,   // Barrido de Estalactitas
     wallCd: 12, wallTell: 0.8, wallSpeed: 175, wallDmg: 10, wallW: 30,                  // Muro de Cristal

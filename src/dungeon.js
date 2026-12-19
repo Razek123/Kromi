@@ -45,8 +45,8 @@ import { beastName, endingCount, ENDING_TOTAL } from './codex.js';
 import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, setBossPair } from './camera.js';
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
-import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, hideBlessings, setPerks, paletteSpectrum } from './hud.js';
-import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx } from './blessings.js';
+import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, showSlotSwap, hideBlessings, setPerks, paletteSpectrum } from './hud.js';
+import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx, needsSlot, isRelic, slotsUsed, slotsMax, dropCard, addCardSlot, SLOTS } from './blessings.js';
 import { applyPalette, PALETTE_SIZE } from './palette.js';
 import { resetShield } from './shield.js';
 import { clearPosture, postureFrac } from './posture.js';
@@ -57,7 +57,7 @@ import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS } from './data/routes.js';
-import { setDifficulty } from './difficulty.js';
+import { setDifficulty, diff } from './difficulty.js';
 import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } from './mastery.js';
 import { awardBossDrop } from './bossDrops.js';
 import { checkUnlocks, showCard } from './unlocks.js';
@@ -318,6 +318,8 @@ const ABYSS_SKINS = ['pradera', 'crystal', 'obsidian'];
 // Recompensa de la sala de puerta recién despejada (Alquimia · Forja · Élite)
 function doorReward() {
   const t = roomType(dungeon.wave);
+  // Recompensa de mini-jefe: +1 ranura de carta (6 → 8 como máximo)
+  if (miniRoom(dungeon.wave) && addCardSlot()) shoutText(player.x, player.y - player.r * 3, `+1 RANURA DE CARTA · ${slotsMax()}`, '#FFFFFF', '#FFB82E');
   if (t === 'forge') {
     const pairs = [['forge_hp', 'forge_heal'], ['forge_hp', 'forge_cd'], ['forge_heal', 'forge_cd']];
     // Con el Escudo Prismático, la Forja puede ofrecer una mejora temporal del Escudo (60 %)
@@ -340,8 +342,8 @@ function doorReward() {
   if (t === 'elite') {
     dropCoins(player.x, player.y - 20, DOOR_REWARD.eliteCoins, true, 2);
     emitEv('room', dungeon.mode);   // más XP de Temporada
-    const cards = withEvolution(rollCards(3, { minRarity: 'epic' }));
-    if (cards.length) { offerBlessing(cards, { minRarity: 'epic' }, afterRoom); return true; }
+    const cards = withEvolution(rollCards(3, { minRarity: 'rare' }));
+    if (cards.length) { offerBlessing(cards, { minRarity: 'rare' }, afterRoom); return true; }
   }
   return false;
 }
@@ -534,7 +536,8 @@ function abyssCleared() {
   const record = n > save.abyssBest;
   dungeon.cleared = n;
   if (record) { save.abyssBest = n; writeSave(); }
-  player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2);
+  if ((n === 10 || n === 20) && addCardSlot()) shoutText(player.x, player.y - player.r * 3, `+1 RANURA DE CARTA · ${slotsMax()}`, '#FFFFFF', '#FFB82E');   // Abismo: jefes de hito
+  player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2 * diff.heal);
   dropCoins(player.x, player.y - 20, 3 + Math.floor(n / 2), true);
   sparkles(player.x, player.y, 8, 260);
   emitEv('abyssWave', n);
@@ -771,7 +774,12 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
     return { cards: fresh, left: dungeon.rerolls };
   };
   let cur = cards;
-  showBlessings(cards, (id) => run[id], (id) => {
+  const go = () => {
+    if (dungeon.state !== 'bless') return;   // la run terminó mientras elegía
+    input.enabled = true;
+    after();
+  };
+  const take = (id) => {
     grantCard(id);
     if (isEvo(id)) evolved(id);
     if (id === 'espectro_total') spectrumOn();
@@ -781,17 +789,30 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
     sparkles(player.x, player.y, 8, 260);
     player.squashV += 9;
     emitEv('bless', id);
-    const go = () => {
-      if (dungeon.state !== 'bless') return;   // la run terminó mientras elegía
-      input.enabled = true;
-      after();
-    };
     // Guía de Desbloqueos: primera carta / primera Evolución Dorada (continúa al cerrar la tarjeta)
     const C = isEvo(id) ? EVOS.find((e) => e.id === id) : CARDS.find((c) => c.id === id);
     const g = { name: C?.name, icon: C?.icon, img: CARD_IMG[id], onClose: go };
     if (dungeon.mode !== 'practice' && unlockGuide.trigger(isEvo(id) ? 'first_evolution' : 'first_card', g)) return;
     go();
-  }, { rerolls: dungeon.rerolls, onReroll: reroll });
+  };
+  showBlessings(cards, (id) => run[id], (id) => {
+    // Ranuras llenas y la carta es NUEVA: paso rápido para reemplazar una (devuelve Esencia) o descartarla
+    if (!needsSlot(id)) { take(id); return; }
+    const owned = CARDS.filter((c) => run[c.id] > 0 && !isRelic(c.id));
+    showSlotSwap(CARDS.find((c) => c.id === id), owned, (cid) => run[cid], { used: slotsUsed(), max: slotsMax(), refund: SLOTS.refund, discard: SLOTS.discard }, (old) => {
+      if (old) {
+        const ess = dropCard(old);
+        player.essence += ess;
+        shoutText(player.x, player.y - player.r * 2.6, `+${ess} ESENCIA`, '#FFFFFF', '#9B5DE5');
+        take(id);
+      } else {
+        player.essence += SLOTS.discard;
+        shoutText(player.x, player.y - player.r * 2.6, `DESCARTADA · +${SLOTS.discard} ESENCIA`, '#FFFFFF', '#9B5DE5');
+        syncPerks();
+        go();
+      }
+    });
+  }, { rerolls: dungeon.rerolls, onReroll: reroll, slots: { used: slotsUsed(), max: slotsMax() } });
 }
 
 // Selectores de oleada del Abismo: pueden sacar la Ultra Rara (blessings.js · ultraEligible decide el resto)

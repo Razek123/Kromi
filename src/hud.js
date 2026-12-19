@@ -12,7 +12,7 @@ import { ADV_ICON, ESSENCE_URL, DASH_IMG, SHOOT_IMG, RAINBOW_IMG, CARD_IMG, REAC
 import { combo, comboTier, COMBO } from './combo.js';
 import { BIOME } from './data/biomes.js';
 import { ROOM_INFO } from './rooms.js';
-import { RARITY, rarityOf } from './blessings.js';
+import { RARITY, rarityOf, cardMax, slotsUsed, slotsMax } from './blessings.js';
 import { isEvo, runEvoCount, MAX_RUN_EVOS } from './evolutions.js';
 import { openShareCard } from './sharecard.js';
 
@@ -109,7 +109,7 @@ export function initHud() {
   el.dash = root.querySelector('#btn-dash');
   addButton('dash', el.dash);
   el.shield = root.querySelector('#btn-shield');
-  addButton('shield', el.shield);
+  addButton('shield', el.shield, { circle: true });   // Escudo: solo un toque que nace dentro de su círculo (pointerId estricto)
   el.boss = root.querySelector('#bossbar');
   el.joy = root.querySelector('#joy');
   el.knob = root.querySelector('#joy-knob');
@@ -248,7 +248,7 @@ function buildOverlays() {
   const bl = document.createElement('div');
   bl.id = 'bless';
   bl.className = 'hidden';
-  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA</div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button></div>`;
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA<span class="slots"></span></div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button></div>`;
   document.body.appendChild(bl);
   el.bless = bl;
   for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -395,7 +395,7 @@ export function showPause(o) {
   setAutoBtn(autoOn);
   P.querySelector('.auto').onclick = () => { sfxTap(); setAutoBtn(hooks.auto?.()); };
   // Cartas activas de la run, claras y con nombre (en el HUD solo queda un contador compacto)
-  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ACTIVAS · ${perksList.length} · <em class="evn">EVOLUCIONES ${runEvoCount()}/${MAX_RUN_EVOS}</em></small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], ic(p.icon), 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
+  P.querySelector('.pcards').innerHTML = perksList.length ? `<small>CARTAS ${slotsUsed()}/${slotsMax()} · <em class="evn">EVOLUCIONES ${runEvoCount()}/${MAX_RUN_EVOS}</em></small><div>${perksList.map((p) => `<span class="pc" style="--c:${p.c}">${imgOr(CARD_IMG[p.id], ic(p.icon), 'pki')}<b>${p.name}${p.lv > 1 && !p.evo ? ` <i>Nv.${p.lv}</i>` : ''}</b></span>`).join('')}</div>` : '';
   P.querySelector('.stats').innerHTML = o.stats ||
     `Fragmentos de Memoria <b>${o.fragments}/${o.total}</b> · Grietas selladas <b>${o.purified}/${o.rifts}</b>`;
   P.classList.remove('hidden');
@@ -542,7 +542,8 @@ function releaseJoy() {
 //  · Paleta: zona exclusiva ENCIMA del Disparo y DEBAJO de Pausa (right 14 · bottom ≥ 104). 3 colores en
 //    columna de 50–52 px (10 px entre orbes); 5 colores (Espectro Total) → .palette-five: 3 arriba + 2 abajo
 //    escalonados de 40–42 px (8 px entre orbes). La base sube lo justo para dejar ≥ 8 px libres al Rayo y al Disparo.
-export const CLUSTER = { fireR: 16, fireB: 14, fire: 74, small: 48, ray: 50, r1: 84, smallA: { dash: 196, shield: 157, rainbow: 120 },
+// Parche de Balance: Dash/Escudo +24 % (59,5) y cada botón con su propio radio en el arco (style.css «Clúster rígido»)
+export const CLUSTER = { fireR: 16, fireB: 14, fire: 74, small: 59.52, ray: 50, r1: 100, smallA: { dash: 188, shield: 147, rainbow: 113 }, smallR: { dash: 100, shield: 100, rainbow: 122 },
   palR: 14, palB: 104, orb3: 52, orbMin3: 50, gap3: 10, orb5: 42, orbMin5: 40, gap5: 8, clear: 8, pauseGap: 8, pad: 8 };
 export function clusterLayout(ui = view.ui) {
   const C = CLUSTER, k = Math.min(1, Math.max(0.92, ui));
@@ -561,7 +562,7 @@ export function paletteSlots(n, s, g) {
 }
 // Altura de la base de la paleta: la mínima (≥ palB) que deja `clear` px libres entre cada orbe y el Disparo/Rayo
 export function paletteBase(n, s, g, L = clusterLayout()) {
-  const C = CLUSTER, [rx, ry] = L.at(C.smallA.rainbow, L.r1);
+  const C = CLUSTER, [rx, ry] = L.at(C.smallA.rainbow, C.smallR.rainbow * L.k);
   const foes = [{ x: L.fx, y: L.fy, r: L.fire / 2 }, { x: L.fx - rx, y: L.fy + ry, r: L.ray / 2 }];
   let base = C.palB;
   for (const q of paletteSlots(n, s, g)) for (const f of foes) {
@@ -822,7 +823,7 @@ export function updateHud(player, playTime, fps, dt, info) {
     const df = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
     if (last.dpad !== df) {
       last.dpad = df; el.dpad.style.transform = df;
-      const size = Math.min(124, Math.max(116, 120 * u));   // 116–124 px totales (todo el dibujo de la cruceta está en --u)
+      const size = Math.min(141, Math.max(132, 137 * u));   // 132–141 px totales (+14 %) (todo el dibujo de la cruceta está en --u)
       el.dpad.style.setProperty('--u', (size / 132).toFixed(4) + 'px');
       setDpadHome(dx, dy, size / 2);
     }
@@ -875,7 +876,7 @@ export function showBlessings(cards, lv, onPick, o = {}) {
       if (c.ultra) return `<button class="card candy r-ultra" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
         <span class="rar">ULTRA RARA</span>
         <span class="up new">SOLO ABISMO</span>
-        <span class="art"><span class="ico">${ic(c.icon)}</span></span>
+        <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${ic(c.icon)}</span>`, 'pic')}</span>
         <span class="nm">${c.name}</span>
         <span class="ds">${c.desc(1)}</span>
       </button>`;
@@ -886,8 +887,8 @@ export function showBlessings(cards, lv, onPick, o = {}) {
         <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${ic(c.icon)}</span>`, 'pic')}</span>
         <span class="nm">${c.name}</span>
         <span class="ds">${c.desc(n)}</span>
-        <span class="dots">${[1, 2, 3].map((k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>
-        ${rar === 'prism' ? '<span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>' : ''}
+        <span class="dots">${Array.from({ length: cardMax(c.id) }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>
+        ${rar === 'epic' || rar === 'ultra' ? '<span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>' : ''}
       </button>`;
     }).join('');
     btns = [...box.querySelectorAll('.card')];
@@ -919,11 +920,51 @@ export function showBlessings(cards, lv, onPick, o = {}) {
     render(res.cards);
     paintReroll(res.left);
   };
+  B.classList.remove('swap');
+  B.querySelector('.slots').textContent = o.slots ? ` · CARTAS ${o.slots.used}/${o.slots.max}` : '';
   render(cards);
   paintReroll(o.rerolls ?? 0);
   B.classList.remove('hidden');
   blessKeys = (e) => { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (i >= 0 && btns[i] && !B.classList.contains('arming')) pick(btns[i].dataset.id, btns[i]); if (e.code === 'KeyR') rr.click(); };
   addEventListener('keydown', blessKeys);
+}
+// Ranuras llenas (Parche de Balance): toca una carta tuya para reemplazarla (devuelve Esencia por nivel)
+// o descarta la nueva por Esencia. Reusa el panel de Bendición con la clase .swap.
+export function showSlotSwap(card, owned, lv, o, onChoice) {
+  const B = el.bless, box = B.querySelector('.cards'), rr = B.querySelector('.reroll');
+  const kick = B.querySelector('.kick'), title = B.querySelector('.title'), hint = B.querySelector('.hint');
+  const prev = { kick: kick.innerHTML, title: title.textContent, hint: hint.textContent, rr: rr.innerHTML };
+  let done = false;
+  B.classList.add('swap');
+  kick.innerHTML = `RANURAS LLENAS · CARTAS ${o.used}/${o.max}`;
+  title.textContent = `¿DÓNDE VA ${card.name.toUpperCase()}?`;
+  hint.textContent = 'Toca una carta para reemplazarla';
+  box.innerHTML = owned.map((c, i) => {
+    const l = lv(c.id), rar = rarityOf(c.id);
+    return `<button class="card candy mini r-${rar}" type="button" data-id="${c.id}" style="--c:${c.c};--i:${i}">
+      <span class="rar">${RARITY[rar].name.toUpperCase()} · NV ${l}</span>
+      <span class="art">${imgOr(CARD_IMG[c.id], `<span class="ico">${ic(c.icon)}</span>`, 'pic')}</span>
+      <span class="nm">${c.name}</span>
+      <span class="up">REEMPLAZAR · +${o.refund * l} ESENCIA</span>
+    </button>`;
+  }).join('');
+  rr.disabled = false; rr.classList.remove('hidden');
+  rr.innerHTML = `DESCARTAR NUEVA · +${o.discard} ESENCIA`;
+  const finish = (id) => {
+    if (done) return;
+    done = true;
+    sfxPick();
+    setTimeout(() => {
+      B.classList.add('hidden'); B.classList.remove('swap');
+      kick.innerHTML = prev.kick; title.textContent = prev.title; hint.textContent = prev.hint; rr.innerHTML = prev.rr;
+      onChoice(id);
+    }, 260);
+  };
+  for (const b of box.querySelectorAll('.card')) b.onclick = () => { if (!B.classList.contains('arming')) finish(b.dataset.id); };
+  rr.onclick = () => { if (!B.classList.contains('arming')) finish(null); };
+  B.classList.add('arming');
+  setTimeout(() => B.classList.remove('arming'), 450);
+  B.classList.remove('hidden');
 }
 export const blessShown = () => !!el.bless && !el.bless.classList.contains('hidden');
 export function hideBlessings() {

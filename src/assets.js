@@ -82,6 +82,8 @@ export const CARD_IMG = {
   triple: 'card_triple_spit.webp', dashBoom: 'card_dash_explosive.webp', volatile: 'card_crystals_volatile.webp',
   ring360: 'card_rainbow_360.webp', vampire: 'card_vampire.webp', giant: 'card_giant_proj.webp',
   rapid: 'card_haste.webp', stomach2: 'card_shield.webp',
+  // Ultra Rara (npm run slice-espectro → ui/). Sin el archivo, imgOr cae al ícono SVG 'spectrum'.
+  espectro_total: 'ui/card_espectro_total.webp',
   // Evoluciones de carta (npm run slice-evo-brand → extras/)
   evo_electric_rain: 'extras/evo_electric_rain.webp', evo_solar_comet: 'extras/evo_solar_comet.webp',
   evo_prism_vortex: 'extras/evo_prism_vortex.webp', evo_immortal_heart: 'extras/evo_immortal_heart.webp',

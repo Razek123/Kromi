@@ -17,7 +17,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { chroma } from './lib/slice-core.mjs';
 
 const RAW = 'raw-assets/', OUT = 'public/assets/sprites/';
-const STATE_OF = ['idle', 'idle', 'idle', 'move', 'move', 'move', 'dash', 'dash', 'attack', 'hurt', 'rainbow'];
+// Mapa EXPLÍCITO de columnas por aspecto (auditado en el Parche de Balance): la columna 7 de las hojas de
+// Fundador es el gesto de DISPARO y la 9 el golpe recibido. El mapa viejo (… 'dash', 'dash', 'attack', 'hurt' …)
+// hacía que Kromi Prototipo y Prisma 01 mostraran la cara de dolor al disparar. Los .json publicados llevan
+// además ajustes finos de recorte; si se vuelve a cortar, revisar render/kromi.js (case 'attack') con cada aspecto.
+const STATE_BY_SKIN = {
+  skin_proto: ['idle', 'idle', 'idle', 'move', 'move', 'move', 'attack', 'dash', 'hurt', 'ko', 'rainbow'],
+  skin_prisma01: ['idle', 'idle', 'idle', 'move', 'move', 'move', 'attack', 'dash', 'hurt', 'ko', 'rainbow'],
+};
+const STATE_OF = STATE_BY_SKIN.skin_proto;
 const FRAME_H = 196, PAD = 3, GAP = 2;
 const SKINS = [['skin_proto', 'kromi_proto_sheet.png'], ['skin_prisma01', 'kromi_prisma01_sheet.png']];
 
@@ -111,7 +119,7 @@ async function skin(name, file) {
   const bs = frames.map((f) => f.bottom).sort((a, z) => a - z), ground = bs[bs.length >> 1];
   for (const f of frames) f.ay = Math.max(f.bottom, ground) + 2;
   const hMax = Math.max(...frames.map((f) => f.y1 - f.y0 + 1)), S = Math.min(1, (FRAME_H - PAD * 2) / hMax);
-  const layers = [], meta = { image: `${name}.webp`, scale: +S.toFixed(4), cols: STATE_OF, costumes: { [name]: {} } };
+  const layers = [], meta = { image: `${name}.webp`, scale: +S.toFixed(4), cols: STATE_BY_SKIN[name] || STATE_OF, costumes: { [name]: {} } };
   let x = 0, rowH = 0;
   for (const [k, f] of frames.entries()) {
     const sw = f.x1 - f.x0 + 1, sh = f.y1 - f.y0 + 1, tw = Math.max(1, Math.round(sw * S)), th = Math.max(1, Math.round(sh * S));
@@ -119,7 +127,7 @@ async function skin(name, file) {
       .resize(tw, th, { kernel: 'lanczos3' }).png().toBuffer();
     const w = tw + PAD * 2, h = th + PAD * 2;
     layers.push({ input: small, left: x + PAD, top: PAD });
-    (meta.costumes[name][STATE_OF[k]] ||= []).push({
+    (meta.costumes[name][(STATE_BY_SKIN[name] || STATE_OF)[k]] ||= []).push({
       x, y: 0, w, h, anchorX: Math.round((f.ax - f.x0) * S) + PAD, anchorY: Math.round((f.ay - f.y0) * S) + PAD,
       top: Math.round((f.topY - f.ay) * S), bw: Math.round(f.bw * S),
     });

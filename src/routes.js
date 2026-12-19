@@ -2,6 +2,7 @@
 // (Ruta Luz, Ruta Alquimia o Ruta Tinta). Kromi entra caminando al que prefiera; el otro se apaga.
 // La ruta marca las recompensas hasta la siguiente elección (ver data/routes.js) y la elegida tras
 // la Sala 2 decide el Epílogo coleccionable que se gana al completar la run.
+import { diff } from './difficulty.js';
 import { drawIcon } from './ui/icons.js';
 import { ROUTES, ROUTE_IDS, PORTAL } from './data/routes.js';
 import { TAU } from './utils/math.js';
@@ -65,7 +66,7 @@ export function applyRoute(id) {
   haptic([20, 30, 50]);
   sfxFanfare(true);
   if (R.heal) {
-    const h = Math.round(player.maxHp * R.heal);
+    const h = Math.round(player.maxHp * R.heal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + h);
     burst(player.x, player.y - player.r, '#4AE3B5', 12, 220, { size: 5, up: 90 });
     shoutText(player.x, player.y - player.r * 2.3, `+${h} PV`, '#FFFFFF', '#2FBF93');
