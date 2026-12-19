@@ -21,7 +21,7 @@ import { animate, makeAnim, FLUID } from './animator.js';
 import { hasFluid } from './assets.js';
 import { collideProps } from './props.js';
 import { makeTrail, updateTrail, trailBurst, clearTrail, trailColors, trailReact } from './trails.js';
-import { mythicShotFx, mythicAmbient } from './aspectFx.js';
+import { mythicShotFx, mythicAmbient, founderDashFx } from './aspectFx.js';
 import { sfxCrystal, sfxShot, sfxHurt, sfxDeath, sfxDash, sfxSwallow, sfxRam } from './audio.js';
 import { buddyFireMul } from './companions.js';
 
@@ -344,6 +344,7 @@ export function updatePlayer(dt, active, time) {
     const TR = trailColors(save.cos.trail) || RAINBOW;
     stamp(p.x + rand(-6, 6), p.y + p.r * 0.4 + rand(-4, 4), rand(6, 10), TR[(p.t * 30 | 0) % TR.length]);
     emit(p.x, p.y, pick(TR), { vx: -p.dashX * 120 + rand(-40, 40), vy: -p.dashY * 120 + rand(-40, 40), life: 0.35, size: 4, kind: save.cos.trail && (p.t * 60 | 0) % 3 === 0 ? 1 : 0 });
+    founderDashFx(p, dt, save.cos.set);   // Fundadores: líneas de lápiz o estela real azul-oro
     if (p.ram) ramGoteros(p);
     if (p.dashT <= 0) {
       p.vx *= 0.45; p.vy *= 0.45;

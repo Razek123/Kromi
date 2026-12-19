@@ -51,6 +51,8 @@ const defaults = () => ({
   founderSynced: [],
   // Beta · Drops de Jefes (bossDrops.js): material juntado por jefe y Estelas ya reclamadas ('tintero' | 'reina' | 'lord')
   drops: { tinta: 0, prisma: 0, obsidiana: 0, claimed: [] },
+  // Beta · Perfil de Pintor (ui/profileUI.js): título y color de estandarte que se publican en users/{uid}/publicProfile/card
+  profile: { v: 1, title: '', banner: 'mint' },
   founderCloudPending: false,   // vinculado con Auth, pero la Bóveda de la nube aún no se pudo escribir (se reintenta)   // skinsEarned ya escritos en founder_rewards/{username_lower}
   betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
@@ -220,6 +222,12 @@ export function loadSave() {
   const fl = raw.founderLink;
   save.founderLink = fl && typeof fl.username === 'string' && typeof fl.email === 'string' ? { username: fl.username.slice(0, 16), email: fl.email.slice(0, 120), at: +fl.at || 0 } : null;
   save.betaFinaleSeen = raw.betaFinaleSeen === true;
+  const pf = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
+  save.profile = {
+    v: 1,
+    title: typeof pf.title === 'string' ? pf.title.slice(0, 32) : '',
+    banner: ['mint', 'red', 'cyan', 'gold', 'violet', 'emerald'].includes(pf.banner) ? pf.banner : 'mint',
+  };
   // Mundo 2
   save.tryW2 = raw.tryW2 === true;
   save.violet = !!raw.violet;

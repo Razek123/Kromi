@@ -114,6 +114,9 @@ export const ADV_ICON = {
   doorElite: 'adventure/door_elite.webp', shield: 'adventure/skill_prismatic_shield.webp', boss: 'adventure/map_boss_node.webp',
   stage: 'adventure/map_stage_node.webp', guide: 'adventure/icon_tutorial_guide.webp',
 };
+// Beta · Drops de Jefes (npm run slice-drops → ui/): Gota de Tinta Pura, Cristal Prisma, Fragmento de Obsidiana
+// y Sello del Lienzo. Precache automático en sw.js; con imgOr() caen al ícono SVG si faltan.
+export const DROP_IMG = { tinta: 'ui/drop_ink.webp', prisma: 'ui/drop_prism.webp', obsidiana: 'ui/drop_obsidian.webp', seal: 'ui/drop_canvas_seal.webp' };
 export const WORLD_MAP_URL = './assets/maps/cromalia-overworld.webp';
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',

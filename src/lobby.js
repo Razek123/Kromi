@@ -18,7 +18,7 @@ import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
 import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
 import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
-import { dropByTrail, ANOMALIA } from './data/bossDrops.js';
+import { dropByTrail, ANOMALIA, SEAL_IMG } from './data/bossDrops.js';
 import { dropCount, dropReady, dropLabel, claimBossReward } from './bossDrops.js';
 import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
 import { mythicAmbient } from './aspectFx.js';
@@ -40,6 +40,7 @@ import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
 import { founderBadge, betaLogout, betaDeleteAccount, betaChangePassword } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
 import { founderLobbyNode } from './ui/founderUI.js';
+import { openProfile } from './ui/profileUI.js';
 import { beta } from './firebase/betaShared.js';
 import { devSlot } from './devHooks.js';
 import { openWorldMap, closeWorldMap } from './worldMap.js';
@@ -142,21 +143,23 @@ function build() {
   root.className = 'hidden';
   root.innerHTML = `
     <div class="lb-top">
-      <button class="lv candy" type="button" aria-label="Nivel de Pintor">
+      <button class="lv candy" type="button" aria-label="Perfil de Pintor">
         <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, svgIcon('crown'))}</span></span>
         <span class="info"><small>NIVEL DE PINTOR</small><span class="xpbar"><i></i></span><em>0 / 150 XP</em></span>
+        <span class="pfi" aria-hidden="true">${svgIcon('chevR')}<small>PERFIL</small></span>
       </button>
       <button class="rank candy" type="button" aria-label="Medalla de Rango"><img alt="" src=""><b></b></button>
       <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
       <div class="ess candy">${ESS_IMG}<b>0</b></div>
       <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, svgIcon('gem'))}<b>0</b><i class="plus">+</i></button>
+      <button class="fbk candy" type="button" aria-label="Reportar Bug / Opinión">${svgIcon('bug')}</button>
       <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
     </div>
     <nav class="lb-nav lb-side">
       ${TABS.map((t) => `<button class="tab candy" type="button" data-tab="${t.id}"><span class="ic">${t.icon}</span><span class="nm">${t.name}</span><i class="dot"></i></button>`).join('')}
     </nav>
     <div class="lb-home">
-      <button class="lz-ch candy hidden" type="button" aria-label="Desafío Secreto: Lienzo Cero (Probada Beta)"><span class="lzi">${svgIcon('seal')}</span><span class="lzt"><b>Desafío Secreto: Lienzo Cero</b><small>(Probada Beta)</small></span>${svgIcon('chevR', null, 'chev')}</button>
+      <button class="lz-ch candy hidden" type="button" aria-label="Desafío Secreto: Lienzo Cero (Probada Beta)"><span class="lzi">${imgOr(SEAL_IMG, svgIcon('seal'))}</span><span class="lzt"><b>Desafío Secreto: Lienzo Cero</b><small>(Probada Beta)</small></span>${svgIcon('chevR', null, 'chev')}</button>
       <div class="modes">
         ${MODES.filter((m) => m.card !== false).map((m) => `
           <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
@@ -192,6 +195,7 @@ function build() {
   el.beta = founderBadge(() => openFeedback({ contexto: 'Otro' }));
   el.founder = founderLobbyNode();   // Beta Final: banner de vinculación + Bóveda de Fundadores
   el.beta.appendChild(el.founder);
+  el.beta.classList.add('off-home');   // se queda montado (refresca/sincroniza la Bóveda) pero ya no tapa el pedestal
   root.appendChild(el.beta);
   // TEMPORADA (Pase de Batalla): hoja panorámica propia (season.js)
   el.season = buildSeasonSheet(root, {
@@ -271,17 +275,15 @@ function build() {
 
   el.play.onclick = play;
   root.querySelector('.gear').onclick = () => { sfxTap(); openSettings(); };
-  root.querySelector('.lv').onclick = () => {
-    sfxTap();
-    const I = levelInfo();
-    showToast(`NIVEL DE PINTOR ${I.lv}`, `${I.cur} / ${I.need} XP · Gana XP derrotando enemigos, purificando Grietas y con misiones.`, 3);
-  };
+  // Beta · Perfil de Pintor: @usuario, Bóveda de Fundadores y vinculación viven ahí (el pedestal queda libre)
+  root.querySelector('.lv').onclick = () => { sfxTap(); openProfile({ onClose: refreshLobby }); };
+  root.querySelector('.fbk').onclick = () => { sfxTap(); openFeedback({ contexto: 'Otro' }); };
   root.querySelector('.streak').onclick = () => {
     sfxTap();
     const n = save.streak.count;
     showToast('RACHA DIARIA', `${n} ${n === 1 ? 'día' : 'días'} seguidos pintando Cromalia. ¡Vuelve mañana para sumar!`, 3);
   };
-  for (const b of el.wardrobe.querySelectorAll('.seg button')) b.onclick = () => { sfxTap(); L.wkind = b.dataset.k; renderWardrobe(); };
+  for (const b of el.wardrobe.querySelectorAll('.seg button')) b.onclick = () => { sfxTap(); L.wkind = b.dataset.k; L.anomSel = false; renderWardrobe(); };
   el.wardrobe.querySelector('.act').onclick = wardrobeAction;
   el.missions.querySelector('.open').onclick = openBonus;
   buildSettings();
@@ -485,7 +487,12 @@ function renderWardrobe() {
   grid.innerHTML = html;
   for (const b of grid.querySelectorAll('.item:not(.teaser)')) b.onclick = () => selectItem(b.dataset.id);
   const tz = grid.querySelector('.item.teaser');
-  if (tz) tz.onclick = () => { sfxTap(); tz.classList.remove('no'); void tz.offsetWidth; tz.classList.add('no'); anomaliaPreview(); };
+  if (tz) tz.onclick = () => {
+    sfxTap(); tz.classList.remove('no'); void tz.offsetWidth; tz.classList.add('no');
+    L.anomSel = true;   // la acción de abajo muestra «BLOQUEADA · v1.0», nunca el texto de otra skin
+    for (const b of grid.querySelectorAll('.item')) b.classList.toggle('sel', b === tz);
+    paintAction(); anomaliaPreview();
+  };
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
@@ -514,13 +521,16 @@ function setCard(C) {
 }
 // Beta · Teaser de Kromi Lienzo Cero: tarjeta fija bloqueada (no es un Aspecto: no se selecciona, no se
 // prueba en el pedestal y no tiene botón de acción). Barra fija en 0 / 5 Sellos del Lienzo.
+const sealIco = () => imgOr(SEAL_IMG, svgIcon('seal'), 'dimg');
 function anomaliaCard() {
   const Z = ANOMALIA;
   const pic = `<span class="por teaser-por anom">${imgOr(Z.img, svgIcon('seal'))}</span>`;
+  // 3 zonas: retrato fijo · columna de texto flexible · candado compacto
   return `<div class="rh" style="--c:#C9A13B"><b>JEFE SECRETO · v1.0</b><i></i></div>`
-    + `<button class="item set teaser candy lk" type="button" data-id="${Z.id}" style="--rc:#C9A13B">${pic}<span class="lockstar">${svgIcon('lockStar')}</span>`
-    + `<span class="info"><span class="nm">${Z.name}</span><span class="pill">${Z.label}</span>`
-    + `<span class="st goal"><span class="gt">${svgIcon('seal')}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span></span>`
+    + `<button class="item set teaser candy lk ${L.anomSel ? 'sel' : ''}" type="button" data-id="${Z.id}" style="--rc:#C9A13B">${pic}<span class="lockstar">${svgIcon('lockStar')}</span>`
+    + `<span class="info"><span class="nm">${Z.name}</span><span class="desc">${Z.label}</span>`
+    + `<span class="st goal"><span class="gt">${sealIco()}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span>`
+    + `<span class="src">${Z.src}</span></span>`
     + `<span class="chip lock">${svgIcon('lockStar')}</span></button>`;
 }
 // Vista previa limpia de Kromi Anomalía: solo mirar. Sin botón de equipar ni de comprar (bloqueada en la Beta).
@@ -536,7 +546,8 @@ function anomaliaPreview() {
         <small>JEFE SECRETO · VISTA PREVIA</small>
         <b class="ap-name">${Z.name}</b>
         <p>${Z.label}</p>
-        <span class="st goal"><span class="gt">${svgIcon('seal')}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span>
+        <span class="st goal"><span class="gt">${sealIco()}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span>
+        <span class="src">${Z.src}</span>
         <span class="ap-note">${svgIcon('lockStar')} Bloqueada en la Beta: no se puede desbloquear ni equipar.</span>
         <button class="ap-x btn-big candy" type="button"><span>CERRAR</span></button>
       </div></div>`;
@@ -552,7 +563,7 @@ function anomaliaPreview() {
 function dropTrailState(D) {
   if (dropReady(D)) return { st: `<span class="st own">${D.goal} / ${D.goal} ${D.many} · ¡RECLÁMALA!</span>`, chip: '<span class="chip own claim">RECLAMAR</span>' };
   const n = dropCount(D);
-  return { st: `<span class="st goal"><span class="gt">${svgIcon(D.icon)}${dropLabel(D)}</span><i style="--f:${Math.min(1, n / D.goal).toFixed(3)}"></i></span>`, chip: `<span class="chip lock">${SVG.lock}</span>` };
+  return { st: `<span class="st goal"><span class="gt">${imgOr(D.img, svgIcon(D.icon), 'dimg')}${dropLabel(D)}</span><i style="--f:${Math.min(1, n / D.goal).toFixed(3)}"></i></span><span class="src">${D.src}</span>`, chip: `<span class="chip lock">${SVG.lock}</span>` };
 }
 // Tarjeta de Estela de Luz: ícono, nombre, descripción y estado
 function trailCard(T) {
@@ -566,7 +577,7 @@ function trailCard(T) {
     chip = `<span class="chip lock">${SVG.lock}</span>`;
   }
   const isNew = L.freshT.includes(T.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  const ico = D ? svgIcon(D.icon) : imgOr(trailIcon(T.id), '✦');
+  const ico = D ? imgOr(D.img, svgIcon(D.icon)) : imgOr(trailIcon(T.id), '✦');
   return `<button class="item set trail candy ${D ? 'drop' : ''} ${L.sel.trail === T.id ? 'sel' : ''} ${own ? 'own' : 'lk sn'}" type="button" data-id="${T.id}" style="--rc:${T.c}"><span class="por tr">${ico}</span>${isNew}<span class="info"><span class="nm">${T.name}</span><span class="pill">${T.desc}</span>${st}</span>${chip}</button>`;
 }
 
@@ -574,6 +585,7 @@ function selectItem(id) {
   const kind = L.wkind;
   sfxTap();
   if (L.sel[kind] !== id) L.sure = '';
+  L.anomSel = false;
   L.sel[kind] = id;
   setPreview(kind, id);   // Kromi se lo prueba al instante (la Estela gira alrededor del pedestal)
   hop(false);
@@ -586,6 +598,7 @@ function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
   el.wardrobe.querySelector('.pas').classList.add('hidden');   // la ventaja va completa en cada tarjeta
   btn.className = 'act btn-big candy';
+  if (kind === 'set' && L.anomSel) { span.innerHTML = `${svgIcon('lockStar')} BLOQUEADA · v1.0`; btn.classList.add('lk'); return; }
   if (!id) { span.textContent = kind === 'trail' ? 'SIN ESTELA' : 'EQUIPADO'; btn.classList.add('done'); return; }
   if (equipped(kind, id)) {
     span.textContent = kind === 'trail' ? 'QUITAR ESTELA' : 'EQUIPADO';
@@ -621,6 +634,7 @@ function celebrateBuy(name) {
 
 function wardrobeAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act');
+  if (kind === 'set' && L.anomSel) { sfxDeny(); btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); return; }   // Anomalía: nunca equipable en la Beta
   if (!id) return;
   const deny = () => { sfxDeny(); btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); };
   if (kind === 'trail') {

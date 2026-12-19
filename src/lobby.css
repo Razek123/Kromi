@@ -1494,3 +1494,48 @@ body.wmap #lobby { visibility: hidden; }
 #anom-preview .ap-note { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 800 calc(var(--u) * 8) / 1.2 system-ui, sans-serif; color: #5C5677; }
 #anom-preview .ap-note .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex: none; }
 #anom-preview .ap-x { align-self: flex-start; margin-top: calc(var(--u) * 4); }
+
+/* ---------- Vestidor · Kromi Anomalía en 3 zonas + sprites reales de Drops ---------- */
+.sheet.wardrobe .item.set.teaser {
+  height: auto; min-height: calc(var(--u) * 78); overflow: visible; align-items: center;
+  padding: calc(var(--u) * 6) calc(var(--u) * 8) calc(var(--u) * 7) calc(var(--u) * 5);
+}
+.sheet.wardrobe .item.set.teaser .por.teaser-por { flex: 0 0 auto; flex-shrink: 0; }
+.sheet.wardrobe .item.set.teaser .info { flex: 1; min-width: 0; white-space: normal; overflow: visible; gap: calc(var(--u) * 3); }
+.sheet.wardrobe .item.set.teaser .nm { font-weight: 900; white-space: normal; }
+.sheet.wardrobe .item.set.teaser .desc {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font: 800 calc(var(--u) * 9) / 1.2 system-ui, sans-serif; color: #7A5A12; white-space: normal;
+}
+.sheet.wardrobe .item.set.teaser .chip.lock { flex: 0 0 calc(var(--u) * 34); flex-shrink: 0; width: calc(var(--u) * 34); min-width: 0; padding: 0; }
+.sheet.wardrobe .item.set .st.goal .gt img.dimg,
+#anom-preview .st.goal .gt img.dimg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); flex: none; object-fit: contain; }
+.sheet.wardrobe .item.set .src, #anom-preview .src {
+  display: block; font: 800 calc(var(--u) * 8) / 1.2 system-ui, sans-serif; color: #6B6585; white-space: normal; letter-spacing: .01em;
+}
+.sheet.wardrobe .item.set.trail.drop .por.tr img { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow(0 1px 0 rgba(0,0,0,.25)); }
+.lb-home .lz-ch .lzi img { width: 84%; height: 84%; object-fit: contain; }
+.sheet .act .ki { width: calc(var(--u) * 16); height: calc(var(--u) * 16); vertical-align: middle; }
+
+/* ---------- Santuario limpio · Perfil de Pintor ---------- */
+#lobby .beta-lobby.off-home { display: none !important; }   /* @usuario + Bóveda ahora viven en el Perfil */
+.lb-top .lv { cursor: pointer; }
+.lb-top .lv .pfi {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1);
+  margin-left: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 4); border-radius: calc(var(--u) * 8);
+  background: #F1EAFF; border: calc(var(--u) * 2) solid var(--out);
+}
+.lb-top .lv .pfi .ki { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+.lb-top .lv .pfi small { font: 900 calc(var(--u) * 6.5) / 1 system-ui, sans-serif; letter-spacing: .06em; color: #9B5DE5; }
+.lb-top .lv:active { transform: translateY(calc(var(--u) * 2)); }
+.lb-top .fbk {
+  flex: none; width: calc(var(--u) * 30); height: calc(var(--u) * 30); border-radius: 50%; padding: 0;
+  background: #FFF3C4; display: grid; place-items: center;
+}
+.lb-top .fbk .ki { width: 62%; height: 62%; }
+/* Maestría compacta abajo a la izquierda, sin invadir el pedestal */
+.lb-goal { width: calc(var(--u) * 200); padding: calc(var(--u) * 5) calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 8); }
+.lb-goal { width: calc(var(--u) * 186); left: calc(var(--sal) + var(--u) * 88); bottom: calc(var(--sab) + var(--u) * 8); }
+.lb-goal b { font-size: calc(var(--u) * 9.5); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.lb-goal .gi span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.lb-goal .go { padding: calc(var(--u) * 7) calc(var(--u) * 8); }

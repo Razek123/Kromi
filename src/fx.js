@@ -8,6 +8,8 @@ import { sparklePath, OUT } from './render/toon.js';
 
 // kind: 0 = gota con contorno, 1 = destello (+), 2 = anillo de impacto, 3 = puff blanco,
 //       4 = punto de luz suave sin contorno (halo + núcleo; partículas ambientales de los aspectos míticos)
+//       5 = trazo de grafito/tinta orientado a su velocidad (líneas de boceto, líneas de velocidad de cómic)
+//       6 = mota de papel (cuadradito crema con contorno #232136) · Fundadores (aspectFx.js)
 const parts = new Pool(LIMITS.particles, () => ({
   x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 2, color: '#ffffff', drag: 4, grav: 0, kind: 0, rot: 0,
 }));
@@ -89,6 +91,19 @@ export function drawParticles(ctx) {
       ctx.globalAlpha = a * 0.95;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.7, 0, TAU); ctx.fill();
       ctx.globalAlpha = 1;
+    } else if (p.kind === 5) {
+      const sp = Math.hypot(p.vx, p.vy), a = sp > 4 ? Math.atan2(p.vy, p.vx) : p.rot;
+      const L = p.size * (0.55 + 0.45 * f), cx = Math.cos(a) * L, cy = Math.sin(a) * L;
+      ctx.globalAlpha = Math.min(1, f * 1.6);
+      ctx.lineCap = 'round'; ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(2.2, p.size * 0.26);
+      ctx.beginPath(); ctx.moveTo(p.x - cx, p.y - cy); ctx.lineTo(p.x + cx, p.y + cy); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (p.kind === 6) {
+      const s = p.size * (0.5 + 0.5 * f);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-s / 2, -s / 2, s, s);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.strokeRect(-s / 2, -s / 2, s, s);
+      ctx.restore();
     } else {
       const r = p.size * (0.4 + 0.6 * f);
       ctx.fillStyle = p.color;

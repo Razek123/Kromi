@@ -285,7 +285,7 @@ function bossDropLine(panel, d) {
   if (!d) return;
   const { D } = d, full = d.total >= D.goal;
   n.style.setProperty('--dc', D.c);
-  n.innerHTML = `${svgIcon(D.icon)}<span><b>+${d.n} ${d.n === 1 ? D.one : D.many}</b><small>${Math.min(d.total, D.goal)} / ${D.goal} · ${full ? 'Estela lista en el Vestidor' : 'Estela exclusiva de ' + D.bossName}</small></span>`;
+  n.innerHTML = `${imgOr(D.img, svgIcon(D.icon), 'dimg')}<span><b>+${d.n} ${d.n === 1 ? D.one : D.many}</b><small>${Math.min(d.total, D.goal)} / ${D.goal} · ${full ? 'Estela lista en el Vestidor' : 'Estela exclusiva de ' + D.bossName}</small></span>`;
 }
 
 // Panel de victoria del calabozo: acceso directo a la tienda o regreso al mapa.

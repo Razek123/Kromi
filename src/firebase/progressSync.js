@@ -5,6 +5,7 @@ import { save } from '../storage.js';
 import { rankPoints } from '../ranks.js';
 import { beta, betaReady, authApi, APP_VERSION } from './betaShared.js';
 import { LOCAL_DEV } from './localDev.js';
+import { publicProfile } from '../profile.js';
 
 const MIN_GAP = 90000;
 let lastAt = 0, busy = false;
@@ -25,6 +26,8 @@ export function progressSnapshot() {
     ajustes: { moveControl: save.settings?.moveControl || 'floating' },
     // Beta · Drops de Jefes (un solo campo: player_progress tiene tope de 40 campos)
     drops: { tinta: save.drops?.tinta ?? 0, prisma: save.drops?.prisma ?? 0, obsidiana: save.drops?.obsidiana ?? 0, reclamados: [...(save.drops?.claimed || [])] },
+    // Beta · Perfil de Pintor: espejo compacto (el documento completo va a users/{uid}/publicProfile/card)
+    perfil: (({ title, banner, level, rank, founder, skin, trail }) => ({ titulo: title, estandarte: banner, nivel: level, rango: rank.n, fundador: founder, aspecto: skin, estela: trail }))(publicProfile()),
     clientVersion: APP_VERSION,
   };
 }
@@ -35,6 +38,10 @@ export async function queueProgressSync(force = false) {
   if (!force && now - lastAt < MIN_GAP) return;
   lastAt = now;
   busy = true;
-  try { await (await authApi()).savePlayerProgress(progressSnapshot()); } catch { /* sin red: se reintenta en la próxima visita */ }
+  try {
+    const api = await authApi();
+    await api.savePlayerProgress(progressSnapshot());
+    await api.savePublicProfile(publicProfile());
+  } catch { /* sin red: se reintenta en la próxima visita */ }
   busy = false;
 }
