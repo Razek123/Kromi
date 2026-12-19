@@ -947,6 +947,13 @@ button#ess { padding: calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 7);
 #worldclear .panel.wide .acts { gap: calc(var(--u) * 10); }
 #worldclear .unlock.hidden { display: none; }
 #victory .xp.hidden, #defeat .extra.hidden { display: none; }
+/* Beta · Drops de Jefes: línea del material en la victoria */
+.boss-drop { display: flex; align-items: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 6); padding: calc(var(--u) * 5) calc(var(--u) * 10); border: calc(var(--u) * 2.5) solid #232136; border-radius: calc(var(--u) * 12); background: color-mix(in srgb, var(--dc, #8E7CE0) 22%, #fff); box-shadow: 0 calc(var(--u) * 3) 0 #232136; }
+.boss-drop.hidden { display: none; }
+.boss-drop .ki { width: calc(var(--u) * 28); height: calc(var(--u) * 28); flex: none; }
+.boss-drop span { display: flex; flex-direction: column; line-height: 1.15; }
+.boss-drop b { font: 900 calc(var(--u) * 14) system-ui, sans-serif; color: #232136; }
+.boss-drop small { font: 700 calc(var(--u) * 10.5) system-ui, sans-serif; color: #4a4468; }
 
 /* Barra del jefe en una sola fila (nombre + barra): deja ver más arena arriba */
 #bossbar .name { font-size: calc(var(--u) * 11.5); flex: none; }

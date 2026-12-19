@@ -1439,3 +1439,19 @@ body.wmap #lobby { visibility: hidden; }
 #worldmap .wm-bg { display: none; }
 #worldmap .wm-map { border-radius: 0; box-shadow: none; }
 #worldmap.wm-pan .wm-scroll { cursor: grab; }
+
+/* Beta · Drops de Jefes: Estelas de Jefe (ícono SVG del material) y teaser bloqueado de Kromi Lienzo Cero */
+.sheet.wardrobe .item.set.trail.drop .por.tr .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set .chip.own.claim { background: #FFE9A8; color: #7A5200; animation: claimPulse 1.1s ease-in-out infinite; }
+@keyframes claimPulse { 50% { transform: scale(1.08); } }
+.sheet.wardrobe .item.set .st.goal .gt .ki { width: calc(var(--u) * 12); height: calc(var(--u) * 12); flex: none; }
+.sheet.wardrobe .item.set.teaser { position: relative; border-color: #C9A13B; background: linear-gradient(135deg, #FFF8E4, #EFE9FF); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por { background: radial-gradient(circle at 50% 42%, #FFFFFF, #E9E4FF 60%, #CFC6F2); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por img { filter: grayscale(.35) brightness(.92); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set.teaser .lockstar { position: absolute; left: min(calc(var(--u) * 40), 38px); top: min(calc(var(--u) * 40), 38px); width: min(calc(var(--u) * 22), 22px); height: min(calc(var(--u) * 22), 22px); filter: drop-shadow(0 1px 0 #232136); pointer-events: none; }
+.sheet.wardrobe .item.set.teaser .lockstar .ki { width: 100%; height: 100%; }
+.sheet.wardrobe .item.set.teaser .pill { white-space: normal; line-height: 1.2; color: #7A5A12; }
+.sheet.wardrobe .item.set.teaser .chip.lock { background: #F6E7B8; }
+.sheet.wardrobe .item.set.teaser .chip.lock .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set.teaser.no { animation: shake .35s ease; }

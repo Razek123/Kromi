@@ -15,6 +15,10 @@ const STYLE = {
   neon_crystal: { w: 10, glow: '#FF5E7E', col: ['#4CD4FF', '#FF5E7E'], core: '#FFFFFF', part: 'shard', pc: ['#4CD4FF', '#FF5E7E', '#FFFFFF'], life: 0.26 },
   cosmic_galaxy: { w: 16, glow: '#7B5CFF', col: ['#3B2D8F', '#6A45D8'], core: '#C9B8FF', part: 'micro', pc: ['#FFFFFF', '#B9E6FF', '#FFD23F'], life: 0.36 },
   arkaden_prism: { w: 14, glow: '#FFD23F', col: RAINBOW, core: '#FFFFFF', part: 'obsidian', pc: ['#232136', '#FFD23F', '#FFFFFF'], life: 0.32, rainbow: true },
+  // Beta · Estelas de Jefe (Drops)
+  tinta_pura: { w: 13, glow: '#6C5CE7', col: ['#2E2A6B', '#4A3FA8'], core: '#B9B0FF', part: 'micro', pc: ['#232136', '#4A3FA8', '#B9B0FF'], life: 0.3 },
+  prisma_reina: { w: 11, glow: '#B79CFF', col: ['#8E7CE0', '#4CD4FF'], core: '#FFFFFF', part: 'shard', pc: ['#B79CFF', '#4CD4FF', '#FFFFFF'], life: 0.28 },
+  obsidiana_lord: { w: 14, glow: '#FFB82E', col: ['#232136', '#3A3550'], core: '#FFD23F', part: 'obsidian', pc: ['#232136', '#FFB82E', '#FFFFFF'], life: 0.32 },
 };
 // Paleta de la estela (sellos de pintura del Dash en player.js); null = arcoíris de siempre
 export const trailColors = (id) => (STYLE[id] ? STYLE[id].pc.concat(STYLE[id].col) : null);

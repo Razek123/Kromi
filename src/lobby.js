@@ -18,6 +18,8 @@ import { levelInfo, msToMidnight } from './progress.js';
 import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
 import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
 import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
+import { dropByTrail, LIENZO } from './data/bossDrops.js';
+import { dropCount, dropReady, dropLabel, claimBossReward } from './bossDrops.js';
 import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
 import { mythicAmbient } from './aspectFx.js';
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
@@ -466,11 +468,14 @@ function renderWardrobe() {
       const R = RARITY[r];
       html += `<div class="rh" style="--c:${R.c}"><b>${r === 'mythic' ? 'MÍTICO · LEGENDARIO' : R.name}</b><i></i></div>` + list.map(setCard).join('');
     }
+    html += lienzoCard();   // Beta: teaser bloqueado de la v1.0 (solo visual)
   } else {
     html = `<div class="rh" style="--c:#4CD4FF"><b>ESTELAS DE LUZ</b><i></i></div><p class="wnote">Combina cualquier Estela con cualquier Aspecto. Se luce al correr y estalla al hacer Dash.</p>` + TRAILS.map(trailCard).join('');
   }
   grid.innerHTML = html;
-  for (const b of grid.querySelectorAll('.item')) b.onclick = () => selectItem(b.dataset.id);
+  for (const b of grid.querySelectorAll('.item:not(.teaser)')) b.onclick = () => selectItem(b.dataset.id);
+  const tz = grid.querySelector('.item.teaser');
+  if (tz) tz.onclick = () => { sfxDeny(); tz.classList.remove('no'); void tz.offsetWidth; tz.classList.add('no'); showToast('@lock ' + LIENZO.name.toUpperCase(), LIENZO.label, 3.4); };
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
@@ -497,18 +502,37 @@ function setCard(C) {
   const rr = RARITY[C.rarity] || RARITY.common;
   return `<button class="item set candy r-${C.rarity} ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk && !g ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}" style="--rc:${rr.c}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span>${chip}</button>`;
 }
+// Beta · Teaser de Kromi Lienzo Cero: tarjeta fija bloqueada (no es un Aspecto: no se selecciona, no se
+// prueba en el pedestal y no tiene botón de acción). Barra fija en 0 / 5 Sellos del Lienzo.
+function lienzoCard() {
+  const Z = LIENZO;
+  const pic = `<span class="por teaser-por">${imgOr(Z.img, svgIcon('seal'))}</span>`;
+  return `<div class="rh" style="--c:#C9A13B"><b>JEFE SECRETO · v1.0</b><i></i></div>`
+    + `<button class="item set teaser candy lk" type="button" data-id="${Z.id}" style="--rc:#C9A13B">${pic}<span class="lockstar">${svgIcon('lockStar')}</span>`
+    + `<span class="info"><span class="nm">${Z.name}</span><span class="pill">${Z.label}</span>`
+    + `<span class="st goal"><span class="gt">${svgIcon('seal')}${Z.seals} / ${Z.goal} ${Z.unit}</span><i style="--f:0"></i></span></span>`
+    + `<span class="chip lock">${svgIcon('lockStar')}</span></button>`;
+}
+// Beta · Drops de Jefes: estado de una Estela de Jefe aún no reclamada
+function dropTrailState(D) {
+  if (dropReady(D)) return { st: `<span class="st own">${D.goal} / ${D.goal} ${D.many} · ¡RECLÁMALA!</span>`, chip: '<span class="chip own claim">RECLAMAR</span>' };
+  const n = dropCount(D);
+  return { st: `<span class="st goal"><span class="gt">${svgIcon(D.icon)}${dropLabel(D)}</span><i style="--f:${Math.min(1, n / D.goal).toFixed(3)}"></i></span>`, chip: `<span class="chip lock">${SVG.lock}</span>` };
+}
 // Tarjeta de Estela de Luz: ícono, nombre, descripción y estado
 function trailCard(T) {
-  const own = owned('trail', T.id), eq = equipped('trail', T.id);
+  const own = owned('trail', T.id), eq = equipped('trail', T.id), D = dropByTrail(T.id);
   let st, chip;
   if (eq) { st = '<span class="st eq">EQUIPADA · TOCA PARA QUITAR</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
   else if (own) { st = '<span class="st own">TUYA · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else if (D) ({ st, chip } = dropTrailState(D));
   else {
     st = `<span class="st season">${lockHint('trail', T.id).toUpperCase()}${T.pack ? ' · O PAQUETE DE BIENVENIDA' : ''}</span>`;
     chip = `<span class="chip lock">${SVG.lock}</span>`;
   }
   const isNew = L.freshT.includes(T.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  return `<button class="item set trail candy ${L.sel.trail === T.id ? 'sel' : ''} ${own ? 'own' : 'lk sn'}" type="button" data-id="${T.id}" style="--rc:${T.c}"><span class="por tr">${imgOr(trailIcon(T.id), '✦')}</span>${isNew}<span class="info"><span class="nm">${T.name}</span><span class="pill">${T.desc}</span>${st}</span>${chip}</button>`;
+  const ico = D ? svgIcon(D.icon) : imgOr(trailIcon(T.id), '✦');
+  return `<button class="item set trail candy ${D ? 'drop' : ''} ${L.sel.trail === T.id ? 'sel' : ''} ${own ? 'own' : 'lk sn'}" type="button" data-id="${T.id}" style="--rc:${T.c}"><span class="por tr">${ico}</span>${isNew}<span class="info"><span class="nm">${T.name}</span><span class="pill">${T.desc}</span>${st}</span>${chip}</button>`;
 }
 
 function selectItem(id) {
@@ -532,6 +556,11 @@ function paintAction() {
     span.textContent = kind === 'trail' ? 'QUITAR ESTELA' : 'EQUIPADO';
     btn.classList.add(kind === 'trail' ? 'equip' : 'done');
   } else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
+  else if (kind === 'trail' && dropByTrail(id)) {   // Beta · Estela de Jefe: reclamo o progreso
+    const D = dropByTrail(id);
+    if (dropReady(D)) { span.textContent = 'RECLAMAR ESTELA'; btn.classList.add('equip'); }
+    else { span.textContent = dropLabel(D).toUpperCase(); btn.classList.add('lk'); }
+  }
   else if (kind === 'set' && gemPrice('set', id)) {
     const g = gemPrice('set', id);
     span.innerHTML = L.sure === id ? `¿COMPRAR? TOCA DE NUEVO · ${GEM_IMG} ${g}` : `COMPRAR ${GEM_IMG} ${g}`;
@@ -560,6 +589,17 @@ function wardrobeAction() {
   if (!id) return;
   const deny = () => { sfxDeny(); btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); };
   if (kind === 'trail') {
+    const D = dropByTrail(id);
+    if (!owned('trail', id) && D) {   // Beta · Drops de Jefes: reclamo único al llegar a la meta
+      if (claimBossReward(D.boss) !== 'ok') { deny(); showToast('@lock ' + trailById(id).name.toUpperCase(), `${dropLabel(D)} · ${D.bossName} suelta ${D.many} al caer (más con ★★ y ★★★)`, 2.8); return; }
+      equip('trail', id);
+      setPreview('trail', null);
+      L.freshT = L.freshT.filter((t) => t !== id);
+      sfxFanfare(true); haptic([15, 30, 15]); hop(true); sparkAround(D.c, 26);
+      showToast('@sparkle ESTELA DE JEFE', `${trailById(id).name} desbloqueada y equipada`, 2.2);
+      renderWardrobe(); refreshLobby();
+      return;
+    }
     if (!owned('trail', id)) { if (seasonLock('trail', id)) { sfxTap(); setTab('season'); } else deny(); return; }
     const on = !equipped('trail', id);
     equip('trail', id);

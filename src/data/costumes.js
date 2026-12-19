@@ -80,6 +80,10 @@ export const TRAILS = [
   { id: 'neon_crystal', name: 'Cristal Neón', desc: 'Fragmentos geométricos cian y rosa', c: '#FF5E7E', season: { lv: 14, lane: 'prem' } },
   { id: 'cosmic_galaxy', name: 'Galaxia Cósmica', desc: 'Neblina índigo-violeta con micro-estrellas', c: '#7B5CFF', season: { lv: 20, lane: 'prem' } },
   { id: 'arkaden_prism', name: 'Prisma Arkaden', desc: 'Arcoíris líquido bordeado en oro', c: '#FFD23F', season: { lv: 25, lane: 'prem' } },
+  // Beta · Drops de Jefes (data/bossDrops.js): solo se reclaman juntando el material de cada jefe
+  { id: 'tinta_pura', name: 'Tinta Pura', desc: 'Cinta de tinta índigo con gotas que salpican', c: '#4A3FA8', drop: 'tintero' },
+  { id: 'prisma_reina', name: 'Prisma de la Reina', desc: 'Facetas lila y cian con destellos de cristal', c: '#8E7CE0', drop: 'reina' },
+  { id: 'obsidiana_lord', name: 'Obsidiana Monocroma', desc: 'Humo negro con esquirlas y vetas de oro', c: '#FFB82E', drop: 'lord' },
 ];
 export const TRAIL_IDS = TRAILS.map((t) => t.id);
 export const trailIcon = (id) => `ui-icons/trail_${id}.webp`;

@@ -23,6 +23,8 @@ export function progressSnapshot() {
     nivelXp: save.xp | 0,
     companero: save.companion || '',
     ajustes: { moveControl: save.settings?.moveControl || 'floating' },
+    // Beta · Drops de Jefes (un solo campo: player_progress tiene tope de 40 campos)
+    drops: { tinta: save.drops?.tinta ?? 0, prisma: save.drops?.prisma ?? 0, obsidiana: save.drops?.obsidiana ?? 0, reclamados: [...(save.drops?.claimed || [])] },
     clientVersion: APP_VERSION,
   };
 }

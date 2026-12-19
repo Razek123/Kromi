@@ -3,6 +3,7 @@
 // Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
 // Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
 import { COSTUMES, LEGACY_HAT, TRAIL_IDS } from './data/costumes.js';
+import { BOSS_DROPS, dropByTrail } from './data/bossDrops.js';
 
 const KEY = 'kromi_save_v1';
 // Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
@@ -48,6 +49,8 @@ const defaults = () => ({
   unlockedSkins: [],   // Aspectos de Fundador desbloqueados: 'skin_proto' (vincular correo) · 'skin_prisma01' (Lord Monocromo)
   founderLink: null,   // { username, email, at } cuando la cuenta quedó vinculada a un correo real
   founderSynced: [],
+  // Beta · Drops de Jefes (bossDrops.js): material juntado por jefe y Estelas ya reclamadas ('tintero' | 'reina' | 'lord')
+  drops: { tinta: 0, prisma: 0, obsidiana: 0, claimed: [] },
   founderCloudPending: false,   // vinculado con Auth, pero la Bóveda de la nube aún no se pudo escribir (se reintenta)   // skinsEarned ya escritos en founder_rewards/{username_lower}
   betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
@@ -169,6 +172,15 @@ export function loadSave() {
   save.cos.trails = strs(c.trails).filter((id) => TRAIL_IDS.includes(id));
   save.cos.trail = typeof c.trail === 'string' && save.cos.trails.includes(c.trail) ? c.trail : '';
   save.cos.freshTrails = strs(c.freshTrails).filter((id) => TRAIL_IDS.includes(id));
+  // Beta · Drops de Jefes: guardados viejos sin el objeto arrancan en 0 (?? 0). Las Estelas de Jefe solo
+  // existen si se reclamaron con sus drops.
+  const dr = raw.drops && typeof raw.drops === 'object' ? raw.drops : {};
+  save.drops = { claimed: strs(dr.claimed).filter((b) => BOSS_DROPS.some((D) => D.boss === b)) };
+  for (const D of BOSS_DROPS) save.drops[D.key] = int(dr[D.key] ?? 0, 0, 9999);
+  const dropOk = (id) => { const D = dropByTrail(id); return !D || save.drops.claimed.includes(D.boss); };
+  save.cos.trails = save.cos.trails.filter(dropOk);
+  save.cos.freshTrails = save.cos.freshTrails.filter(dropOk);
+  if (!save.cos.trails.includes(save.cos.trail)) save.cos.trail = '';
   if (firstTrails && raw.vanity?.trail === true && !save.cos.trails.includes('arkaden_prism')) { save.cos.trails.push('arkaden_prism'); save.cos.trail = 'arkaden_prism'; }
   if (save.cos.colors.includes('forja_solar') && !save.cos.sets.includes('obsidiana_forja')) save.cos.sets.push('obsidiana_forja');
   save.kills = {};

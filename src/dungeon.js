@@ -55,6 +55,7 @@ import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS } from './data/routes.js';
 import { setDifficulty } from './difficulty.js';
 import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } from './mastery.js';
+import { awardBossDrop } from './bossDrops.js';
 import { checkUnlocks, showCard } from './unlocks.js';
 import { unlockGuide } from './unlockGuide.js';
 import { CARD_IMG, EPILOGUE_TRUE } from './assets.js';
@@ -513,6 +514,7 @@ function victory() {
 // Maestría: estrella nueva al vencer al jefe del mundo con el nivel elegido (tarjeta en el cierre)
 function masteryStar(mode) {
   const lvl = dungeon.mastery?.lvl || 1, got = masteryWin(mode, lvl);
+  dungeon.newDrop = awardBossDrop(mode, lvl);   // Beta · Drops de Jefes: material según ★ (panel de victoria)
   if (got) dungeon.newStar = { world: MASTERY_WORLDS[dungeon.mastery.world].name, stars: MASTERY_LV[got].stars, next: got < 3 ? MASTERY_LV[got + 1] : got === 3 && save.monocromo ? MASTERY_LV[4] : null };
 }
 
@@ -888,6 +890,7 @@ function cleared() {
   const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
   const winTitle = dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
+  labels.drop = dungeon.newDrop; dungeon.newDrop = null;
   if (dungeon.bossFight) {
     player.canDash = true;
     if (dungeon.firstBoss) {

@@ -212,6 +212,7 @@ function buildOverlays() {
         <div class="title toon-text">¡GRIETA PURIFICADA!</div>
         <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
         <div class="xp">+<b>0</b> XP de Pintor</div>
+        <div class="boss-drop hidden"></div>
       </div>
       <div class="acts">
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
@@ -231,6 +232,7 @@ function buildOverlays() {
       <div class="kick">MUNDO 1 · COMPLETADO</div>
       <div class="title toon-text">¡PRADERA PRISMA<br>PURIFICADA!</div>
       <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>+<b class="got">0</b> Esencia · Total <b class="tot">0</b></span></div>
+      <div class="boss-drop hidden"></div>
       </div>
       <div class="acts">
       <div class="unlock"><span class="ico">${imgOr(REAC_IMG.solar, svgIcon('sun'))}</span><span><b>¡REACCIÓN SOLAR + PARRY!</b><br>Rojo + Oro · y el Dash traga la tinta enemiga</span></div>
@@ -274,6 +276,17 @@ export function showDefeat(essence, onRetry, onMap, retryLabel = 'REINTENTAR CAL
   shareBtn(el.defeat, o.share);
 }
 
+// Beta · Drops de Jefes: «+2 Gotas de Tinta Pura · 5 / 8» en el panel de victoria (d = awardBossDrop() o null)
+function bossDropLine(panel, d) {
+  const n = panel.querySelector('.boss-drop');
+  if (!n) return;
+  n.classList.toggle('hidden', !d);
+  if (!d) return;
+  const { D } = d, full = d.total >= D.goal;
+  n.style.setProperty('--dc', D.c);
+  n.innerHTML = `${svgIcon(D.icon)}<span><b>+${d.n} ${d.n === 1 ? D.one : D.many}</b><small>${Math.min(d.total, D.goal)} / ${D.goal} · ${full ? 'Estela lista en el Vestidor' : 'Estela exclusiva de ' + D.bossName}</small></span>`;
+}
+
 // Panel de victoria del calabozo: acceso directo a la tienda o regreso al mapa.
 // o (opcional): { title, shop, map, xp } — textos de los modos del Santuario
 export function showVictory(got, total, onShop, onMap, o = {}) {
@@ -285,6 +298,7 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
   const xp = el.victory.querySelector('.xp');
   xp.classList.toggle('hidden', !o.xp);
   xp.querySelector('b').textContent = o.xp || 0;
+  bossDropLine(el.victory, o.drop);
   el.victory.classList.remove('hidden');
   let done = false;
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
@@ -311,6 +325,7 @@ export function showWorldClear(got, total, onMap, onShop, o = {}) {
   if (o.crown && o.crownSrc) W.querySelector('.crown .hat').style.backgroundImage = `url("${o.crownSrc}")`;
   W.querySelector('.got').textContent = got;
   W.querySelector('.tot').textContent = total;
+  bossDropLine(W, o.drop);
   W.classList.remove('hidden');
   let done = false;
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); W.classList.add('hidden'); fn(); };
