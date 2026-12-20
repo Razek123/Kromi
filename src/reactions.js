@@ -12,7 +12,7 @@
 import { cosPerk } from './customization.js';
 import { COLORS, OUTLINE_W, PIGMENT_KEYS } from './config.js';
 import { pas } from './passives.js';
-import { mods } from './blessings.js';
+import { mods, countReaction, reactSpec, REACT_EVO } from './blessings.js';
 import { TAU, rand, clamp } from './utils/math.js';
 import { enemies, damageEnemy, setDamageHooks, enemyTop } from './enemies.js';
 import { burst, sparkles, splash, haptic, hitStop } from './fx.js';
@@ -141,7 +141,11 @@ function trigger(kind, t) {
   haptic([15, 20, 25]);
   // Alquimia, Lavanda Cósmica, Ruta Alquimia, Campeón Arkaden, Mago Prisma · Parte 3: Maestría (Nv. 2–3) y Espíritu Prisma
   const lvl = masteryLevel(kind);
-  const dm = dmgMul(kind) * pas.reactMul() * mods.react * cosPerk.reactDmg() * masteryDmg(kind) * reactBoost(), rm = radMul(kind) * cosPerk.reactRad() * masteryRad(kind);
+  // Evolución de Reacciones por uso: al llegar a 10 y 25 detonaciones entran cartas de especialización
+  const uses = countReaction(kind);
+  if (uses === REACT_EVO.at1 || uses === REACT_EVO.at2) floatText(x, enemyTop(t) - 60, uses === REACT_EVO.at1 ? '¡ESPECIALIZACIÓN LISTA!' : '¡MAESTRÍA DOBLE LISTA!', '#FFFFFF', R.edge);
+  const dm = dmgMul(kind) * pas.reactMul() * mods.react * cosPerk.reactDmg() * masteryDmg(kind) * reactBoost() * reactSpec.dmg(kind),
+    rm = radMul(kind) * cosPerk.reactRad() * masteryRad(kind) * reactSpec.rad(kind);
   if (kind !== 'storm' && kind !== 'steam' && kind !== 'solar') triggerW2(kind, t, dm, rm);
   else if (kind === 'storm') {
     // Rayo que salta al vecino más cercano no golpeado (hasta 3 saltos)
@@ -181,7 +185,7 @@ function trigger(kind, t) {
     addShake(0.5); hitStop(0.045, 0.2);
   } else {
     const p = slot(pools);
-    Object.assign(p, { on: true, x, y: y + t.r * 0.5, t: 0, tick: 0, seed: rand(0, TAU), R: SOLAR.r * rm, dps: SOLAR.dps * dm });
+    Object.assign(p, { on: true, x, y: y + t.r * 0.5, t: 0, tick: 0, seed: rand(0, TAU), R: SOLAR.r * rm, dps: SOLAR.dps * dm, life: SOLAR.life * reactSpec.dur(kind) });
     burst(x, y, COLORS.gold, 16, 300, { size: 5, life: 0.55, up: 80 });
     burst(x, y, COLORS.red, 8, 240, { size: 4, life: 0.45 });
     sparkles(x, y, 5, 240);
@@ -189,7 +193,7 @@ function trigger(kind, t) {
   }
   // Mundo 3: la Alquimia rompe el escudo del Escudero/Centinela y el Robo de Paleta de Lord Monocromo
   if (t.type === 'lord_monocromo') lordReaction(kind, t); else if (t.T?.w3) w3Reaction(kind, t);
-  postureReaction(x, y, lvl);              // Barra de Postura de los Jefes (más con Nv. 2–3)
+  postureReaction(x, y, Math.min(3, lvl + reactSpec.guard(kind)));   // Barra de Postura (Impacto: +1 nivel) de los Jefes (más con Nv. 2–3)
   if (lvl >= 3) { masteryBonus(kind, t, x, y, dm); hitStop(0.055, 0.12); }   // ADN Kromi: micro-pausa de impacto (55 ms) al detonar Nv. 3
   onReaction?.(kind, t);
 }
@@ -252,7 +256,7 @@ export function updateReactions(dt) {
   for (const p of pools) {
     if (!p.on) continue;
     p.t += dt;
-    if (p.t >= SOLAR.life) { p.on = false; continue; }
+    if (p.t >= (p.life || SOLAR.life)) { p.on = false; continue; }
     p.tick -= dt;
     if (p.tick <= 0) {
       p.tick = SOLAR.tick;
@@ -275,7 +279,7 @@ export function drawReactionGround(ctx, time) {
   drawW2Ground(ctx, time);
   for (const p of pools) {
     if (!p.on) continue;
-    const a = Math.min(1, p.t * 6, (SOLAR.life - p.t) * 2), r = p.R * (0.6 + 0.4 * Math.min(1, p.t * 5));
+    const a = Math.min(1, p.t * 6, ((p.life || SOLAR.life) - p.t) * 2), r = p.R * (0.6 + 0.4 * Math.min(1, p.t * 5));
     const wob = 1 + 0.05 * Math.sin(time * 9 + p.seed);
     ctx.globalAlpha = a;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, r * wob, r * 0.55 / wob, 0, 0, TAU);

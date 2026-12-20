@@ -210,6 +210,17 @@ export async function savePlayerProgress(snapshot) {
   } catch { return false; }
 }
 
+// Beta · Perfil de Pintor: ficha pública para el futuro Ranking (profile.js › publicProfile()).
+// users/{uid}/publicProfile/card — requiere la regla nueva de firestore.rules (publicación manual).
+export async function savePublicProfile(card) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return false;
+  try {
+    await setDoc(doc(getDb(), 'users', user.uid, 'publicProfile', 'card'), { ...card, uid: user.uid, appVersion: APP_VERSION, updatedAt: serverTimestamp() });
+    return true;
+  } catch { return false; }   // reglas aún sin publicar o sin red: el espejo «perfil» de player_progress sigue funcionando
+}
+
 export async function loadPlayerProgress() {
   const user = getFirebaseAuth().currentUser;
   if (!user) return null;
@@ -341,6 +352,7 @@ export async function deleteAccount(password) {
     await gone(doc(db, 'usernames', h));
   }
   await gone(doc(db, 'player_progress', uid), false);
+  await gone(doc(db, 'users', uid, 'publicProfile', 'card'), false);
   await gone(doc(db, 'founder_rewards', uid), false);
   await gone(doc(db, 'users', uid), false);
   try { await deleteUser(user); } catch (e) {

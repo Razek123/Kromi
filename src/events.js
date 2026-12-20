@@ -2,6 +2,7 @@
 // Kromi camina hasta el que prefiera; el otro se apaga. Pares y textos en data/rooms.js.
 //   Fuente Arcoíris (cura 60 %)       vs  Yunque Prisma (+1 nivel a una carta equipada)
 //   Recarga Total (Rayo listo)         vs  Cofre Maldito (carta Prismática garantizada… y 2 Brutos)
+import { diff } from './difficulty.js';
 import { REST_PAIRS, REST_EVENTS, REST } from './data/rooms.js';
 import { OUTLINE_W, RAINBOW } from './config.js';
 import { TAU } from './utils/math.js';
@@ -62,7 +63,7 @@ export function resolveRest(id) {
   burst(a.x, a.y - 60, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.45 });
   haptic([20, 30, 50]);
   if (id === 'fountain') {
-    const heal = Math.round(player.maxHp * E.heal);
+    const heal = Math.round(player.maxHp * E.heal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + heal);
     burst(player.x, player.y - player.r, '#4AE3B5', 14, 220, { size: 5, up: 90 });
     shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
@@ -70,7 +71,7 @@ export function resolveRest(id) {
     return {};
   }
   if (id === 'prism_heal') {   // Prisma Perdido: curación segura
-    const heal = Math.round(player.maxHp * E.heal);
+    const heal = Math.round(player.maxHp * E.heal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + heal);
     burst(player.x, player.y - player.r, '#7FE3FF', 16, 240, { size: 5, up: 90 });
     shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#3CC8F4');
@@ -92,10 +93,10 @@ export function resolveRest(id) {
     shoutText(player.x, top, `−${cost} VIDA MÁX.`, '#FFFFFF', '#C27A10');
     burst(player.x, player.y - player.r, '#161426', 18, 260, { size: 5.5 });
     burst(player.x, player.y - player.r, '#FFB82E', 10, 240, { size: 4.5 });
-    let cards = rollCards(2, { minRarity: 'prism' }).filter((c) => rarityOf(c.id) === 'prism');
-    if (!cards.length) cards = rollCards(3, { minRarity: 'epic' });
+    let cards = rollCards(2, { minRarity: 'epic' }).filter((c) => rarityOf(c.id) === 'epic');
+    if (!cards.length) cards = rollCards(3, { minRarity: 'rare' });
     addShake(0.4); sfxChest();
-    return { offer: cards, roll: { minRarity: 'prism' } };
+    return { offer: cards, roll: { minRarity: 'epic' } };
   }
   // v1.0 Campaña Parte 2 · Sala de Forja
   if (id === 'forge_hp') {
@@ -106,7 +107,7 @@ export function resolveRest(id) {
     return {};
   }
   if (id === 'forge_heal') {
-    const heal = Math.round(player.maxHp * DOOR_REWARD.forgeHeal);
+    const heal = Math.round(player.maxHp * DOOR_REWARD.forgeHeal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + heal);
     burst(player.x, player.y - player.r, '#4AE3B5', 14, 220, { size: 5, up: 90 });
     shoutText(player.x, top, `+${heal} PV`, '#FFFFFF', '#2FBF93');
@@ -147,11 +148,11 @@ export function resolveRest(id) {
     return { perks: true, card: card.id };
   }
   // Cofre Maldito: carta Prismática garantizada (si ya están al máximo, Épica) y despiertan los Brutos
-  let cards = rollCards(2, { minRarity: 'prism' }).filter((c) => rarityOf(c.id) === 'prism');
-  if (!cards.length) cards = rollCards(3, { minRarity: 'epic' });
+  let cards = rollCards(2, { minRarity: 'epic' }).filter((c) => rarityOf(c.id) === 'epic');
+  if (!cards.length) cards = rollCards(3, { minRarity: 'rare' });
   addShake(0.45);
   sfxChest(); sfxRoar();
-  return { offer: cards, roll: { minRarity: 'prism' }, brutes: E.brutes };
+  return { offer: cards, roll: { minRarity: 'epic' }, brutes: E.brutes };
 }
 
 // ---------- Dibujo ----------

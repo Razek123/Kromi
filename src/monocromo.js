@@ -125,7 +125,7 @@ export function updateLord(e, dt, pl) {
   const speed = (e.phase === 3 ? A.speed3 : e.phase === 2 ? A.speed2 : T.speed) * slowK;
   const frac = e.hp / e.max;
   let tx = 0, ty = 0;
-  const busy = e.bs !== 'walk';
+  const busy = e.bs === 'hammerAir' || e.bs === 'collapse' || e.bs === 'roar';   // el muro de fase dispara al instante salvo en el aire
   // Cambios de fase (nunca en medio del salto ni del Colapso)
   if (e.phase === 1 && frac <= A.p2 && !busy) phaseShift(e, 2, pl);
   else if (e.phase === 2 && frac <= A.p3 && !busy) { phaseShift(e, 3, pl); if (e.theft) breakTheft(e, false); }

@@ -21,9 +21,9 @@ import { cutVacuum } from './boss.js';
 
 const GOLD = '#FFB82E', GOLD_L = '#FFE08A';
 // Postura máxima por jefe (Tintero +35 % tras las pruebas de beta: ya no cae en 2–3 rupturas rápidas)
-export const PST_MAX = { tintero: 135, reina: 120, lord_monocromo: 140, lienzo_cero: 165 };
-// Anti-abuso por jefe (Lienzo Cero: tope de daño aturdido 22 % y +30 % de Postura máx. tras cada ruptura)
-const STUN_CAP = { lienzo_cero: 0.22 }, GROW = { lienzo_cero: [0.30, 2.5] };
+export const PST_MAX = { tintero: 135, reina: 120, lord_monocromo: 140 };   // Lienzo Cero no usa Postura: Coraza de Pigmento propia
+// Anti-abuso por jefe (tope de daño aturdido y crecimiento de la Postura tras cada ruptura): valores por defecto en PST
+const STUN_CAP = {}, GROW = {};
 const LONG_STATES = new Set(['intro', 'roar', 'collapse', 'phase', 'transition', 'slamAir']);
 export const PST = {
   stun: 3, crit: 1.45, idle: 2.6, regen: 4,
@@ -140,7 +140,7 @@ const orbs = Array.from({ length: 4 }, () => ({ on: false, x: 0, y: 0, e: null, 
 function bossNear(x, y) {
   let best = null, bd = 1e12;
   for (const e of enemies) {
-    if (!e.alive || !e.pstMax) continue;
+    if (!e.alive || !(e.pstMax || e.lz)) continue;   // Lienzo Cero: sin Postura, pero el parry vuelve a él
     const d = (e.x - x) ** 2 + (e.y - y) ** 2;
     if (d < bd) { bd = d; best = e; }
   }
@@ -176,7 +176,7 @@ export function updatePosture(dt) {
     if (d <= sp + e.r * 0.4) {
       o.on = false;
       postureHit(e, o.pst || e.pstMax * (o.gold ? PST.parryGold : PST.parryInk));
-      damageEnemy(e, o.dmg || (o.gold ? 40 : 15), dx / d, dy / d, { color: o.prism ? '#BDEFFF' : GOLD, numColor: o.prism ? '#E6F8FF' : GOLD_L, noPst: true });
+      damageEnemy(e, o.dmg || (o.gold ? 40 : 15), dx / d, dy / d, { color: o.prism ? '#BDEFFF' : GOLD, numColor: o.prism ? '#E6F8FF' : GOLD_L, noPst: true, parry: o.gold });
       o.prism = false;
       if (e.type === 'reina') queenParried(e);
       burst(tx, ty, GOLD, o.gold ? 18 : 8, 320, { size: 5, life: 0.5 });

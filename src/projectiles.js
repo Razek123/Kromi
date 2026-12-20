@@ -231,7 +231,11 @@ export function updateProjectiles(dt) {
     }
     let dead = false;
     const W = area.wall;
-    if (deflect && !p.refl && deflect(p)) p.refl = true;   // rebote en un Espejo de la Reina
+    if (deflect && !p.refl) {   // Reina: rebote en un Espejo · 'kill' = la gota se rompe contra un Pilar Espejo
+      const r = deflect(p);
+      if (r === 'kill') { pool.kill(i); continue; }
+      if (r) p.refl = true;
+    }
     cleanInkAt(p.x, p.y + 12, p.r + 6);   // disparar sobre un charco de tinta lo limpia
     const pz = puzzleAt(p.x, p.y + 10, p.r);
     if (pz) { // obstáculo de puzle: solo cuenta el color correcto
@@ -249,6 +253,7 @@ export function updateProjectiles(dt) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
       else if (p.type === 'emerald') dropAcid(p.x, p.y + 12);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
+      shotLand?.(p.x, p.y + 10, p.color);
       dead = true;
     } else {
       for (const t of targets) {
@@ -350,6 +355,9 @@ export function eraseInkNear(x, y, R) {
 // Espejos de la Reina (queen.js): rebotan los disparos básicos de Kromi. fn(p) → true si lo desvió.
 let deflect = null;
 export function setShotDeflect(fn) { deflect = fn; }
+// Lienzo Cero (bosses/lienzoCero.js): una gota que cae al suelo deja «pintura fresca» durante el Borrado Masivo
+let shotLand = null;
+export function setShotLand(fn) { shotLand = fn; }
 
 function inkSplat(b) {
   if (b.kind >= 2) { burst(b.x, b.y, b.kind === 3 ? '#3A2F5C' : AMBER, 8, 170, { size: 3.5, life: 0.3 }); return; }
@@ -449,7 +457,7 @@ function drawShard(ctx, b) {
 // ---------- Rayo Arcoíris ----------
 // Vórtice Prisma: el Rayo crece y lo rodea una espiral de 3 brazos que daña alrededor de Kromi
 const VORTEX = { len: 1.4, R: 165, dps: 34, arms: 3 };
-export const beam = { vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, reach: TUNING.beamLen, blocked: false, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
+export const beam = { id: 0, vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, reach: TUNING.beamLen, blocked: false, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
 
 // v3.8 — Alcance real: el Rayo se corta en el primer muro o en el borde del área (ahí estalla el impacto)
 const REACH_STEP = 12;
@@ -464,7 +472,7 @@ function beamReach(ox, oy, ca, sa, maxL) {
 }
 
 export function startBeam(angle) {
-  beam.active = true;
+  beam.active = true; beam.id++;   // cada activación tiene su propio tope de daño a jefes
   beam.t = beam.dur = player.beamDur;   // Chorro Arcoíris alarga el rayo
   beam.len = TUNING.beamLen * (run.evo_prism_vortex ? VORTEX.len : 1);   // Vórtice Prisma: gran alcance
   beam.vortex = !!run.evo_prism_vortex;

@@ -1440,6 +1440,106 @@ body.wmap #lobby { visibility: hidden; }
 #worldmap .wm-map { border-radius: 0; box-shadow: none; }
 #worldmap.wm-pan .wm-scroll { cursor: grab; }
 
+/* Beta · Drops de Jefes: Estelas de Jefe (ícono SVG del material) y teaser bloqueado de Kromi Lienzo Cero */
+.sheet.wardrobe .item.set.trail.drop .por.tr .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set .chip.own.claim { background: #FFE9A8; color: #7A5200; animation: claimPulse 1.1s ease-in-out infinite; }
+@keyframes claimPulse { 50% { transform: scale(1.08); } }
+.sheet.wardrobe .item.set .st.goal .gt .ki { width: calc(var(--u) * 12); height: calc(var(--u) * 12); flex: none; }
+.sheet.wardrobe .item.set.teaser { position: relative; border-color: #C9A13B; background: linear-gradient(135deg, #FFF8E4, #EFE9FF); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por { background: radial-gradient(circle at 50% 42%, #FFFFFF, #E9E4FF 60%, #CFC6F2); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por img { filter: grayscale(.35) brightness(.92); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set.teaser .lockstar { position: absolute; left: min(calc(var(--u) * 40), 38px); top: min(calc(var(--u) * 40), 38px); width: min(calc(var(--u) * 22), 22px); height: min(calc(var(--u) * 22), 22px); filter: drop-shadow(0 1px 0 #232136); pointer-events: none; }
+.sheet.wardrobe .item.set.teaser .lockstar .ki { width: 100%; height: 100%; }
+.sheet.wardrobe .item.set.teaser .pill { white-space: normal; line-height: 1.2; color: #7A5A12; }
+.sheet.wardrobe .item.set.teaser .chip.lock { background: #F6E7B8; }
+.sheet.wardrobe .item.set.teaser .chip.lock .ki { width: 70%; height: 70%; }
+.sheet.wardrobe .item.set.teaser.no { animation: shake .35s ease; }
+
+/* ---------- Jefe Secreto · Lienzo Cero (Probada Beta): acceso en el Santuario ---------- */
+.lb-home .lz-ch {
+  display: flex; align-items: center; gap: calc(var(--u) * 7); pointer-events: auto; width: 100%;
+  margin-bottom: calc(var(--u) * 8); padding: calc(var(--u) * 5) calc(var(--u) * 10) calc(var(--u) * 5) calc(var(--u) * 6);
+  border: calc(var(--u) * 3) solid #232136 !important; border-radius: calc(var(--u) * 14);
+  background: linear-gradient(135deg, #2A2342, #3E2E5C 65%, #5A4A1E); color: #F4F1FA; text-align: left;
+  box-shadow: 0 calc(var(--u) * 4) 0 #232136 !important; font: inherit;
+}
+.lb-home .lz-ch.hidden { display: none; }
+.lb-home .lz-ch:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * 2) 0 #232136 !important; }
+.lb-home .lz-ch .lzi { width: calc(var(--u) * 26); height: calc(var(--u) * 26); flex: none; display: grid; place-items: center; border-radius: 50%; background: #F4F1FA; border: calc(var(--u) * 2) solid #232136; }
+.lb-home .lz-ch .lzi .ki { width: 78%; height: 78%; }
+.lb-home .lz-ch .lzt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); }
+.lb-home .lz-ch b { font: 900 calc(var(--u) * 10) / 1.1 system-ui, sans-serif; color: #E8C25A; }
+.lb-home .lz-ch small { font: 800 calc(var(--u) * 7.5) / 1 system-ui, sans-serif; color: #C9C3DA; letter-spacing: .06em; }
+.lb-home .lz-ch .chev { width: calc(var(--u) * 12); height: calc(var(--u) * 12); color: #E8C25A; flex: none; }
+
+/* Kromi Anomalía: vistazo bloqueado (tarjeta y vista previa) */
+.sheet.wardrobe .item.set.teaser .por.teaser-por.anom { background: radial-gradient(circle at 50% 42%, #5A4F7A, #2A2342 62%, #17131F); }
+.sheet.wardrobe .item.set.teaser .por.teaser-por.anom img { filter: brightness(.55) saturate(.6) contrast(1.1); }
+#anom-preview { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(23, 19, 31, .78); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#anom-preview.on { display: flex; }
+#anom-preview .ap-card { display: flex; align-items: center; gap: calc(var(--u) * 16); width: min(calc(var(--u) * 520), 94vw); padding: calc(var(--u) * 14) calc(var(--u) * 18); background: #FFF8E4; border: calc(var(--u) * 3) solid #232136; border-radius: calc(var(--u) * 18); box-shadow: 0 calc(var(--u) * 6) 0 #232136; animation: popIn .45s var(--elastic); }
+#anom-preview .ap-pic { position: relative; flex: none; width: calc(var(--u) * 190); height: calc(var(--u) * 190); border-radius: calc(var(--u) * 16); border: calc(var(--u) * 3) solid #232136; background: radial-gradient(circle at 50% 42%, #5A4F7A, #2A2342 62%, #17131F); display: grid; place-items: center; overflow: hidden; }
+#anom-preview .ap-pic img { width: 92%; height: 92%; object-fit: contain; filter: brightness(.8) saturate(.85); }
+#anom-preview .ap-lock { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 8); width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+#anom-preview .ap-lock .ki { width: 100%; height: 100%; }
+#anom-preview .ap-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+#anom-preview .ap-info small { font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; color: #9B5DE5; letter-spacing: .1em; }
+#anom-preview .ap-info .ap-name { font: 900 calc(var(--u) * 20) / 1.05 system-ui, sans-serif; color: #232136; }
+#anom-preview .ap-info p { margin: 0; font: 700 calc(var(--u) * 9) / 1.3 system-ui, sans-serif; color: #7A5A12; }
+#anom-preview .st.goal { display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
+#anom-preview .st.goal .gt { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: #232136; }
+#anom-preview .st.goal .gt .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
+#anom-preview .st.goal i { display: block; height: calc(var(--u) * 7); border-radius: 99px; border: calc(var(--u) * 2) solid #232136; background: #E6DFF5; }
+#anom-preview .ap-note { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 800 calc(var(--u) * 8) / 1.2 system-ui, sans-serif; color: #5C5677; }
+#anom-preview .ap-note .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex: none; }
+#anom-preview .ap-x { align-self: flex-start; margin-top: calc(var(--u) * 4); }
+
+/* ---------- Vestidor · Kromi Anomalía en 3 zonas + sprites reales de Drops ---------- */
+.sheet.wardrobe .item.set.teaser {
+  height: auto; min-height: calc(var(--u) * 78); overflow: visible; align-items: center;
+  padding: calc(var(--u) * 6) calc(var(--u) * 8) calc(var(--u) * 7) calc(var(--u) * 5);
+}
+.sheet.wardrobe .item.set.teaser .por.teaser-por { flex: 0 0 auto; flex-shrink: 0; }
+.sheet.wardrobe .item.set.teaser .info { flex: 1; min-width: 0; white-space: normal; overflow: visible; gap: calc(var(--u) * 3); }
+.sheet.wardrobe .item.set.teaser .nm { font-weight: 900; white-space: normal; }
+.sheet.wardrobe .item.set.teaser .desc {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font: 800 calc(var(--u) * 9) / 1.2 system-ui, sans-serif; color: #7A5A12; white-space: normal;
+}
+.sheet.wardrobe .item.set.teaser .chip.lock { flex: 0 0 calc(var(--u) * 34); flex-shrink: 0; width: calc(var(--u) * 34); min-width: 0; padding: 0; }
+.sheet.wardrobe .item.set .st.goal .gt img.dimg,
+#anom-preview .st.goal .gt img.dimg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); flex: none; object-fit: contain; }
+.sheet.wardrobe .item.set .src, #anom-preview .src {
+  display: block; font: 800 calc(var(--u) * 8) / 1.2 system-ui, sans-serif; color: #6B6585; white-space: normal; letter-spacing: .01em;
+}
+.sheet.wardrobe .item.set.trail.drop .por.tr img { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow(0 1px 0 rgba(0,0,0,.25)); }
+.lb-home .lz-ch .lzi img { width: 84%; height: 84%; object-fit: contain; }
+.sheet .act .ki { width: calc(var(--u) * 16); height: calc(var(--u) * 16); vertical-align: middle; }
+
+/* ---------- Santuario limpio · Perfil de Pintor ---------- */
+#lobby .beta-lobby.off-home { display: none !important; }   /* @usuario + Bóveda ahora viven en el Perfil */
+.lb-top .lv { cursor: pointer; }
+.lb-top .lv .pfi {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1);
+  margin-left: calc(var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 4); border-radius: calc(var(--u) * 8);
+  background: #F1EAFF; border: calc(var(--u) * 2) solid var(--out);
+}
+.lb-top .lv .pfi .ki { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+.lb-top .lv .pfi small { font: 900 calc(var(--u) * 6.5) / 1 system-ui, sans-serif; letter-spacing: .06em; color: #9B5DE5; }
+.lb-top .lv:active { transform: translateY(calc(var(--u) * 2)); }
+.lb-top .fbk {
+  flex: none; width: calc(var(--u) * 30); height: calc(var(--u) * 30); border-radius: 50%; padding: 0;
+  background: #FFF3C4; display: grid; place-items: center;
+}
+.lb-top .fbk .ki { width: 62%; height: 62%; }
+/* Maestría compacta abajo a la izquierda, sin invadir el pedestal */
+.lb-goal { width: calc(var(--u) * 200); padding: calc(var(--u) * 5) calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 8); }
+.lb-goal { width: calc(var(--u) * 186); left: calc(var(--sal) + var(--u) * 88); bottom: calc(var(--sab) + var(--u) * 8); }
+.lb-goal b { font-size: calc(var(--u) * 9.5); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.lb-goal .gi span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.lb-goal .go { padding: calc(var(--u) * 7) calc(var(--u) * 8); }
+
 /* ---------- v1.0 Bloque A: ASALTO DE JEFES · RANKING SEMANAL · TROFEOS DE JEFE ---------- */
 /* Santuario: Asalto de Jefes a lo ancho, bajo Pradera/Abismo (tarjetas algo más bajas para que quepa) */
 .lb-home .modes .mode { height: calc(var(--u) * 54); }

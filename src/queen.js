@@ -44,22 +44,48 @@ export function initQueen(e) {
   });
   queenRef = e;
   clearQueenExtras();
+  for (let i = 0; i < 3; i++) raisePillar(i);
 }
 
 // ---------- Parte 3 · objetos del duelo (fijos, sin asignaciones por frame) ----------
 let queenRef = null;
-// 2 cristales de la sala para el Rayo Rebotante
-const crystals = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
-const path = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }];
+// Parche de Balance: Pilares Espejo destructibles (3 en F1, 4 en F2). El Rayo Rebotante salta entre ellos:
+// 1 rebote en F1, 2 en F2, +1 y división en «Y» con ★★★. Dispararles los rompe y corta la cadena.
+const PIL = { hp: 40, respawn: 9, tell: 0.85, ySplit: 0.32 };
+const PIL_POS = [[0.2, 0], [0.8, 0], [0.3, 1], [0.7, 1]];   // x relativa · 0 = arriba, 1 = abajo
+const pillars = PIL_POS.map(() => ({ on: false, x: 0, y: 0, hp: 0, re: 0, hit: 0, use: false }));
+const path = Array.from({ length: 7 }, () => ({ x: 0, y: 0, pil: -1 }));
+const yEnd = { on: false, x: 0, y: 0 };
+let pathN = 0;
 // Trío de Espejos: 2 reflejos ilusorios que disparan en abanico
 const mirrors = [{ on: false, x: 0, y: 0, t: 0, fan: 0, hit: 0 }, { on: false, x: 0, y: 0, t: 0, fan: 0, hit: 0 }];
 // Muro de Cristal
 const wall = { on: false, x: 0, dir: 1, hit: false, t: 0 };
-export function clearQueenExtras() { for (const m of mirrors) m.on = false; wall.on = false; }
+export function clearQueenExtras() { for (const m of mirrors) m.on = false; for (const q of pillars) { q.on = false; q.use = false; } wall.on = false; pathN = 0; yEnd.on = false; }
 const mirrorsUp = () => mirrors[0].on || mirrors[1].on;
-function placeCrystals() {
-  crystals[0].x = area.w * 0.2; crystals[0].y = area.wall + 170;
-  crystals[1].x = area.w * 0.8; crystals[1].y = area.wall + 170;
+function raisePillar(i) {
+  const q = pillars[i], [fx, row] = PIL_POS[i];
+  Object.assign(q, { on: true, use: true, x: area.w * fx, y: row ? area.h - area.wall - 120 : area.wall + 170, hp: PIL.hp, re: 0, hit: 0 });
+  burst(q.x, q.y - 40, ICE, 10, 220, { size: 4.5 });
+}
+function breakPillar(q) {
+  q.on = false; q.re = PIL.respawn;
+  burst(q.x, q.y - 40, ICE, 18, 340, { size: 5, life: 0.5 });
+  burst(q.x, q.y - 40, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.3 });
+  shoutText(q.x, q.y - 110, '¡PILAR ROTO!', '#FFFFFF', '#5BB8E8');
+  sfxShieldBreak(); haptic(14);
+}
+// Los disparos de Kromi golpean los Pilares (projectiles.js → setShotDeflect: 'kill' consume la gota)
+function pillarHit(p) {
+  for (const q of pillars) {
+    if (!q.on || Math.abs(p.x - q.x) > 26 + p.r || p.y < q.y - 84 || p.y > q.y + 14) continue;
+    q.hp -= p.type === 'red' ? PIL.hp : 10 * (p.mul || 1);
+    q.hit = 1;
+    burst(p.x, p.y, '#E6F8FF', 4, 150, { size: 3.5, life: 0.3 });
+    if (q.hp <= 0) breakPillar(q); else sfxShieldTink();
+    return true;
+  }
+  return false;
 }
 // Daño a la Reina: reflejada (−40 %) mientras tiene espejos · expuesta (+30 %) tras romperlos
 export function queenDmgMul(e) { return e.exposed > 0 ? Q.exposeMul : mirrorsUp() ? Q.mirrorTake : 1; }
@@ -83,6 +109,7 @@ export function shatterMirrors(e, x, y) {
 export function queenParried(e) { shatterMirrors(e); }
 // Los espejos rebotan los disparos básicos de Kromi (projectiles.js → setShotDeflect)
 export function mirrorDeflect(p) {
+  if (queenRef?.alive && pillarHit(p)) return 'kill';
   if (!queenRef?.alive || !mirrorsUp()) return false;
   for (const m of mirrors) {
     if (!m.on) continue;
@@ -101,6 +128,13 @@ export function mirrorDeflect(p) {
 
 function updateExtras(e, dt, pl) {
   e.exposed = Math.max(0, e.exposed - dt);
+  if (e.p2 && !pillars[3].use) raisePillar(3);   // Fase 2: 4.º pilar
+  for (const q of pillars) {
+    q.hit = Math.max(0, q.hit - dt * 4);
+    if (q.on || !q.use) continue;
+    if (q.re > 0) q.re -= dt;
+    if (q.re <= 0 && e.bs !== 'bounceTell' && e.bs !== 'bounce') raisePillar(pillars.indexOf(q));   // se rehace tras 9 s
+  }
   for (const m of mirrors) {
     if (!m.on) continue;
     m.hit = Math.max(0, m.hit - dt * 4);
@@ -185,15 +219,40 @@ function summon(e) {
   e.hit = 0.8;
 }
 
-// Rayo Rebotante: primero al cristal más cercano a la Reina, luego al otro y de ahí hacia Kromi
+// Rayo Rebotante: salta de pilar en pilar (el más cercano sin usar) y el último tramo va hacia Kromi
+const bounceCount = (e) => (e.p2 ? 2 : 1) + diff.bounce;
 function bounceAim(e, pl) {
-  placeCrystals();
-  const ox = e.x, oy = e.y - e.r * 0.5;
-  const near = Math.hypot(crystals[0].x - ox, crystals[0].y - oy) < Math.hypot(crystals[1].x - ox, crystals[1].y - oy) ? 0 : 1;
-  const A = crystals[near], B = crystals[1 - near];
-  path[0].x = ox; path[0].y = oy; path[1].x = A.x; path[1].y = A.y; path[2].x = B.x; path[2].y = B.y;
-  const dx = pl.x - B.x, dy = pl.y - B.y, d = Math.hypot(dx, dy) || 1;
-  path[3].x = B.x + (dx / d) * Q.bounceLen; path[3].y = B.y + (dy / d) * Q.bounceLen;
+  const set = (i, x, y, pil = -1) => { path[i].x = x; path[i].y = y; path[i].pil = pil; };
+  set(0, e.x, e.y - e.r * 0.5);
+  pathN = 1;
+  const used = new Set();
+  for (let b = 0; b < bounceCount(e); b++) {
+    const o = path[pathN - 1];
+    let best = -1, bd = Infinity;
+    pillars.forEach((q, i) => { if (!q.on || used.has(i)) return; const d = Math.hypot(q.x - o.x, q.y - 40 - o.y); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) break;
+    used.add(best);
+    set(pathN++, pillars[best].x, pillars[best].y - 40, best);
+  }
+  const B = path[pathN - 1], a = Math.atan2(pl.y - B.y, pl.x - B.x);
+  const split = diff.bounce > 0 && pathN > 1;   // ★★★: el último tramo se abre en «Y»
+  const a1 = split ? a - PIL.ySplit : a;
+  set(pathN++, B.x + Math.cos(a1) * Q.bounceLen, B.y + Math.sin(a1) * Q.bounceLen);
+  yEnd.on = split;
+  if (split) { yEnd.x = B.x + Math.cos(a + PIL.ySplit) * Q.bounceLen; yEnd.y = B.y + Math.sin(a + PIL.ySplit) * Q.bounceLen; }
+}
+// Al disparar: si rompiste un pilar de la cadena, el rayo muere ahí
+function bounceTruncate() {
+  for (let i = 1; i < pathN; i++) {
+    const k = path[i].pil;
+    if (k >= 0 && !pillars[k].on) { pathN = i + 1; yEnd.on = false; burst(path[i].x, path[i].y, ICE, 10, 240, { size: 4.5 }); return; }
+  }
+}
+function bounceTouches(pl) {
+  const R = Q.beamW * 0.5 + pl.r * 0.6;
+  for (let i = 0; i < pathN - 1; i++) if (distToSegment(pl.x, pl.y, path[i].x, path[i].y, path[i + 1].x, path[i + 1].y) < R) return true;
+  if (yEnd.on) { const B = path[pathN - 2]; if (distToSegment(pl.x, pl.y, B.x, B.y, yEnd.x, yEnd.y) < R) return true; }
+  return false;
 }
 // Barrido de Estalactitas: abanico con 2 pasillos claros (se fijan en el aviso y se mantienen en las 3 oleadas)
 function sweepAim(e, nx, ny) {
@@ -236,7 +295,7 @@ export function updateQueen(e, dt, pl) {
   let tx = 0, ty = 0;
 
   // Cambio de fase: grito de cristal, onda que empuja y breve invulnerabilidad
-  if (!e.p2 && e.hp <= e.max * 0.5 && e.bs !== 'beam') {
+  if (!e.p2 && e.hp <= e.max * 0.5) {   // inmediato (bossGates.js)
     e.p2 = true; e.invul = true;
     setState(e, 'roar', Q.roar);
     showBanner('¡FASE 2!', 'La Reina se hace añicos… ¡y se rehace!', 1.8);
@@ -266,7 +325,7 @@ export function updateQueen(e, dt, pl) {
       if (e.p2) { e.cdNova -= dt; e.cdSummon -= dt; e.cdMirror -= dt; e.cdWall -= dt; }
       if (e.p2 && e.cdMirror <= 0 && !mirrorsUp()) { e.cdMirror = Q.mirrorCd; setState(e, 'mirrorTell', tellK(0.9)); sfxCharge(false); }
       else if (e.p2 && e.cdWall <= 0 && !wall.on) { e.cdWall = Q.wallCd; setState(e, 'wallTell', Q.wallTell); sfxCharge(false); wallDir(e, pl); }
-      else if (e.cdBounce <= 0 && d < 900) { e.cdBounce = Q.bounceCd; bounceAim(e, pl); setState(e, 'bounceTell', Q.bounceTell); sfxCharge(false); }
+      else if (e.cdBounce <= 0 && d < 900) { e.cdBounce = Q.bounceCd; bounceAim(e, pl); setState(e, 'bounceTell', PIL.tell); sfxCharge(false); }
       else if (e.cdSweep <= 0 && d < 760) { e.cdSweep = Q.sweepCd; sweepAim(e, nx, ny); setState(e, 'sweepTell', Q.sweepTell); }
       else if (e.p2 && e.cdSummon <= 0 && addsAlive() < Q.maxAdds) { e.cdSummon = Q.summonCd; summon(e); }
       else if (e.p2 && e.cdNova <= 0 && d < 420) { setState(e, 'novaTell', Q.novaTell); sfxCharge(false); }
@@ -295,15 +354,17 @@ export function updateQueen(e, dt, pl) {
       break;
     }
     case 'bounceTell':
-      if (e.bt <= 0) { e.beamHit = false; e.beamT = 0; setState(e, 'bounce', Q.bounceTime); sfxCharge(true); addShake(0.4); }
+      if (e.bt <= 0) { bounceTruncate(); e.beamHit = false; e.beamT = 0; setState(e, 'bounce', Q.bounceTime); sfxCharge(true); addShake(0.4); }
       break;
-    case 'bounce': {   // Rayo Rebotante: 3 tramos (Reina → cristal → cristal → hacia donde estaba Kromi)
+    case 'bounce': {   // Rayo Rebotante: Reina → pilar(es) → hacia donde estaba Kromi (y en «Y» con ★★★)
       e.beamT += dt;
-      if (!e.beamHit && !pl.dead) {
-        for (let i = 0; i < 3; i++) {
-          const a = path[i], b = path[i + 1];
-          if (distToSegment(pl.x, pl.y, a.x, a.y, b.x, b.y) < Q.beamW * 0.5 + pl.r * 0.6) { if (hurtPlayer(Q.beamDmg, 0, 1, 2)) e.beamHit = true; break; }
-        }
+      if (!e.beamHit && !pl.dead && bounceTouches(pl)) {
+        if (shieldUp()) {   // Escudo Prismático: parry del rayo → contraataque a la Postura y sin daño
+          e.beamHit = true;
+          postureHit(e, 30); e.hit = 1;
+          shoutText(pl.x, pl.y - pl.r * 2.6, '¡REFLEJADO!', '#FFFFFF', '#5BB8E8');
+          burst(pl.x, pl.y - 20, ICE, 14, 300, { size: 5 }); sfxShieldTink(); haptic(20);
+        } else if (hurtPlayer(Q.beamDmg, 0, 1, 2)) e.beamHit = true;
       }
       if (e.bt <= 0) { e.rec = 'beam'; setState(e, 'recover', 0.5); }
       break;
@@ -353,16 +414,15 @@ export function updateQueen(e, dt, pl) {
 export function drawQueenGround(ctx, e, time) {
   if (!e || !e.alive) return;
   // Cristales del Rayo Rebotante (siempre a la vista durante el duelo)
-  placeCrystals();
-  for (const c of crystals) crystalPylon(ctx, c.x, c.y, time, e.bs === 'bounceTell' || e.bs === 'bounce');
-  if (e.bs === 'bounceTell') {   // carriles de aviso de los 3 tramos
+  for (const q of pillars) if (q.on) crystalPylon(ctx, q.x, q.y, time, e.bs === 'bounceTell' || e.bs === 'bounce', q);
+  if (e.bs === 'bounceTell' && pathN > 1) {   // línea quebrada de aviso: muestra cada rebote (y la «Y» con ★★★)
     const k = 1 - e.bt / e.tellDur;
     ctx.save();
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = `rgba(183,156,255,${0.18 + 0.3 * k})`; ctx.lineWidth = Q.beamW * 1.2;
-    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y); ctx.stroke();
+    bouncePath(ctx); ctx.stroke();
     ctx.strokeStyle = LILAC; ctx.lineWidth = 4; ctx.setLineDash([16, 10]); ctx.lineDashOffset = -time * 80;
-    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y); ctx.stroke();
+    bouncePath(ctx); ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   }
@@ -446,10 +506,10 @@ function drawQueenShield(ctx, e, time) {
 }
 
 // Sobre las entidades: el Rayo Prisma (cinta de cristal con contorno, núcleo blanco y destellos) y el escudo
-function crystalPylon(ctx, x, y, time, lit) {
+function crystalPylon(ctx, x, y, time, lit, q) {
   const h = 74, w = 26;
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x + (q?.hit ? Math.sin(time * 90) * 3 * q.hit : 0), y);
   ctx.fillStyle = 'rgba(35,33,54,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 8, w * 1.2, 9, 0, 0, TAU); ctx.fill();
   ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(w, -h * 0.45); ctx.lineTo(w * 0.7, 6); ctx.lineTo(-w * 0.7, 6); ctx.lineTo(-w, -h * 0.45); ctx.closePath();
@@ -457,7 +517,18 @@ function crystalPylon(ctx, x, y, time, lit) {
   ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.stroke();
   ctx.fillStyle = lit ? `rgba(183,156,255,${0.5 + 0.4 * Math.sin(time * 18)})` : 'rgba(183,156,255,0.45)';
   ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(w * 0.35, -h * 0.45); ctx.lineTo(0, 4); ctx.lineTo(-w * 0.35, -h * 0.45); ctx.closePath(); ctx.fill();
+  if (q && q.hp < PIL.hp) {   // grietas según el daño
+    ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath();
+    ctx.moveTo(-w * 0.5, -h * 0.55); ctx.lineTo(-w * 0.1, -h * 0.4); ctx.lineTo(-w * 0.3, -h * 0.2);
+    if (q.hp < PIL.hp * 0.5) { ctx.moveTo(w * 0.55, -h * 0.35); ctx.lineTo(w * 0.15, -h * 0.25); ctx.lineTo(w * 0.3, -h * 0.05); }
+    ctx.stroke();
+  }
   ctx.restore();
+}
+function bouncePath(ctx) {
+  ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y);
+  for (let i = 1; i < pathN; i++) ctx.lineTo(path[i].x, path[i].y);
+  if (yEnd.on) { const B = path[pathN - 2]; ctx.moveTo(B.x, B.y); ctx.lineTo(yEnd.x, yEnd.y); }
 }
 // Reflejo ilusorio: el cuadro de la Reina, translúcido y teñido de lila (o un espejo facetado sin atlas)
 function drawMirror(ctx, m, e, time) {
@@ -527,9 +598,9 @@ function drawBounce(ctx, e, time) {
   const a = Math.min(1, e.beamT * 10, e.bt * 6), W = Q.beamW * (0.75 + 0.25 * a);
   ctx.save();
   ctx.globalAlpha = a; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const line = (w, c) => { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(path[i].x, path[i].y); ctx.stroke(); };
+  const line = (w, c) => { ctx.lineWidth = w; ctx.strokeStyle = c; bouncePath(ctx); ctx.stroke(); };
   line(W + 8, OUT); line(W, LILAC); line(W * 0.6, ICE); line(W * 0.24, '#ffffff');
   ctx.restore();
-  if (Math.random() < 0.5) { const i = (Math.random() * 3) | 0, k = Math.random(); burst(path[i].x + (path[i + 1].x - path[i].x) * k, path[i].y + (path[i + 1].y - path[i].y) * k, ICE, 1, 140, { size: 4, life: 0.3 }); }
+  if (pathN > 1 && Math.random() < 0.5) { const i = (Math.random() * (pathN - 1)) | 0, k = Math.random(); burst(path[i].x + (path[i + 1].x - path[i].x) * k, path[i].y + (path[i + 1].y - path[i].y) * k, ICE, 1, 140, { size: 4, life: 0.3 }); }
   void time;
 }

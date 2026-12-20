@@ -58,10 +58,9 @@ export const COSTUMES = [
   { id: 'skin_prisma01', rarity: 'founder', founder: 'monocromo', name: 'Kromi Prisma 01', cost: 0,
     desc: 'Logro de Beta · Por vencer a Lord Monocromo en la Beta Cerrada',
     perkTxt: 'Cosmético de Fundador · corona de la Beta Cerrada', pill: 'Fundador · Logro' },
-  // ---- Secreto v1.0 (skins/skin_lienzo_cero · mismo motor que los Fundadores): NO se vende ----
-  // Se reclama en el Vestidor al reunir 5 Sellos del Lienzo (bossDrops.js: Asalto de Jefes y Abismo cada 20)
-  { id: 'skin_lienzo_cero', rarity: 'secret', drop: 'seals', name: 'Kromi Lienzo Cero', cost: 0,
-    desc: 'Porcelana blanca con vetas prismáticas: el lienzo en blanco que venció al vacío',
+  // ---- Secreto v1.0 · Kromi Anomalía (skins/anomalia): 5 Sellos del Lienzo (Lienzo Cero). NO se vende ----
+  { id: 'skin_anomalia', rarity: 'secret', drop: 'seals', name: 'Kromi Anomalía', cost: 0,
+    desc: 'Un error en el lienzo: halo fracturado y cubitos glitch que flotan a su alrededor',
     perkTxt: 'Cosmético secreto · forjado con 5 Sellos del Lienzo', pill: 'Secreto · Sellos del Lienzo' },
 ];
 export const FOUNDER_SKINS = ['skin_proto', 'skin_prisma01'];
@@ -86,6 +85,10 @@ export const TRAILS = [
   { id: 'neon_crystal', name: 'Cristal Neón', desc: 'Fragmentos geométricos cian y rosa', c: '#FF5E7E', season: { lv: 14, lane: 'prem' } },
   { id: 'cosmic_galaxy', name: 'Galaxia Cósmica', desc: 'Neblina índigo-violeta con micro-estrellas', c: '#7B5CFF', season: { lv: 20, lane: 'prem' } },
   { id: 'arkaden_prism', name: 'Prisma Arkaden', desc: 'Arcoíris líquido bordeado en oro', c: '#FFD23F', season: { lv: 25, lane: 'prem' } },
+  // Beta · Drops de Jefes (data/bossDrops.js): solo se reclaman juntando el material de cada jefe
+  { id: 'tinta_pura', name: 'Tinta Pura', desc: 'Cinta de tinta índigo con gotas que salpican', c: '#4A3FA8', drop: 'tintero' },
+  { id: 'prisma_reina', name: 'Prisma de la Reina', desc: 'Facetas lila y cian con destellos de cristal', c: '#8E7CE0', drop: 'reina' },
+  { id: 'obsidiana_lord', name: 'Obsidiana Monocroma', desc: 'Humo negro con esquirlas y vetas de oro', c: '#FFB82E', drop: 'lord' },
 ];
 export const TRAIL_IDS = TRAILS.map((t) => t.id);
 export const trailIcon = (id) => `ui-icons/trail_${id}.webp`;

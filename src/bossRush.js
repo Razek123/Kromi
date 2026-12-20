@@ -7,7 +7,7 @@
 import { save, writeSave } from './storage.js';
 import { TINTERO, REINA } from './data/bosses.js';
 import { LORD } from './data/fortress.js';
-import { LIENZO } from './data/lienzo.js';
+import { LIENZO_CERO as LIENZO } from './data/lienzoCero.js';
 import { PROP_IMG, imgOr } from './assets.js';
 import { svgIcon } from './ui/icons.js';
 
@@ -17,7 +17,7 @@ export const ROUNDS = [
   { type: 'tintero', skin: 'pradera', bar: 'TINTERO MAYOR FURIOSO', intro: { ...TINTERO.intro, title: 'Tintero Mayor Furioso', color: '#B57BFF' } },
   { type: 'reina', skin: 'crystal', bar: 'REINA DE CRISTAL FURIOSA', intro: { ...REINA.intro, title: 'Reina de Cristal Furiosa' } },
   { type: 'lord_monocromo', skin: 'obsidian', bar: 'LORD MONOCROMO FURIOSO', intro: { ...LORD.intro, title: 'Lord Monocromo Furioso' } },
-  { type: 'lienzo_cero', skin: 'crystal', bar: LIENZO.hpBarName, intro: LIENZO.intro },
+  { type: 'lienzo_cero', skin: 'obsidian', bar: LIENZO.hpBarName, intro: LIENZO.intro },
 ];
 export const rush = { on: false, round: 0, t: 0, dev: false };
 

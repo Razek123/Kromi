@@ -42,7 +42,7 @@ export function devPanelHtml() {
     <div class="row"><b class="lbl">SALTAR AL DUELO DE JEFE:</b><button type="button" data-dev="duel" data-s="1-3">M1 · TINTERO</button><button type="button" data-dev="duel" data-s="2-3">M2 · REINA</button><button type="button" data-dev="duel" data-s="3-3">M3 · LORD</button></div>
     <div class="row"><button type="button" class="alt" data-dev="spectrum">ABISMO · OLEADA 4 CON ESPECTRO TOTAL GARANTIZADO</button></div>
     <b class="lbl">— v1.0 BLOQUE A · JEFE SECRETO Y ASALTO DE JEFES —</b>
-    <div class="row"><button type="button" data-dev="lz" data-h="1">LIENZO CERO · DIRECTO</button><button type="button" data-dev="lz" data-h="0.44">LIENZO · FASE 2</button><button type="button" data-dev="lz" data-h="0.28">LIENZO · TORBELLINO</button></div>
+    <div class="row"><button type="button" data-dev="lz" data-h="1">LIENZO CERO · DIRECTO</button><button type="button" data-dev="lz" data-h="0.74">LIENZO · FASE 2</button><button type="button" data-dev="lz" data-h="0.44">LIENZO · FASE 3</button><button type="button" data-dev="lz" data-h="0.19">LIENZO · FASE 4</button><button type="button" data-dev="lz" data-h="0.3">LIENZO · TORBELLINO</button></div>
     <div class="row"><button type="button" data-dev="rush">ASALTO DE JEFES COMPLETO</button><button type="button" data-dev="ab20">ABISMO · OLEADA 20 (LIENZO)</button><button type="button" class="alt" data-dev="seals">+5 SELLOS DEL LIENZO</button></div>
     <div class="row"><b class="lbl">SALTAR AL MINI-JEFE:</b><button type="button" data-dev="duel" data-s="1-1">1-1 · BRUTO</button><button type="button" data-dev="duel" data-s="2-1">2-1 · PRISMATO</button><button type="button" data-dev="duel" data-s="3-1">3-1 · CENTINELA</button></div>
   </div>`;
@@ -121,7 +121,7 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
     lz: (b) => go('bossrush', { dev: { round: 3, ...(+b.dataset.h < 1 ? { lienzoHp: +b.dataset.h } : {}) } }),
     rush: () => go('bossrush', { dev: { round: 0 } }),
     ab20: () => go('abyss', { dev: { room: 19 } }),
-    seals: () => { save.bossDrops.seals = Math.max(save.bossDrops.seals, 5); writeSave(); refresh(); toast('DEV', '5 Sellos del Lienzo: reclama a Kromi Lienzo Cero en el Vestidor.'); },
+    seals: () => { save.drops.sellos = Math.max(save.drops.sellos || 0, 5); writeSave(); refresh(); toast('DEV', '5 Sellos del Lienzo: reclama a Kromi Anomalía en el Vestidor.'); },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };
   for (const b of root.querySelectorAll('[data-dev]')) b.onclick = () => { sfxTap(); acts[b.dataset.dev]?.(b); };

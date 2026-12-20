@@ -103,6 +103,7 @@ export async function claimUsername(name) {
 }
 export async function savePlayerProgress(snapshot) { const d = db(); if (!d.session) return false; d.progress[d.testers[d.session].uid] = snapshot; put(d); return true; }
 export async function loadPlayerProgress() { const d = db(); return d.session ? d.progress[d.testers[d.session].uid] || null : null; }
+export async function savePublicProfile(card) { const d = db(); if (!d.session) return false; (d.publicProfiles ||= {})[d.testers[d.session].uid] = card; put(d); return true; }
 export async function submitBetaFeedback(f) {
   const err = feedbackError(f);
   if (err) return { ok: false, error: err };

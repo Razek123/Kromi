@@ -134,10 +134,10 @@ export function animateEnemy(e, dt, kingTell = 1) {
     } else pose(a, 'defeat', el < EANIM.defeat / 2 ? 0 : 1, el > EANIM.defeat ? Math.max(0, 1 - (el - EANIM.defeat) / EANIM.fade) : 1);
     return;
   }
+  if (e.lz) return;   // Lienzo Cero elige su cuadro en bosses/lienzoCero.js
   if (e.type === 'tintero') { bossPose(e, a, loop); return; }
   if (e.type === 'reina') { queenPose(e, a, loop); return; }
   if (e.type === 'lord_monocromo') { lordPose(e, a, loop); return; }
-  if (e.type === 'lienzo_cero') return;   // cuadros propios (bosses/lienzoCero.js)
   if (e.T.w3) { w3Pose(e, a, loop); return; }
   if (e.stun > 0) return pose(a, 'hurt', 1);
   if (e.tell > 0) return pose(a, 'attack', tellFrame(e.tell, e.tellDur));

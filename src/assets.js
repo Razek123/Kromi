@@ -82,6 +82,8 @@ export const CARD_IMG = {
   triple: 'card_triple_spit.webp', dashBoom: 'card_dash_explosive.webp', volatile: 'card_crystals_volatile.webp',
   ring360: 'card_rainbow_360.webp', vampire: 'card_vampire.webp', giant: 'card_giant_proj.webp',
   rapid: 'card_haste.webp', stomach2: 'card_shield.webp',
+  // Ultra Rara (npm run slice-espectro → ui/). Sin el archivo, imgOr cae al ícono SVG 'spectrum'.
+  espectro_total: 'ui/card_espectro_total.webp',
   // Evoluciones de carta (npm run slice-evo-brand → extras/)
   evo_electric_rain: 'extras/evo_electric_rain.webp', evo_solar_comet: 'extras/evo_solar_comet.webp',
   evo_prism_vortex: 'extras/evo_prism_vortex.webp', evo_immortal_heart: 'extras/evo_immortal_heart.webp',
@@ -112,6 +114,9 @@ export const ADV_ICON = {
   doorElite: 'adventure/door_elite.webp', shield: 'adventure/skill_prismatic_shield.webp', boss: 'adventure/map_boss_node.webp',
   stage: 'adventure/map_stage_node.webp', guide: 'adventure/icon_tutorial_guide.webp',
 };
+// Beta · Drops de Jefes (npm run slice-drops → ui/): Gota de Tinta Pura, Cristal Prisma, Fragmento de Obsidiana
+// y Sello del Lienzo. Precache automático en sw.js; con imgOr() caen al ícono SVG si faltan.
+export const DROP_IMG = { tinta: 'ui/drop_ink.webp', prisma: 'ui/drop_prism.webp', obsidiana: 'ui/drop_obsidian.webp', seal: 'ui/drop_canvas_seal.webp' };
 export const WORLD_MAP_URL = './assets/maps/cromalia-overworld.webp';
 export const REAC_IMG = {
   steam: 'reac_vapor.webp', storm: 'reac_storm.webp', solar: 'reac_solar.webp',
@@ -161,26 +166,10 @@ export const PROP_IMG = {
   vip: 'ui/prop_vip_crest.webp', welcome: 'ui/prop_welcome_pack.webp', season: 'ui/prop_season_pass.webp',
   daily: 'ui/prop_daily_chest.webp', trophy: 'ui/prop_abyss_trophy.webp', challenger: 'ui/prop_challenger_badge.webp',
 };
-// Lienzo Cero: retrato (Bestiario / intro) y cuadros sueltos de la skin (pantalla de victoria y vistas previas)
+// Lienzo Cero: retrato del Bestiario (recorte de idle_01). Los 24 cuadros del jefe se cargan más abajo
+// (loadLienzoFrames). Kromi Anomalía (skins/anomalia): pose de victoria (vista previa y pantalla de victoria).
 export const LIENZO_PORTRAIT = 'bosses/lienzo_cero/lienzo_portrait.webp';
-export const LIENZO_SKIN_VICTORY = 'skins/lienzo_cero/victory.webp';
-export const lienzoSkinFrame = (name) => `skins/lienzo_cero/${name}.webp`;
-// Cuadros del jefe (598×300, pivote abajo al centro). Se cargan bajo demanda al empezar su combate (no en el
-// arranque): quien nunca llega a Lienzo Cero no paga esos ~600 KB.
-export const LIENZO_ANIMS = { idle: 4, beam: 3, phase: 3, erase: 4, vortex: 4 };
-export const lienzoFrames = { ready: false, idle: [], beam: [], phase: [], erase: [], vortex: [] };
-let lienzoWait = null;
-export function loadLienzoFrames() {
-  if (lienzoWait) return lienzoWait;
-  const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * 0.6;
-  lienzoWait = Promise.all(Object.entries(LIENZO_ANIMS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) =>
-    loadImage(`${BASE}bosses/lienzo_cero/${k}_${i}.webp`).then((img) => {
-      if (!img) return;
-      const cv = downscale(img, Math.round(img.width * scale));
-      lienzoFrames[k][i] = { cv, w: cv.width, h: cv.height, aspect: cv.width / cv.height };
-    })))).then(() => { lienzoFrames.ready = lienzoFrames.idle.length > 0; });
-  return lienzoWait;
-}
+export const ANOMALIA_VICTORY = 'skins/anomalia/victory.webp';
 
 export const sprites = {};      // clave -> { cv, w, h, aspect, img } | null (img: original, para el logo)
 // Atlas de animación frame-by-frame (npm run slice-kromi / slice-enemies):
@@ -331,7 +320,7 @@ async function loadAtlas(name) {
 // primera vez que se dibuja (memoria: un aspecto ≈ 1,5 MB, no quince).
 // + los 2 Aspectos de Fundador de la Beta (skins/skin_proto, skins/skin_prisma01 · npm run slice-founder)
 // + Kromi Lienzo Cero (skins/skin_lienzo_cero · npm run slice-v1-assets): recompensa secreta de los Sellos del Lienzo
-const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01', 'skins/skin_lienzo_cero'];
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01'];
 let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
@@ -380,7 +369,7 @@ export function aspectFrame(id, state = 'idle', i = 0) {
 // Imagen de un Aspecto para la UI: retrato dibujado (Épicos/Temporada) o el cuadro idle de su Forma Mítica
 export function aspectSrc(id) {
   const C = COSTUMES.find((c) => c.id === id);
-  if (id === 'skin_lienzo_cero') return BASE + LIENZO_SKIN_VICTORY;   // cuadro de victoria dibujado (vista previa)
+  if (id === 'skin_anomalia') return BASE + ANOMALIA_PREVIEW;   // Kromi Anomalía: vista previa dibujada
   if (C?.mythic || C?.founder) return aspectThumb(id) || '';
   return BASE + portraitFile(id);
 }
@@ -520,6 +509,32 @@ async function loadW3Props() {
     if (DEBUG) console.warn('[assets] falta world3-props-atlas: props del Mundo 3 procedurales', e);
   }
 }
+
+// Lienzo Cero (Jefe Secreto v1.0 · npm run slice-lienzo): 24 cuadros 256×256 con el pivote abajo al
+// centro (pies en y = 246). Se cargan al entrar al Desafío (no frenan el arranque); si falta alguno, el jefe se
+// dibuja con su silueta procedural. lienzoFrames[anim] = [{ cv, w, h }] | null.
+export const LIENZO_ANIMS = { idle: 4, sweep: 4, guard: 3, stun: 2, phase_shift: 4, erase: 3, vortex: 4 };
+export const LIENZO_PIVOT = { x: 128, y: 246, size: 256 };
+export const lienzoFrames = {};
+let lienzoP = null;
+export function loadLienzoFrames() {
+  if (lienzoP) return lienzoP;
+  const one = async (anim, i) => {
+    const img = await loadImage(`${BASE}bosses/lienzo_cero/${anim}_${String(i + 1).padStart(2, '0')}.webp`);
+    if (!img) return null;
+    const cv = canvas(img.naturalWidth, img.naturalHeight);
+    cv.getContext('2d').drawImage(img, 0, 0);
+    return { cv, w: cv.width, h: cv.height };
+  };
+  lienzoP = Promise.all(Object.entries(LIENZO_ANIMS).map(async ([anim, n]) => {
+    const list = await Promise.all(Array.from({ length: n }, (_, i) => one(anim, i)));
+    lienzoFrames[anim] = list.every(Boolean) ? list : null;
+    if (DEBUG && !lienzoFrames[anim]) console.warn(`[assets] faltan cuadros de Lienzo Cero (${anim}): dibujo procedural`);
+  }));
+  return lienzoP;
+}
+// Kromi Anomalía: solo la vista previa del Vestidor (bloqueada en la Beta)
+export const ANOMALIA_PREVIEW = 'skins/anomalia/preview.webp';
 
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));

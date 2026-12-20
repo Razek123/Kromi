@@ -9,6 +9,7 @@
     "preview": "vite preview --host",
     "optimize": "node scripts/optimize-assets.mjs",
     "slice-kromi": "node scripts/slice-kromi.mjs",
+    "slice-drops": "node scripts/slice-boss-drops.mjs",
     "slice-pedestals": "node scripts/slice-pedestals.mjs",
     "slice-v1-assets": "node scripts/slice-v1-assets.mjs",
     "prepare-v1-migration": "node scripts/prepare-v1-migration.mjs",
@@ -20,6 +21,7 @@
     "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs",
     "slice-season": "node scripts/slice-season-and-shop.mjs",
     "slice-founder": "node scripts/slice-founder-assets.mjs",
+    "slice-espectro": "node scripts/slice-espectro-card.mjs",
     "slice-rainbow-vfx": "node scripts/slice-rainbow-vfx.mjs",
     "slice-v1": "node scripts/slice-v1-animations-world3.mjs",
     "slice-w3-props": "node scripts/slice-world3-props.mjs",
@@ -32,7 +34,8 @@
     "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting",
     "slice-ui-icons": "node scripts/slice-ui-icons.mjs",
     "slice-adventure": "node scripts/slice-adventure-part1.mjs",
-    "slice-open": "node scripts/slice-open-arenas.mjs"
+    "slice-open": "node scripts/slice-open-arenas.mjs",
+    "slice-lienzo": "node scripts/slice-lienzo-beta.mjs"
   },
   "devDependencies": {
     "firebase-admin": "^13.10.0",

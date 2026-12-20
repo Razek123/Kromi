@@ -161,6 +161,16 @@ service cloud.firestore {
         && request.resource.data.username.lower() == resource.data.username.lower()
         && request.resource.data.createdAt == resource.data.createdAt;
     }
+    // Beta · Perfil de Pintor: ficha pública para el Ranking (profile.js › publicProfile(), esquema v1).
+    // Cualquier sesión la puede leer; solo su dueño la escribe, siempre en el doc «card» y con ≤ 24 campos.
+    match /users/{uid}/publicProfile/{docId} {
+      allow get, list: if authed();
+      allow create, update: if isOwner(uid) && docId == 'card'
+        && request.resource.data.uid == uid
+        && request.resource.data.schema == 1
+        && request.resource.data.size() <= 24;
+      allow delete: if isOwner(uid);
+    }
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
     match /player_progress/{uid} {

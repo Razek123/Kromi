@@ -1,0 +1,67 @@
+/* Beta · PERFIL DE PINTOR: hoja panorámica 2 columnas (estilo caramelo, contorno #232136) */
+#profile {
+  position: fixed; inset: 0; z-index: 44; display: grid; place-items: center;
+  background: rgba(20, 16, 36, .62); animation: bgFade .18s ease; touch-action: manipulation; color: #232136;
+  padding: max(calc(var(--u) * 10), env(safe-area-inset-top)) max(calc(var(--u) * 14), env(safe-area-inset-right)) max(calc(var(--u) * 10), env(safe-area-inset-bottom)) max(calc(var(--u) * 14), env(safe-area-inset-left));
+  box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+#profile.hidden { display: none; }
+#profile .pf-sheet {
+  width: min(100%, calc(var(--u) * 700)); max-height: 100%; display: flex; flex-direction: column; box-sizing: border-box;
+  background: #FFFDF6; border: calc(var(--u) * 3.5) solid #232136; border-radius: calc(var(--u) * 18);
+  box-shadow: 0 calc(var(--u) * 6) 0 #232136; overflow: hidden;
+}
+#profile .pf-head { display: flex; align-items: center; justify-content: space-between; padding: calc(var(--u) * 7) calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 16); }
+#profile .pf-head b { font: 900 calc(var(--u) * 20) / 1 system-ui, sans-serif; color: #FFD23F; -webkit-text-stroke: calc(var(--u) * 4) #232136; paint-order: stroke fill; letter-spacing: .03em; }
+#profile .pf-x { width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: 50%; border: calc(var(--u) * 3) solid #232136; background: #FF4D6D; display: grid; place-items: center; padding: 0; box-shadow: 0 calc(var(--u) * 3) 0 #232136; }
+#profile .pf-x .ki { width: 55%; height: 55%; color: #fff; }
+#profile .pf-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: calc(var(--u) * 12); padding: calc(var(--u) * 4) calc(var(--u) * 14) calc(var(--u) * 12); }
+#profile .pf-left, #profile .pf-right { display: flex; flex-direction: column; gap: calc(var(--u) * 8); min-width: 0; }
+
+/* Tarjeta pública (también la usará el Ranking) */
+.pf-card { border: calc(var(--u) * 3) solid #232136; border-radius: calc(var(--u) * 14); overflow: hidden; background: #fff; box-shadow: 0 calc(var(--u) * 4) 0 #232136; }
+.pf-card .pf-banner { position: relative; height: calc(var(--u) * 70); background: var(--bn); background-image: linear-gradient(160deg, rgba(255,255,255,.35) 0 30%, rgba(255,255,255,0) 31%), repeating-linear-gradient(-45deg, rgba(35,33,54,.07) 0 calc(var(--u) * 6), transparent calc(var(--u) * 6) calc(var(--u) * 12)); border-bottom: calc(var(--u) * 3) solid #232136; }
+.pf-card .pf-por { position: absolute; left: calc(var(--u) * 12); bottom: calc(var(--u) * -30); width: calc(var(--u) * 74); height: calc(var(--u) * 74); border-radius: 50%; border: calc(var(--u) * 3) solid #232136; background: radial-gradient(circle at 50% 40%, #fff, #E9E4FF 70%); display: grid; place-items: center; overflow: hidden; }
+.pf-card .pf-por img { width: 92%; height: 92%; object-fit: contain; }
+.pf-card .pf-mint { display: block; width: 66%; height: 58%; border-radius: 50% 50% 44% 44%; background: radial-gradient(circle at 34% 30%, #fff 0 12%, #8FF0C8 13% 40%, #57D9A3 70%); border: calc(var(--u) * 2.5) solid #232136; }
+.pf-card .pf-lv { position: absolute; right: calc(var(--u) * 10); top: calc(var(--u) * 8); display: flex; flex-direction: column; align-items: center; justify-content: center; width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-radius: 50%; background: #FFD23F; border: calc(var(--u) * 3) solid #232136; line-height: 1; }
+.pf-card .pf-lv small { font: 900 calc(var(--u) * 7) system-ui, sans-serif; }
+.pf-card .pf-lv b { font: 900 calc(var(--u) * 15) system-ui, sans-serif; color: #fff; -webkit-text-stroke: calc(var(--u) * 3) #232136; paint-order: stroke fill; }
+.pf-card .pf-id { display: flex; flex-direction: column; gap: calc(var(--u) * 3); padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 9) calc(var(--u) * 96); min-height: calc(var(--u) * 44); }
+.pf-card .pf-user { font: 900 calc(var(--u) * 14) / 1.1 system-ui, sans-serif; overflow-wrap: anywhere; }
+.pf-card .pf-title { display: flex; align-items: center; gap: calc(var(--u) * 3); font: 800 calc(var(--u) * 9.5) / 1.15 system-ui, sans-serif; color: #7A5A12; }
+.pf-card .pf-title .ki { width: calc(var(--u) * 13); height: calc(var(--u) * 13); flex: none; }
+.pf-card .pf-rank { display: flex; align-items: center; gap: calc(var(--u) * 4); font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; }
+.pf-card .pf-rank img { width: calc(var(--u) * 20); height: calc(var(--u) * 20); object-fit: contain; }
+.pf-card .pf-rank em { font-style: normal; color: var(--rc); -webkit-text-stroke: calc(var(--u) * 2) #232136; paint-order: stroke fill; }
+.pf-card .pf-rank small { color: #6B6585; font-size: calc(var(--u) * 8); }
+
+#profile .pf-pick small, #profile .pf-st small { display: block; font: 900 calc(var(--u) * 8) / 1 system-ui, sans-serif; letter-spacing: .1em; color: #9B5DE5; margin-bottom: calc(var(--u) * 4); }
+#profile .pf-titles { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); }
+#profile .pf-chip { border: calc(var(--u) * 2.5) solid #232136; border-radius: 999px; background: #fff; padding: calc(var(--u) * 4) calc(var(--u) * 8); font: 800 calc(var(--u) * 9) / 1 system-ui, sans-serif; color: #232136; box-shadow: 0 calc(var(--u) * 2) 0 #232136; }
+#profile .pf-chip.on { background: #FFE9A8; }
+#profile .pf-banners { display: flex; gap: calc(var(--u) * 6); }
+#profile .pf-sw { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; border: calc(var(--u) * 3) solid #232136; background: var(--c); padding: 0; box-shadow: 0 calc(var(--u) * 2) 0 #232136; }
+#profile .pf-sw.on { outline: calc(var(--u) * 3) solid #FFD23F; outline-offset: calc(var(--u) * 1.5); }
+
+#profile .pf-xp { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(var(--u) * 6); font: 800 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; }
+#profile .pf-xp em { font-style: normal; color: #6B6585; }
+#profile .pf-bar { height: calc(var(--u) * 10); border-radius: 999px; background: #E4DEF3; border: calc(var(--u) * 2.5) solid #232136; overflow: hidden; }
+#profile .pf-bar i { display: block; height: 100%; background: linear-gradient(90deg, #9B5DE5, #29C5F6); }
+#profile .pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 6); }
+#profile .pf-st { display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); padding: calc(var(--u) * 7) calc(var(--u) * 8); border: calc(var(--u) * 2.5) solid #232136; border-radius: calc(var(--u) * 10); background: #fff; font: 700 calc(var(--u) * 9) / 1.2 system-ui, sans-serif; }
+#profile .pf-st > span { display: flex; justify-content: space-between; gap: calc(var(--u) * 4); }
+#profile .pf-st b { font-weight: 900; color: #232136; text-align: right; }
+#profile .pf-boss { justify-content: flex-start !important; align-items: center; color: #9A94B0; }
+#profile .pf-boss.on { color: #2FA86F; }
+#profile .pf-boss .ki { width: calc(var(--u) * 11); height: calc(var(--u) * 11); flex: none; }
+#profile .pf-drops { display: flex; gap: calc(var(--u) * 8); }
+#profile .pf-drop { display: flex; align-items: center; gap: calc(var(--u) * 2); font: 900 calc(var(--u) * 10) system-ui, sans-serif; }
+#profile .pf-drop img, #profile .pf-drop .ki { width: calc(var(--u) * 18); height: calc(var(--u) * 18); object-fit: contain; }
+#profile .pf-acts { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
+#profile .pf-btn { display: flex; align-items: center; gap: calc(var(--u) * 5); border: calc(var(--u) * 2.5) solid #232136; border-radius: calc(var(--u) * 10); background: #fff; padding: calc(var(--u) * 6) calc(var(--u) * 10); font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; color: #232136; box-shadow: 0 calc(var(--u) * 3) 0 #232136; }
+#profile .pf-btn .ki { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex: none; }
+#profile .pf-btn.vault { background: #2A2342; color: #FFD27A; }
+#profile .pf-btn.link { background: #FFE9A8; }
+#profile .pf-btn:active, #profile .pf-chip:active, #profile .pf-sw:active { transform: translateY(calc(var(--u) * 2)); box-shadow: none; }
+#profile .pf-note { margin: 0; font: 700 calc(var(--u) * 8.5) / 1.3 system-ui, sans-serif; color: #6B6585; }

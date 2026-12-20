@@ -6,6 +6,7 @@
 // (compatibilidad), pero ya no se leen.
 import { save, writeSave, markDirty } from './storage.js';
 import { COSTUMES, PERK, TRAILS } from './data/costumes.js';
+import { BOSS_DROPS } from './data/bossDrops.js';
 
 export const costumeById = (id) => COSTUMES.find((c) => c.id === id) || COSTUMES[0];
 export const trailById = (id) => TRAILS.find((t) => t.id === id) || null;
@@ -50,9 +51,10 @@ export const seasonLock = (kind, id) => (!owned(kind, id) ? itemOf(kind, id)?.se
 export function lockHint(kind, id) {
   const it = itemOf(kind, id);
   if (!it) return '';
+  if (it.drop === 'seals') return 'Reúne 5 Sellos del Lienzo · Asalto de Jefes o Abismo (oleada 20)';
+  if (it.drop) { const D = BOSS_DROPS.find((x) => x.boss === it.drop); return D ? `Drop de jefe · ${D.goal} ${D.many} (${D.bossName})` : ''; }
   if (it.founder === 'link') return 'Fundador · vincula tu correo en la Bóveda';
   if (it.founder === 'monocromo') return 'Fundador · vence a Lord Monocromo en la Beta';
-  if (it.drop === 'seals') return 'Reúne 5 Sellos del Lienzo · Asalto de Jefes';
   if (it.pack === 'welcome' && !it.season) return 'Paquete de Bienvenida · Tienda Prisma';
   if (it.reward === 'monocromo') return 'Vence a Lord Monocromo (Mundo 3)' + (it.gems ? ` o ${it.gems} Gemas` : '');
   if (it.season) return `Pase de Temporada · Nivel ${it.season.lv}${it.season.lane === 'prem' ? ' Premium' : ''}`;

@@ -14,14 +14,17 @@ import { save, markDirty } from './storage.js';
 export const MASTERY_SCALE = {
   hpMul: [1, 1, 1.25, 1.55, 1.95],
   dmgMul: [1, 1, 1.15, 1.35, 1.55],
-  cdMul: [1, 1, 0.88, 0.78, 0.68],
+  cdMul: [1, 1, 0.88, 0.80, 0.68],                    // Parche de Balance: ★★★ = −20 % exacto
   tellMul: [1, 1, 0.92, 0.85, 0.80],
-  projMul: [1, 1, 1.10, 1.18, 1.25],
+  projMul: [1, 1, 1.10, 1.15, 1.25],                  // ★★★ = +15 %
   dashSpeedMul: [1, 1, 1.18, 1.32, 1.45],
   dashDistMul: [1, 1, 1.20, 1.35, 1.45],
   extraShots: [0, 0, 0, 2, 4],
   extraAdds: [0, 0, 1, 1, 2],
   pstMul: [1, 1, 1.0, 1.1, 1.25],
+  healMul: [1, 1, 1, 0.7, 0.6],      // curación entre salas (fuentes, rutas, corazones)
+  puddleMul: [1, 1, 1, 1.3, 1.4],    // radio de los charcos del Tintero
+  bounceExtra: [0, 0, 0, 1, 1],      // Reina: +1 rebote del Rayo (y división en «Y»)
 };
 const lvScale = (l) => Object.fromEntries(Object.entries(MASTERY_SCALE).map(([k, v]) => [k, v[l]]));
 export const MASTERY_LV = [

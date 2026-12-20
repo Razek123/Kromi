@@ -3,6 +3,7 @@
 // Migración segura: los campos nuevos se agregan con valores por defecto; nunca se borra progreso previo.
 // Si el guardado falta o está dañado se usan valores por defecto (nunca rompe el arranque).
 import { COSTUMES, LEGACY_HAT, TRAIL_IDS } from './data/costumes.js';
+import { BOSS_DROPS, SEALS, dropByTrail } from './data/bossDrops.js';
 
 const KEY = 'kromi_save_v1';
 // Todos los colores de la paleta (Violeta y Esmeralda llegan con el Mundo 2)
@@ -48,6 +49,10 @@ const defaults = () => ({
   unlockedSkins: [],   // Aspectos de Fundador desbloqueados: 'skin_proto' (vincular correo) · 'skin_prisma01' (Lord Monocromo)
   founderLink: null,   // { username, email, at } cuando la cuenta quedó vinculada a un correo real
   founderSynced: [],
+  // Beta · Drops de Jefes (bossDrops.js): material juntado por jefe y Estelas ya reclamadas ('tintero' | 'reina' | 'lord')
+  drops: { tinta: 0, prisma: 0, obsidiana: 0, sellos: 0, claimed: [] },   // + Sellos del Lienzo (Lienzo Cero → Kromi Anomalía); claimed: 'tintero' | 'reina' | 'lord' | 'lienzo'
+  // Beta · Perfil de Pintor (ui/profileUI.js): título y color de estandarte que se publican en users/{uid}/publicProfile/card
+  profile: { v: 1, title: '', banner: 'mint' },
   founderCloudPending: false,   // vinculado con Auth, pero la Bóveda de la nube aún no se pudo escribir (se reintenta)   // skinsEarned ya escritos en founder_rewards/{username_lower}
   betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
@@ -103,7 +108,6 @@ const defaults = () => ({
   companion: '',      // Compañero Activo equipado ('' = ninguno; id de NPC_IDS ya rescatado)
   alchMastery: Object.fromEntries(ALCH_ALL.map((k) => [k, 0])),   // detonaciones por Reacción (Maestría Nv. 1→2→3)
   // ---- Kromi v1.0 (lanzamiento oficial) ----
-  bossDrops: { ink: 0, prism: 0, obsidian: 0, seals: 0, claimed: [] },   // Botín de Jefes (bossDrops.js)
   rush: { best: 0, wins: 0, runs: 0 },   // Asalto de Jefes: mejor tiempo en centésimas (0 = sin récord)
   lienzo: false,      // Lienzo Cero vencido al menos una vez (insignia [RETADOR], Bestiario, Final Secreto)
   lb: { week: '', best: 0, wave: 0 },   // Ranking semanal del Abismo: mejor puntaje subido esta semana ISO
@@ -164,6 +168,11 @@ export function loadSave() {
   if (!save.cos.hats.includes(save.cos.hat)) save.cos.hat = 'none';
   // v3.3: los accesorios sueltos pasan a su Set Completo (compras y equipado se respetan)
   const firstSets = !Array.isArray(c.sets);
+  // v1.0: el aspecto secreto «Kromi Lienzo Cero» pasa a ser Kromi Anomalía (mismo desbloqueo: 5 Sellos del Lienzo)
+  const reId = (id) => (id === 'skin_lienzo_cero' ? 'skin_anomalia' : id);
+  if (Array.isArray(c.sets)) c.sets = c.sets.map(reId);
+  if (typeof c.set === 'string') c.set = reId(c.set);
+  if (Array.isArray(c.fresh)) c.fresh = c.fresh.map(reId);
   save.cos.sets = [...new Set(['none', ...strs(c.sets), ...save.cos.hats.map((h) => LEGACY_HAT[h]).filter(Boolean)])]
     .filter((id) => SET_IDS.includes(id));
   save.cos.set = typeof c.set === 'string' ? c.set : (LEGACY_HAT[save.cos.hat] || 'none');
@@ -176,6 +185,25 @@ export function loadSave() {
   save.cos.trails = strs(c.trails).filter((id) => TRAIL_IDS.includes(id));
   save.cos.trail = typeof c.trail === 'string' && save.cos.trails.includes(c.trail) ? c.trail : '';
   save.cos.freshTrails = strs(c.freshTrails).filter((id) => TRAIL_IDS.includes(id));
+  // Beta · Drops de Jefes: guardados viejos sin el objeto arrancan en 0 (?? 0). Las Estelas de Jefe solo
+  // existen si se reclamaron con sus drops.
+  const dr = raw.drops && typeof raw.drops === 'object' ? raw.drops : {};
+  save.drops = { claimed: strs(dr.claimed).filter((b) => b === SEALS.boss || BOSS_DROPS.some((D) => D.boss === b)) };
+  for (const D of BOSS_DROPS) save.drops[D.key] = int(dr[D.key] ?? 0, 0, 9999);
+  save.drops[SEALS.key] = int(dr[SEALS.key] ?? 0, 0, 9999);
+  // Guardados de prueba de la v1.0 local (save.bossDrops: ink/prism/obsidian/seals) → save.drops
+  const bd = raw.bossDrops && typeof raw.bossDrops === 'object' ? raw.bossDrops : null;
+  if (bd) {
+    const map = { ink: ['tinta', 'tintero'], prism: ['prisma', 'reina'], obsidian: ['obsidiana', 'lord'], seals: [SEALS.key, SEALS.boss] };
+    for (const [k, [key, boss]] of Object.entries(map)) {
+      save.drops[key] = Math.max(save.drops[key], int(bd[k], 0, 9999));
+      if (strs(bd.claimed).includes(k) && !save.drops.claimed.includes(boss)) save.drops.claimed.push(boss);
+    }
+  }
+  const dropOk = (id) => { const D = dropByTrail(id); return !D || save.drops.claimed.includes(D.boss); };
+  save.cos.trails = save.cos.trails.filter(dropOk);
+  save.cos.freshTrails = save.cos.freshTrails.filter(dropOk);
+  if (!save.cos.trails.includes(save.cos.trail)) save.cos.trail = '';
   if (firstTrails && raw.vanity?.trail === true && !save.cos.trails.includes('arkaden_prism')) { save.cos.trails.push('arkaden_prism'); save.cos.trail = 'arkaden_prism'; }
   if (save.cos.colors.includes('forja_solar') && !save.cos.sets.includes('obsidiana_forja')) save.cos.sets.push('obsidiana_forja');
   save.kills = {};
@@ -215,6 +243,12 @@ export function loadSave() {
   const fl = raw.founderLink;
   save.founderLink = fl && typeof fl.username === 'string' && typeof fl.email === 'string' ? { username: fl.username.slice(0, 16), email: fl.email.slice(0, 120), at: +fl.at || 0 } : null;
   save.betaFinaleSeen = raw.betaFinaleSeen === true;
+  const pf = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
+  save.profile = {
+    v: 1,
+    title: typeof pf.title === 'string' ? pf.title.slice(0, 32) : '',
+    banner: ['mint', 'red', 'cyan', 'gold', 'violet', 'emerald'].includes(pf.banner) ? pf.banner : 'mint',
+  };
   // Mundo 2
   save.tryW2 = raw.tryW2 === true;
   save.violet = !!raw.violet;
@@ -250,9 +284,6 @@ export function loadSave() {
   save.trueEnding = !!raw.trueEnding || save.monocromo;
   save.titles = strs(raw.titles).filter((t) => ['arquitecto', 'domador', 'cristalero', 'rompeobsidiana', 'retador', 'fundador'].includes(t));
   // Kromi v1.0: Botín de Jefes, Asalto de Jefes, Lienzo Cero, Ranking semanal y Fundadores
-  const bd = raw.bossDrops && typeof raw.bossDrops === 'object' ? raw.bossDrops : {};
-  save.bossDrops = { ink: int(bd.ink, 0, 999), prism: int(bd.prism, 0, 999), obsidian: int(bd.obsidian, 0, 999), seals: int(bd.seals, 0, 999),
-    claimed: strs(bd.claimed).filter((k) => ['ink', 'prism', 'obsidian', 'seals'].includes(k)) };
   save.rush = { best: int(raw.rush?.best, 0, 1e8), wins: int(raw.rush?.wins, 0, 1e6), runs: int(raw.rush?.runs, 0, 1e7) };
   save.lienzo = raw.lienzo === true;
   save.lb = { week: typeof raw.lb?.week === 'string' && /^\d{4}-W\d{2}$/.test(raw.lb.week) ? raw.lb.week : '', best: int(raw.lb?.best, 0, 1e9), wave: int(raw.lb?.wave, 0, 1e5) };
