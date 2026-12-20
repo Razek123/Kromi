@@ -17,6 +17,7 @@
 //   abyssBest                      mejor oleada del Abismo
 //   drops: { tinta, prisma, obsidiana }       material de jefes juntado
 //   stats: { kills, raids, reacts }           totales históricos
+//   badges: ['fundador'|'retador'|…]          v1.0 · hasta 3 insignias fijadas (BADGES)
 //   appVersion, updatedAt          (updatedAt lo pone el servidor)
 import { save } from './storage.js';
 import { COLORS } from './config.js';
@@ -37,10 +38,17 @@ export const FOUNDER_TITLE = 'Beta Tester Fundador';
 
 export const isFounder = () => (beta.status === 'ready' && !!beta.username) || !!save.founderLink || (save.unlockedSkins || []).length > 0;
 
-// Títulos disponibles: nombres de Rango alcanzados (hasta el actual) + Fundador
+// v1.0 · títulos ganados en partida (save.titles) → nombre visible
+export const TITLE_NAMES = {
+  retador: 'Retador del Lienzo', arquitecto: 'Arquitecto del Color', domador: 'Domador del Tintero',
+  cristalero: 'Cristalero Real', rompeobsidiana: 'Rompeobsidiana',
+};
+// Títulos disponibles: Fundador + títulos ganados + nombres de Rango alcanzados (hasta el actual)
 export function profileTitles() {
   const R = rankInfo();
   const out = RANKS.filter((k) => k.n <= R.n).map((k) => k.name);
+  const won = [...new Set([...(save.titles || []), ...(save.lienzo ? ['retador'] : [])])].map((t) => TITLE_NAMES[t]).filter(Boolean).reverse();
+  out.unshift(...won);
   if (isFounder()) out.unshift(FOUNDER_TITLE);
   return out;
 }
@@ -48,6 +56,37 @@ export function profileTitles() {
 export function profileTitle() {
   const all = profileTitles(), t = save.profile?.title;
   return all.includes(t) ? t : all[0];
+}
+
+// v1.0 · Insignias del Ranking: el jugador fija hasta 3 de las que ya ganó (save.profile.badges)
+export const BADGES = {
+  fundador: { name: 'FUNDADOR', c: '#FFB82E', icon: 'medal' },
+  retador: { name: 'RETADOR', c: '#C9A13B', icon: 'trophy' },
+  anomalia: { name: 'ANOMALÍA', c: '#B9A6FF', icon: 'star' },
+  arquitecto: { name: 'ARQUITECTO', c: '#29C5F6', icon: 'crown' },
+  domador: { name: 'TINTERO', c: '#5B4BA8', icon: 'medal' },
+  cristalero: { name: 'CRISTAL', c: '#FF6FB5', icon: 'medal' },
+  rompeobsidiana: { name: 'OBSIDIANA', c: '#3B3552', icon: 'medal' },
+};
+export const MAX_BADGES = 3;
+export function earnedBadges() {
+  const t = save.titles || [];
+  return Object.keys(BADGES).filter((k) => (k === 'fundador' ? isFounder() || t.includes('fundador')
+    : k === 'retador' ? !!save.lienzo || t.includes('retador')
+      : k === 'anomalia' ? (save.cos?.sets || []).includes('skin_anomalia') : t.includes(k)));
+}
+export function pinnedBadges() {
+  const sel = save.profile?.badges || [];
+  if (sel[0] === '-') return [];
+  const won = earnedBadges(), pick = sel.filter((k) => won.includes(k));
+  return (pick.length ? pick : won).slice(0, MAX_BADGES);
+}
+export function toggleBadge(k) {
+  const cur = pinnedBadges().filter((x) => x !== '-'), on = cur.includes(k);
+  if (!on && !earnedBadges().includes(k)) return cur;
+  save.profile.badges = on ? cur.filter((x) => x !== k) : [...cur, k].slice(-MAX_BADGES);
+  if (!save.profile.badges.length) save.profile.badges = ['-'];   // «ninguna» explícito (no vuelve al automático)
+  return pinnedBadges();
 }
 export const bannerKey = () => (BANNERS[save.profile?.banner] ? save.profile.banner : 'mint');
 
@@ -72,5 +111,6 @@ export function publicProfile() {
     abyssBest: save.abyssBest | 0,
     drops: { tinta: save.drops?.tinta | 0, prisma: save.drops?.prisma | 0, obsidiana: save.drops?.obsidiana | 0 },
     stats: { kills: sum(save.enemyKills), raids: save.raids | 0, reacts: save.reacts | 0 },
+    badges: pinnedBadges(),
   };
 }

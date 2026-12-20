@@ -52,7 +52,7 @@ const defaults = () => ({
   // Beta · Drops de Jefes (bossDrops.js): material juntado por jefe y Estelas ya reclamadas ('tintero' | 'reina' | 'lord')
   drops: { tinta: 0, prisma: 0, obsidiana: 0, sellos: 0, claimed: [] },   // + Sellos del Lienzo (Lienzo Cero → Kromi Anomalía); claimed: 'tintero' | 'reina' | 'lord' | 'lienzo'
   // Beta · Perfil de Pintor (ui/profileUI.js): título y color de estandarte que se publican en users/{uid}/publicProfile/card
-  profile: { v: 1, title: '', banner: 'mint' },
+  profile: { v: 1, title: '', banner: 'mint', badges: [] },
   founderCloudPending: false,   // vinculado con Auth, pero la Bóveda de la nube aún no se pudo escribir (se reintenta)   // skinsEarned ya escritos en founder_rewards/{username_lower}
   betaFinaleSeen: false,   // pantalla de agradecimiento del cierre de Beta ya vista
   kills: {},        // bestiario: derrotas por tipo (histórico)
@@ -248,6 +248,7 @@ export function loadSave() {
     v: 1,
     title: typeof pf.title === 'string' ? pf.title.slice(0, 32) : '',
     banner: ['mint', 'red', 'cyan', 'gold', 'violet', 'emerald'].includes(pf.banner) ? pf.banner : 'mint',
+    badges: Array.isArray(pf.badges) ? pf.badges.filter((k) => typeof k === 'string' && k.length <= 16).slice(0, 3) : [],
   };
   // Mundo 2
   save.tryW2 = raw.tryW2 === true;

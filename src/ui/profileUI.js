@@ -11,7 +11,7 @@ import { beta } from '../firebase/betaShared.js';
 import { aspectSrc, spriteUrl, imgOr } from '../assets.js';
 import { costumeById, trailById } from '../customization.js';
 import { BOSS_DROPS } from '../data/bossDrops.js';
-import { BANNERS, publicProfile, profileTitles } from '../profile.js';
+import { BANNERS, BADGES, MAX_BADGES, publicProfile, profileTitles, earnedBadges, toggleBadge } from '../profile.js';
 import { queueProgressSync } from '../firebase/progressSync.js';
 import { isLinked } from '../founder.js';
 import { openVault, openLinkModal } from './founderUI.js';
@@ -19,6 +19,8 @@ import { openFeedback } from './feedbackUI.js';
 import { sfxTap } from '../audio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// v1.0 · chips de insignia (los usa también el Ranking)
+export const badgeChips = (list) => (list || []).filter((k) => BADGES[k]).map((k) => `<i class="bdg b-${k}" style="--bc:${BADGES[k].c}">${svgIcon(BADGES[k].icon)}${BADGES[k].name}</i>`).join('');
 const stars = (n) => '★'.repeat(Math.min(3, n)) + (n > 3 ? '+' : '') || '—';
 
 // Tarjeta pública: solo usa los campos de publicProfile() (sirve igual para otro jugador del Ranking)
@@ -32,6 +34,7 @@ export function renderProfileCard(p) {
     <div class="pf-id">
       <b class="pf-user">${p.username ? '@' + esc(p.username) : 'Pintor sin cuenta'}</b>
       <span class="pf-title">${p.founder && p.title === 'Beta Tester Fundador' ? svgIcon('medal') : ''}${esc(p.title)}</span>
+      ${p.badges?.length ? `<span class="pf-bdgs">${badgeChips(p.badges)}</span>` : ''}
       <span class="pf-rank" style="--rc:${R.c}"><img src="${spriteUrl(R.img)}" alt="" draggable="false" onerror="this.remove()"><em>${R.roman} · ${esc(p.rank?.name || R.name)}</em><small>${p.rank?.pts | 0} pts</small></span>
     </div>
   </div>`;
@@ -78,7 +81,7 @@ export function openProfile(o = {}) {
   onClosed = o.onClose || null;
   const paint = () => {
     const p = publicProfile();
-    const titles = profileTitles();
+    const titles = profileTitles(), earned = earnedBadges();
     const linked = isLinked(), hasUser = !!(beta.username || save.founderLink?.username);
     root.className = '';
     root.innerHTML = `<div class="pf-sheet">
@@ -87,6 +90,7 @@ export function openProfile(o = {}) {
         <div class="pf-left">
           ${renderProfileCard(p)}
           <div class="pf-pick"><small>TÍTULO</small><div class="pf-titles">${titles.map((t) => `<button type="button" class="pf-chip ${t === p.title ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+          ${earned.length ? `<div class="pf-pick"><small>INSIGNIAS DEL RANKING · hasta ${MAX_BADGES}</small><div class="pf-titles">${earned.map((k) => `<button type="button" class="pf-chip bd ${p.badges.includes(k) ? 'on' : ''}" data-bd="${k}">${svgIcon(BADGES[k].icon)}${BADGES[k].name}</button>`).join('')}</div></div>` : ''}
           <div class="pf-pick"><small>ESTANDARTE</small><div class="pf-banners">${Object.entries(BANNERS).map(([k, B]) => `<button type="button" class="pf-sw ${k === p.banner ? 'on' : ''}" data-b="${k}" style="--c:${B.c}" aria-label="${B.name}"></button>`).join('')}</div></div>
         </div>
         <div class="pf-right">
@@ -101,7 +105,8 @@ export function openProfile(o = {}) {
       </div>
     </div>`;
     root.querySelector('.pf-x').onclick = () => { sfxTap(); closeProfile(); };
-    for (const b of root.querySelectorAll('.pf-chip')) b.onclick = () => { sfxTap(); save.profile.title = b.dataset.t; writeSave(); paint(); queueProgressSync(true); };
+    for (const b of root.querySelectorAll('.pf-chip:not(.bd)')) b.onclick = () => { sfxTap(); save.profile.title = b.dataset.t; writeSave(); paint(); queueProgressSync(true); };
+    for (const b of root.querySelectorAll('.pf-chip.bd')) b.onclick = () => { sfxTap(); toggleBadge(b.dataset.bd); writeSave(); paint(); queueProgressSync(true); };
     for (const b of root.querySelectorAll('.pf-sw')) b.onclick = () => { sfxTap(); save.profile.banner = b.dataset.b; writeSave(); paint(); queueProgressSync(true); };
     const go = (sel, fn) => { const b = root.querySelector(sel); if (b) b.onclick = () => { sfxTap(); closeProfile(); fn(); }; };
     go('.pf-btn.vault', openVault);

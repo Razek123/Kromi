@@ -65,7 +65,7 @@ import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } fr
 import { awardBossDrop } from './bossDrops.js';
 import { checkUnlocks, showCard } from './unlocks.js';
 import { unlockGuide } from './unlockGuide.js';
-import { CARD_IMG, EPILOGUE_TRUE, LIENZO_PORTRAIT, ANOMALIA_PREVIEW, PROP_IMG, spriteUrl, loadLienzoFrames } from './assets.js';
+import { CARD_IMG, EPILOGUE_TRUE, LIENZO_PORTRAIT, anomaliaPose, PROP_IMG, loadLienzoFrames } from './assets.js';
 import { giveShield, clearReactions, shoutText } from './reactions.js';
 import { clearInkPools, setInkRate } from './inkpools.js';
 import { checkCostumeGoals } from './customization.js';
@@ -1048,8 +1048,8 @@ function cleared() {
       txt: E.txt, extra: 'Vuelve a leerlo en el Códice › Epílogos.', btn: '¡LO TENGO!' });
   }
 }
-// Pose de victoria dibujada del aspecto equipado (Kromi Lienzo Cero: skins/lienzo_cero/victory.webp)
-const kromiPose = () => (save.cos.set === 'skin_anomalia' ? spriteUrl(ANOMALIA_PREVIEW) : '');   // Kromi Anomalía: pose dibujada en la victoria
+// Pose de victoria dibujada del aspecto equipado (Kromi Anomalía: skins/anomalia/victory.webp)
+const kromiPose = () => (save.cos.set === 'skin_anomalia' ? anomaliaPose() : '');   // Kromi Anomalía: victory.webp en la victoria
 const rushNote = () => {
   const r = dungeon.rushRes;
   if (!isRush() || !r) return '';

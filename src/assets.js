@@ -320,7 +320,8 @@ async function loadAtlas(name) {
 // primera vez que se dibuja (memoria: un aspecto ≈ 1,5 MB, no quince).
 // + los 2 Aspectos de Fundador de la Beta (skins/skin_proto, skins/skin_prisma01 · npm run slice-founder)
 // + Kromi Lienzo Cero (skins/skin_lienzo_cero · npm run slice-v1-assets): recompensa secreta de los Sellos del Lienzo
-const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01'];
+// skins/skin_anomalia: atlas de 11 cuadros de Kromi Anomalía (npm run slice-v1-assets); si aún no existe, Kromi usa su cuerpo base
+const COS_SHEETS = ['kromi-costumes-atlas', 'season-costumes-atlas', 'mythic-forms-atlas', 'skins/skin_proto', 'skins/skin_prisma01', 'skins/skin_anomalia'];
 let cosSheets = [];   // [{ meta, img, bw }]
 const cosCache = {};
 async function loadCostumeAtlas(file) {
@@ -369,7 +370,7 @@ export function aspectFrame(id, state = 'idle', i = 0) {
 // Imagen de un Aspecto para la UI: retrato dibujado (Épicos/Temporada) o el cuadro idle de su Forma Mítica
 export function aspectSrc(id) {
   const C = COSTUMES.find((c) => c.id === id);
-  if (id === 'skin_anomalia') return BASE + ANOMALIA_PREVIEW;   // Kromi Anomalía: vista previa dibujada
+  if (id === 'skin_anomalia') return anomaliaPose();   // Kromi Anomalía: pose de victoria (o la vista previa)
   if (C?.mythic || C?.founder) return aspectThumb(id) || '';
   return BASE + portraitFile(id);
 }
@@ -533,13 +534,17 @@ export function loadLienzoFrames() {
   }));
   return lienzoP;
 }
-// Kromi Anomalía: solo la vista previa del Vestidor (bloqueada en la Beta)
+// Kromi Anomalía: victory.webp (cuadro 12 de su hoja) en la victoria y las vistas previas; mientras no se recorte
+// la hoja, preview.webp. Se comprueba una sola vez al cargar (loadAssets).
 export const ANOMALIA_PREVIEW = 'skins/anomalia/preview.webp';
+let anomaliaFile = ANOMALIA_PREVIEW;
+export const anomaliaPose = () => BASE + anomaliaFile;
 
 export async function loadAssets(pixelRatio) {
   const pr = Math.min(2.5, Math.max(1, pixelRatio));
   const atlasP = Promise.all([...Object.keys(ATLAS_FILES).map(loadAtlas), ...COS_SHEETS.map(loadCostumeAtlas), loadFluid(), loadPuff(), loadNpcAtlas(), loadWorld3(), loadW3Props()]);
   const vfxP = loadBeamVfx(pr);
+  loadImage(BASE + ANOMALIA_VICTORY).then((img) => { if (img) anomaliaFile = ANOMALIA_VICTORY; });
   const logoP = loadImage(LOGO_URL).then(async (img) => { try { await img?.decode?.(); } catch { /* noop */ } logoImg = img; });
   floorPr = pr;
   const loaded = await Promise.all(Object.entries(MANIFEST).map(async ([k, f]) => [k, await loadImage(BASE + f)]));

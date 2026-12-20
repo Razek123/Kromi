@@ -6,10 +6,14 @@
 import { save, writeSave } from './storage.js';
 import { beta, betaReady, MOCK } from './firebase/betaShared.js';
 import { LOCAL_DEV } from './firebase/localDev.js';
-import { PROP_IMG, imgOr } from './assets.js';
+import { PROP_IMG, imgOr, aspectSrc } from './assets.js';
 import { svgIcon } from './ui/icons.js';
 import { sfxTap } from './audio.js';
 import { isFounder } from './founders.js';
+import { profileTitle, pinnedBadges, bannerKey, BANNERS } from './profile.js';
+import { levelInfo } from './progress.js';
+import { badgeChips } from './ui/profileUI.js';
+import { costumeById } from './customization.js';
 
 // Semana ISO 8601: el jueves de la semana decide el año
 export function isoWeek(d = new Date()) {
@@ -20,14 +24,19 @@ export function isoWeek(d = new Date()) {
   const w = Math.ceil(((t - y0) / 86400000 + 1) / 7);
   return `${t.getUTCFullYear()}-W${String(w).padStart(2, '0')}`;
 }
-const me = () => ({ username: beta.username || 'Kromi', founder: isFounder(), challenger: !!save.lienzo });
+// Perfil de Pintor en cada fila: aspecto favorito (equipado), título e insignias fijadas (≤ 3)
+const me = () => ({ username: beta.username || 'Kromi', founder: isFounder(), challenger: !!save.lienzo,
+  favoriteSkinId: save.cos?.set || 'none', equippedTitleId: String(profileTitle() || '').slice(0, 40),
+  pinnedBadges: pinnedBadges().slice(0, 3), level: levelInfo().lv | 0, banner: bannerKey() });
 
 // ---------- Simulador (localStorage) ----------
-const MKEY = 'kromi_lb_mock_v1';
-const BOTS = [['PrismaRex', 31, 31840], ['TintaLoca', 27, 27510], ['Cromalia_MX', 24, 24390], ['Gelatina_88', 21, 21720], ['VioletaFan', 18, 18300], ['Arkadero', 15, 15420], ['SolDorado', 12, 12260], ['CianCiano', 9, 9180]];
+const MKEY = 'kromi_lb_mock_v2';
+const BOTS = [['PrismaRex', 31, 31840, 'skin_anomalia', 'Retador del Lienzo', ['fundador', 'retador', 'anomalia'], 'violet'], ['TintaLoca', 27, 27510, 'skin_proto', 'Domador del Tintero', ['domador'], 'red'],
+  ['Cromalia_MX', 24, 24390, 'king', 'Beta Tester Fundador', ['fundador'], 'gold'], ['Gelatina_88', 21, 21720, 'none', 'Aprendiz', [], 'mint'], ['VioletaFan', 18, 18300, 'crystal', 'Cristalero Real', ['cristalero'], 'violet'],
+  ['Arkadero', 15, 15420, 'skin_prisma01', 'Aprendiz', [], 'cyan'], ['SolDorado', 12, 12260, 'none', 'Aprendiz', [], 'gold'], ['CianCiano', 9, 9180, 'none', 'Aprendiz', [], 'cyan']];
 function mockDb(week) {
   let d; try { d = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch { d = null; }
-  if (!d || d.week !== week) d = { week, list: BOTS.map(([username, wave, score], i) => ({ uid: 'bot' + i, username, wave, score, founder: i % 3 === 0, challenger: i === 0 })) };
+  if (!d || d.week !== week) d = { week, list: BOTS.map(([username, wave, score, favoriteSkinId, equippedTitleId, pinnedBadges, banner], i) => ({ uid: 'bot' + i, username, wave, score, founder: pinnedBadges.includes('fundador'), challenger: i === 0, favoriteSkinId, equippedTitleId, pinnedBadges, level: 4 + wave, banner })) };
   return d;
 }
 const mockApi = {
@@ -69,10 +78,37 @@ function build() {
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
   root.querySelector('.x').onclick = () => { sfxTap(); closeLeaderboard(); };
-  root.addEventListener('click', (e) => { if (e.target === root) closeLeaderboard(); });
+  root.addEventListener('click', (e) => {
+    if (e.target === root) { closeLeaderboard(); return; }
+    const r = e.target.closest?.('.lrow[data-r]');
+    if (r && rows[+r.dataset.r]) { sfxTap(); quickCard(rows[+r.dataset.r].x, rows[+r.dataset.r].i); }
+  });
 }
-const badges = (x) => `${x.founder ? '<i class="bdg f">FUNDADOR</i>' : ''}${x.challenger ? '<i class="bdg c">RETADOR</i>' : ''}`;
-const row = (x, i, mine) => `<div class="lrow ${mine ? 'me' : ''} ${i < 3 ? 'p' + (i + 1) : ''}"><b class="pos">${i + 1}</b><span class="who">@${esc(x.username)}${badges(x)}</span><span class="wv">Oleada <b>${x.wave | 0}</b></span><span class="sc">${(x.score | 0).toLocaleString('es')}</span></div>`;
+// Insignias de la fila: las fijadas en el Perfil; filas antiguas (sin pinnedBadges) usan founder/challenger
+const rowBadges = (x) => (Array.isArray(x.pinnedBadges) ? x.pinnedBadges : [x.founder && 'fundador', x.challenger && 'retador'].filter(Boolean)).slice(0, 3);
+const thumb = (x) => { const src = x.favoriteSkinId && x.favoriteSkinId !== 'none' ? aspectSrc(x.favoriteSkinId) : ''; return src ? `<img src="${src}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'mint'}))">` : '<i class="mint"></i>'; };
+let rows = [];
+const row = (x, i, mine) => { rows.push({ x, i }); return `<button type="button" class="lrow ${mine ? 'me' : ''} ${i < 3 ? 'p' + (i + 1) : ''}" data-r="${rows.length - 1}"><b class="pos">${i + 1}</b><span class="kt">${thumb(x)}</span>
+  <span class="who"><b class="un">@${esc(x.username)}</b><small class="tt">${esc(x.equippedTitleId || '')}</small><span class="bds">${badgeChips(rowBadges(x))}</span></span>
+  <span class="wv">Oleada <b>${x.wave | 0}</b></span><span class="sc">${(x.score | 0).toLocaleString('es')}</span></button>`; };
+
+// Tarjeta pública rápida (tocar una fila): solo datos de la propia fila del Ranking
+function quickCard(x, i) {
+  const B = BANNERS[x.banner] || BANNERS.mint, skin = costumeById(x.favoriteSkinId);
+  const q = document.createElement('div');
+  q.className = 'lb-card';
+  q.innerHTML = `<div class="qc" style="--bn:${B.c}"><button class="x candy" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
+    <div class="qb"><span class="qk">${thumb(x)}</span>${x.level ? `<span class="qlv"><small>NV</small><b>${x.level | 0}</b></span>` : ''}</div>
+    <div class="qi"><b class="un">@${esc(x.username)}</b><span class="tt">${esc(x.equippedTitleId || 'Pintor de Cromalia')}</span>
+      <span class="bds">${badgeChips(rowBadges(x)) || '<em>Sin insignias fijadas</em>'}</span>
+      <div class="qs"><span><small>PUESTO</small><b>#${i + 1}</b></span><span><small>OLEADA</small><b>${x.wave | 0}</b></span><span><small>PUNTAJE</small><b>${(x.score | 0).toLocaleString('es')}</b></span></div>
+      <span class="qa">Aspecto: <b>${esc(skin?.name || 'Kromi Clásico')}</b></span></div></div>`;
+  const close = () => { q.remove(); };
+  q.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === q) close(); });
+  q.querySelector('.x').onclick = () => { sfxTap(); close(); };
+  root.appendChild(q);
+}
+
 const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 
 export async function openLeaderboard() {
@@ -87,11 +123,13 @@ export async function openLeaderboard() {
   try {
     const { top, me: m, rank } = await (await api()).loadWeekly(week, 20);
     const uid = beta.uid || 'local-dev';
+    rows = [];
     body.innerHTML = top.length ? top.map((x, i) => row(x, i, x.uid === uid)).join('') : '<div class="count">Nadie ha bajado al Abismo esta semana. ¡Sé el primero!</div>';
     mine.innerHTML = m ? `<span>Tu posición</span>${row(m, rank - 1, true)}` : `<span>Aún no tienes puntaje esta semana. Tu mejor run sube sola al terminar.</span>`;
   } catch { body.innerHTML = '<div class="count">No se pudo cargar el Ranking. Inténtalo de nuevo más tarde.</div>'; }
 }
 export function closeLeaderboard() {
   if (!root || root.classList.contains('hidden')) return;
+  root.querySelector('.lb-card')?.remove();
   root.classList.add('hidden'); document.body.classList.remove('modal');
 }
