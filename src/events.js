@@ -10,7 +10,7 @@ import { OUT, floorShadow } from './render/toon.js';
 import { sprites, w3Props } from './assets.js';
 import { drawIcon } from './ui/icons.js';
 import { player, addRainbowCharge } from './player.js';
-import { run, rollCards, grantCard, cardById, rarityOf, cardMax, CARDS, mods } from './blessings.js';
+import { run, rollCards, grantCard, canGrant, cardById, cardMax, CARDS, mods, skipEssence } from './blessings.js';
 import { refillShield } from './shield.js';
 import { DOOR_REWARD } from './data/stages.js';
 import { burst, sparkles, haptic } from './fx.js';
@@ -19,17 +19,25 @@ import { shoutText } from './reactions.js';
 import { sfxHeal, sfxFanfare, sfxRefill, sfxRoar, sfxChest } from './audio.js';
 
 const mk = () => ({ kind: 'altar', on: false, id: '', x: 0, y: 0, t: 0, sortY: 0, chosen: false, fade: 0, pickT: 0, armed: false });
-export const altars = [mk(), mk()];
-let picked = null;
+export const altars = [mk(), mk(), mk()];   // el 3.º solo en el Abismo: SALTAR (+Esencia)
+let picked = null, skipEss = 0;
 
 // forced: par fijo (Fortaleza de Obsidiana: Altar del Prisma Perdido)
-export function placeAltars(cx, cy, forced = null) {
+// skip: Esencia del altar SALTAR (Abismo); 0 = sin él. Va centrado y más abajo que el par.
+export function placeAltars(cx, cy, forced = null, skip = 0, skipY = cy + 150) {
   const pair = forced || REST_PAIRS[(Math.random() * REST_PAIRS.length) | 0];
   const flip = Math.random() < 0.5;   // al azar a qué lado queda cada uno
   altars.forEach((a, i) => {
+    if (i === 2) {
+      Object.assign(a, mk(), { on: skip > 0, id: 'skip', x: cx, y: skipY, sortY: skipY, t: 1.4 });
+      if (skip > 0) sparkles(a.x, a.y - 60, 3, 140);
+      return;
+    }
     Object.assign(a, mk(), { on: true, id: pair[flip ? 1 - i : i], x: cx + (i ? 1 : -1) * REST.gap, y: cy, sortY: cy, t: i * 0.7 });
     sparkles(a.x, a.y - 60, 4, 160);
   });
+  skipEss = skip;
+  if (skip > 0) REST_EVENTS.skip.desc = `+${skip} Esencia · sin curar ni arriesgar`;
   picked = null;
   return pair;
 }
@@ -55,6 +63,18 @@ export function updateAltars(dt) {
 }
 
 // ---------- Efectos ----------
+// Altares de Carta Épica (Cofre Maldito, Carta de Obsidiana): la rareza NUNCA baja (el Dado conserva este filtro).
+// Ranuras llenas → solo mejoras de nivel de cartas equipadas; si no hay ninguna posible, Esencia directa.
+const EPIC_ROLL = { minRarity: 'epic', strict: true };
+function epicOffer(top) {
+  const cards = rollCards(3, EPIC_ROLL);
+  if (!cards.length) {
+    const ess = skipEssence() * 2;
+    player.essence += ess;
+    shoutText(player.x, top - 34, `SIN CARTAS ÉPICAS · +${ess} ESENCIA`, '#FFFFFF', '#9B5DE5');
+  }
+  return cards;
+}
 // Devuelve qué falta hacer en dungeon.js: { offer: cartas, brutes: n }
 export function resolveRest(id) {
   const E = REST_EVENTS[id], a = altars.find((q) => q.id === id) || player;
@@ -62,6 +82,13 @@ export function resolveRest(id) {
   for (const c of RAINBOW) burst(a.x, a.y - 60, c, 4, 300, { size: 5, life: 0.7 });
   burst(a.x, a.y - 60, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.45 });
   haptic([20, 30, 50]);
+  if (id === 'skip') {   // Abismo: salir del descanso sin curación ni riesgo
+    player.essence += skipEss;
+    burst(player.x, player.y - player.r, '#B9A6FF', 12, 220, { size: 5, up: 90 });
+    shoutText(player.x, top, `SALTAR · +${skipEss} ESENCIA`, '#FFFFFF', '#9B5DE5');
+    sfxChest();
+    return {};
+  }
   if (id === 'fountain') {
     const heal = Math.round(player.maxHp * E.heal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + heal);
@@ -93,10 +120,9 @@ export function resolveRest(id) {
     shoutText(player.x, top, `−${cost} VIDA MÁX.`, '#FFFFFF', '#C27A10');
     burst(player.x, player.y - player.r, '#161426', 18, 260, { size: 5.5 });
     burst(player.x, player.y - player.r, '#FFB82E', 10, 240, { size: 4.5 });
-    let cards = rollCards(2, { minRarity: 'epic' }).filter((c) => rarityOf(c.id) === 'epic');
-    if (!cards.length) cards = rollCards(3, { minRarity: 'rare' });
+    const cards = epicOffer(top);
     addShake(0.4); sfxChest();
-    return { offer: cards, roll: { minRarity: 'epic' } };
+    return { offer: cards, roll: EPIC_ROLL };
   }
   // v1.0 Campaña Parte 2 · Sala de Forja
   if (id === 'forge_hp') {
@@ -139,20 +165,23 @@ export function resolveRest(id) {
   }
   if (id === 'anvil') {
     const owned = CARDS.filter((c) => run[c.id] > 0 && run[c.id] < cardMax(c.id));
-    let card = owned.length ? owned[(Math.random() * owned.length) | 0] : rollCards(1)[0];
-    if (!card) { player.hp = player.maxHp; shoutText(player.x, top, '¡VIDA LLENA!', '#FFFFFF', '#2FBF93'); sfxHeal(); return {}; }
-    grantCard(card.id);
+    let card = owned.length ? owned[(Math.random() * owned.length) | 0] : rollCards(1).find((c) => canGrant(c.id));
+    if (!card || !grantCard(card.id)) {   // todo al máximo o ranuras llenas: Esencia en vez de una carta extra
+      const ess = skipEssence();
+      player.essence += ess;
+      shoutText(player.x, top, `+${ess} ESENCIA`, '#FFFFFF', '#9B5DE5');
+      sfxChest(); return {};
+    }
     shoutText(player.x, top, `${cardById(card.id).name.toUpperCase()} NV${run[card.id]}`, '#FFFFFF', '#9B5DE5');
     addShake(0.25);
     sfxChest(); sfxFanfare(true);
     return { perks: true, card: card.id };
   }
   // Cofre Maldito: carta Prismática garantizada (si ya están al máximo, Épica) y despiertan los Brutos
-  let cards = rollCards(2, { minRarity: 'epic' }).filter((c) => rarityOf(c.id) === 'epic');
-  if (!cards.length) cards = rollCards(3, { minRarity: 'rare' });
+  const cards = epicOffer(top);
   addShake(0.45);
   sfxChest(); sfxRoar();
-  return { offer: cards, roll: { minRarity: 'epic' }, brutes: E.brutes };
+  return { offer: cards, roll: EPIC_ROLL, brutes: E.brutes };
 }
 
 // ---------- Dibujo ----------

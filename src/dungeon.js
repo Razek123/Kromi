@@ -49,7 +49,7 @@ import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, 
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, showSlotSwap, hideBlessings, setPerks, paletteSpectrum } from './hud.js';
-import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx, needsSlot, isRelic, slotsUsed, slotsMax, dropCard, addCardSlot, SLOTS } from './blessings.js';
+import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx, needsSlot, isRelic, slotsUsed, slotsMax, dropCard, addCardSlot, SLOTS, skipEssence } from './blessings.js';
 import { applyPalette, PALETTE_SIZE } from './palette.js';
 import { resetShield } from './shield.js';
 import { clearPosture, postureFrac } from './posture.js';
@@ -159,7 +159,7 @@ function setupArena() {
   const garden = isGarden(), fortress = isFortress(), practice = dungeon.mode === 'practice';
   setArenaSkin(isRush() ? ROUNDS[dungeon.portal?.dev?.round || 0].skin : fortress ? 'obsidian' : garden ? 'crystal' : 'pradera');   // Jardín: cristal · Fortaleza: obsidiana hexagonal
   clearLienzo();
-  setAbyssRoute(dungeon.mode === 'abyss');   // Abismo: altares cada 3.ª oleada
+  setAbyssRoute(dungeon.mode === 'abyss');   // Abismo: altares cada 5.ª oleada
   resetRunXp(dungeon.mode === 'abyss');      // XP de Incursión (solo Abismo)
   setArea('arena');
   // Cámara de Arena Abierta 21:9: el panorama ilustrado cubre la pantalla entera; el claro caminable siempre visible
@@ -350,8 +350,8 @@ function doorReward() {
   if (t === 'elite') {
     dropCoins(player.x, player.y - 20, DOOR_REWARD.eliteCoins, true, 2);
     emitEv('room', dungeon.mode);   // más XP de Temporada
-    const cards = withEvolution(rollCards(3, { minRarity: 'rare' }));
-    if (cards.length) { offerBlessing(cards, { minRarity: 'rare' }, afterRoom); return true; }
+    const cards = withEvolution(rollCards(3, { minRarity: 'rare', strict: true }));
+    if (cards.length) { offerBlessing(cards, { minRarity: 'rare', strict: true }, afterRoom); return true; }
   }
   return false;
 }
@@ -583,7 +583,7 @@ function abyssCleared() {
   sfxFanfare(record);
 }
 
-// Abismo: la oleada de altares (3, 6, 9…) también cuenta como superada
+// Abismo: la oleada de altares (5, 10, 15…) también cuenta como superada
 function abyssRestPassed() {
   const n = dungeon.wave + 1;
   dungeon.cleared = n;
@@ -889,7 +889,16 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
         go();
       }
     });
-  }, { rerolls: dungeon.rerolls, onReroll: reroll, slots: { used: slotsUsed(), max: slotsMax() } });
+  }, {
+    rerolls: dungeon.rerolls, onReroll: reroll, slots: { used: slotsUsed(), max: slotsMax() },
+    // SALTAR (+Esencia): salir sin carta ni reemplazo (escala con la oleada)
+    skip: skipEssence(), onSkip: () => {
+      const ess = skipEssence();
+      player.essence += ess;
+      shoutText(player.x, player.y - player.r * 2.6, `SALTAR · +${ess} ESENCIA`, '#FFFFFF', '#9B5DE5');
+      go();
+    },
+  });
 }
 
 // Selectores de oleada del Abismo: pueden sacar la Ultra Rara (blessings.js · ultraEligible decide el resto)
@@ -1258,7 +1267,9 @@ export function updateDungeon(dt) {
           // Un poco por debajo de Kromi: con la cámara centrada en él, pedestal y cartel quedan a media
           // pantalla, lejos de la ruta y los botones superiores
           const ay = Math.max(area.wall + 240, Math.min(area.h - area.wall - 40, player.y + 70));
-          placeAltars(area.w / 2, ay, isFortress() ? ['prism_heal', 'obsidian_card'] : null);
+          // Abismo: 3.er altar SALTAR (+Esencia), centrado bajo el par (dentro de la arena)
+          const skip = dungeon.mode === 'abyss' ? skipEssence(dungeon.wave + 1) : 0;
+          placeAltars(area.w / 2, ay, isFortress() ? ['prism_heal', 'obsidian_card'] : null, skip, Math.min(area.h - area.wall - 30, ay + 150));
           dungeon.state = 'rest';
         } else { queueWave(); dungeon.state = 'fight'; roomStart(); }
       }
@@ -1305,14 +1316,19 @@ export function updateDungeon(dt) {
       break;
     case 'fight': {
       dungeon.fightT += dt;
-      // Aparición con charco de tinta como aviso
+      // Aparición con charco de tinta como aviso. Abismo (anti-lag): como mucho LIMITS.abyssActive enemigos
+      // a la vez; el resto espera en la cola y entra conforme caen los actuales. Swap-and-pop (sin splice).
+      let room = dungeon.mode === 'abyss' ? LIMITS.abyssActive - aliveCount() : Infinity;
       for (let i = queue.length - 1; i >= 0; i--) {
         const q = queue[i];
         if (q.delay > 0) { q.delay -= dt; continue; }
+        if (room <= 0 && !q.king) { q.wait = true; continue; }   // espera turno (sin charco a la vista)
+        if (q.wait) { q.wait = false; const p = spawnPoint(); q.x = p.x; q.y = p.y; }   // entra lejos de Kromi
+        room--;   // reserva su lugar mientras crece el charco
         q.puddle -= dt;
         if (q.puddle <= 0) {
           spawnQueued(q);
-          queue.splice(i, 1);
+          queue[i] = queue[queue.length - 1]; queue.pop();
         }
       }
       // Cristales de los 3 colores cada 5 s en puntos seguros (obliga a moverse)
@@ -1407,7 +1423,7 @@ export function drawDungeonGround(ctx, time) {
   else if (f?.type === 'reina') drawQueenGround(ctx, f, time);
   else if (f?.type === 'lienzo_cero') drawLienzoGround(ctx, f, time);
   for (const q of queue) {
-    if (q.delay > 0) continue;
+    if (q.delay > 0 || q.wait) continue;
     const k = 1 - q.puddle / (q.king ? PUDDLE * 1.8 : PUDDLE), r = (12 + 30 * k) * (q.king ? 1.8 : 1), wob = 1 + 0.08 * Math.sin(time * 18 + q.x);
     ctx.beginPath();
     ctx.ellipse(q.x, q.y + 14, r * wob, r * 0.42 / wob, 0, 0, TAU);

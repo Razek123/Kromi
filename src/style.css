@@ -1109,6 +1109,15 @@ body.kbm #joy, body.kbm #aim { opacity: 0; pointer-events: none; }
 #bless .reroll b { background: var(--out); color: #fff; border-radius: 999px; padding: calc(var(--u) * 2) calc(var(--u) * 6); margin-left: calc(var(--u) * 3); }
 #bless .reroll:disabled { filter: grayscale(1) opacity(.55); }
 #bless .reroll.hidden { display: none; }
+#bless .skip {
+  position: relative; pointer-events: auto;
+  padding: calc(var(--u) * 7) calc(var(--u) * 14) calc(var(--u) * 9); border-radius: 999px;
+  background: #B9A6FF; color: var(--out); font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif;
+  box-shadow: 0 calc(var(--u) * 4) 0 var(--out), inset 0 calc(var(--u) * -4) 0 #8C74E8;
+}
+#bless .skip b { background: var(--out); color: #fff; border-radius: 999px; padding: calc(var(--u) * 2) calc(var(--u) * 6); margin-left: calc(var(--u) * 3); }
+#bless .skip.hidden { display: none; }
+#bless.arming .skip { pointer-events: none; }
 #bless .reroll.no { animation: shake .35s; }
 #bless.arming .reroll { pointer-events: none; }
 #perks .pk .pki { width: 118%; height: 118%; object-fit: contain; pointer-events: none; }
