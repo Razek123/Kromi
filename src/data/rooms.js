@@ -61,6 +61,8 @@ export const REST_EVENTS = {
   anvil: { name: 'Yunque Prisma', desc: '+1 nivel a una carta', icon: 'hammer', ped: 'power', color: '#9B5DE5' },
   recharge: { name: 'Recarga Total', desc: 'Rayo Arcoíris listo', icon: 'rainbow', ped: 'rainbow', color: '#FFD23F' },
   cursed: { name: 'Cofre Maldito', desc: 'Carta Épica + 2 Brutos', icon: 'skull', ped: 'risk', color: '#FF4D6D', brutes: 2 },
+  // Hotfix Final Beta · Abismo: 3.er altar para salir sin elegir (la Esencia escala con la oleada)
+  skip: { name: 'Saltar', desc: '+Esencia', icon: 'bag', ped: 'essence', color: '#B9A6FF' },
   ...FORT_REST,
   // v1.0 Campaña Parte 2 · Sala de Forja (roomChoice.js): 2 de estos 3 altares tras despejarla
   forge_hp: { name: 'Corazón Forjado', desc: '+15 vida máxima', icon: 'heart', ped: 'power', color: '#FF4D6D', forge: true },

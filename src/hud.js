@@ -248,7 +248,7 @@ function buildOverlays() {
   const bl = document.createElement('div');
   bl.id = 'bless';
   bl.className = 'hidden';
-  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA<span class="slots"></span></div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button></div>`;
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA<span class="slots"></span></div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button><button class="skip candy hidden" type="button">SALTAR <b>+0</b></button></div>`;
   document.body.appendChild(bl);
   el.bless = bl;
   for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -860,7 +860,7 @@ export function updateHud(player, playTime, fps, dt, info) {
 let blessKeys = null;
 // o: { rerolls, onReroll } — onReroll() devuelve { cards, left } o null si ya no se puede cambiar
 export function showBlessings(cards, lv, onPick, o = {}) {
-  const B = el.bless, box = B.querySelector('.cards'), rr = B.querySelector('.reroll');
+  const B = el.bless, box = B.querySelector('.cards'), rr = B.querySelector('.reroll'), sk = B.querySelector('.skip');
   let done = false, btns = [];
   const render = (list) => {
     box.innerHTML = list.map((c, i) => {
@@ -913,6 +913,17 @@ export function showBlessings(cards, lv, onPick, o = {}) {
     removeEventListener('keydown', blessKeys);
     setTimeout(() => { B.classList.add('hidden'); onPick(id); }, 520);
   };
+  // SALTAR (+Esencia): siempre visible si quien abre el selector lo ofrece
+  sk.classList.toggle('hidden', !o.onSkip);
+  sk.querySelector('b').textContent = `+${o.skip | 0} ESENCIA`;
+  sk.onclick = () => {
+    if (done || B.classList.contains('arming') || !o.onSkip) return;
+    done = true;
+    sfxPick();
+    for (const b of btns) b.classList.add('gone');
+    removeEventListener('keydown', blessKeys);
+    setTimeout(() => { B.classList.add('hidden'); o.onSkip(); }, 380);
+  };
   rr.onclick = () => {
     if (done || B.classList.contains('arming')) return;
     const res = o.onReroll?.();
@@ -936,6 +947,7 @@ export function showSlotSwap(card, owned, lv, o, onChoice) {
   const prev = { kick: kick.innerHTML, title: title.textContent, hint: hint.textContent, rr: rr.innerHTML };
   let done = false;
   B.classList.add('swap');
+  B.querySelector('.skip').classList.add('hidden');   // aquí «Descartar nueva» ya es la salida por Esencia
   kick.innerHTML = `RANURAS LLENAS · CARTAS ${o.used}/${o.max}`;
   title.textContent = `¿DÓNDE VA ${card.name.toUpperCase()}?`;
   hint.textContent = 'Toca una carta para reemplazarla';

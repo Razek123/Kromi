@@ -16,7 +16,7 @@ const parts = new Pool(LIMITS.particles, () => ({
 const NO_OPTS = {};
 
 export function emit(x, y, color, o = NO_OPTS) {
-  const p = parts.get();
+  const p = parts.take();   // tope 160: al llenarse recicla una partícula vieja
   if (!p) return null;
   p.x = x; p.y = y;
   p.vx = o.vx || 0; p.vy = o.vy || 0;
@@ -32,7 +32,7 @@ export function emit(x, y, color, o = NO_OPTS) {
 
 export function burst(x, y, color, n = 12, speed = 180, o = NO_OPTS) {
   for (let i = 0; i < n; i++) {
-    const p = parts.get();
+    const p = parts.take();
     if (!p) return;
     const a = Math.random() * TAU, s = speed * rand(0.35, 1);
     p.x = x; p.y = y;
@@ -117,8 +117,12 @@ export function drawParticles(ctx) {
 const nums = new Pool(LIMITS.numbers, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, text: '', color: '#ffffff', size: 22 }));
 
 export function damageNumber(x, y, value, color = '#ffffff', big = false) {
-  const n = nums.get();
-  if (!n) return;
+  let n = nums.get();
+  if (!n) {   // tope 28: reemplaza el número más viejo (el de menos vida restante)
+    const it = nums.items;
+    n = it[0];
+    for (let i = 1; i < nums.count; i++) if (it[i].life < n.life) n = it[i];
+  }
   n.x = x + rand(-8, 8); n.y = y;
   n.vx = rand(-30, 30); n.vy = -150;
   n.life = n.max = 0.8;

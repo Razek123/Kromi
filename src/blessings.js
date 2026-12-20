@@ -70,6 +70,11 @@ export const isRelic = (id) => id.startsWith('evo_') || !!CARDS.find((c) => c.id
 export const slotsMax = () => Math.min(SLOTS.max, SLOTS.base + run.slotsBonus);
 export const slotsUsed = () => CARDS.reduce((n, c) => n + (run[c.id] > 0 && !isRelic(c.id) ? 1 : 0), 0);
 export const needsSlot = (id) => !isRelic(id) && !(run[id] > 0) && slotsUsed() >= slotsMax();
+// Validación central (Hotfix Final Beta): ¿esta carta puede entrar YA sin pasar por el reemplazo?
+// La usan la subida de nivel, el jefe, los cofres y TODOS los altares (grantCard la vuelve a comprobar).
+export const canGrant = (id) => (id in run) && run[id] < cardMax(id) && !needsSlot(id);
+// Esencia de «Saltar» en selectores y altares del Abismo: escala con la oleada (1-based)
+export const skipEssence = (wave = cardCtx.wave + 1) => Math.min(180, 12 + Math.round(wave * 2.5));
 export function addCardSlot() { if (slotsMax() >= SLOTS.max) return false; run.slotsBonus++; return true; }
 // Reemplazo: la carta vieja sale (devuelve Esencia según su nivel) y la nueva entra
 export function dropCard(id) { const l = run[id] || 0; run[id] = 0; return SLOTS.refund * l; }
@@ -125,6 +130,9 @@ export const cardMax = (id) => (id.startsWith('evo_') ? 1 : CARDS.find((c) => c.
 //   o.minRarity: 'rare' en la Sala del Tesoro · 'epic' en altares Prismáticos (si no quedan, se completa con las demás)
 //   o.prismPts / mods.prismPts: puntos extra para Épica (pasiva Prisma Iridiscente, Ruta Tinta)
 //   o.ultra: el selector puede sacar Espectro Total (solo oleadas del Abismo; ver ultraEligible)
+//   o.strict: (altares Épicos/Prismáticos) la rareza mínima NUNCA baja: ni al tirar el Dado ni al completar
+// Ranuras llenas: primero se ofrecen mejoras de nivel de cartas ya equipadas (Nv 1 → 2 → 3). En un altar (strict)
+// sin mejoras posibles devuelve [] → dungeon.js paga Esencia directamente (sin bucle de reemplazo).
 export function rollCards(n = 3, o = {}) {
   const min = Math.max(RARITY[o.minRarity || 'common'].rank, mods.minEpic ? 1 : 0);
   const ex = o.exclude || [];
@@ -132,10 +140,21 @@ export function rollCards(n = 3, o = {}) {
     (c.id !== 'espectro_total' || (o.ultra && ultraEligible()));
   const avail = CARDS.filter(ok);
   let pool = avail.filter((c) => RARITY[rarityOf(c.id)].rank >= min);
-  if (pool.length < n) pool = pool.concat(avail.filter((c) => !pool.includes(c)));
+  if (pool.length < n && !o.strict) pool = pool.concat(avail.filter((c) => !pool.includes(c)));
   const out = [];
+  if (slotsUsed() >= slotsMax()) {
+    // Ranuras llenas: mejoras de cartas equipadas primero (las de la rareza pedida, luego cualquiera)
+    const owned = (c) => run[c.id] > 0 && !isRelic(c.id);
+    let ups = pool.filter(owned);
+    // altar estricto sin mejoras de su rareza: mejoras de equipadas de al menos Rara (nunca Comunes)
+    if (o.strict && !ups.length) ups = avail.filter((c) => owned(c) && RARITY[rarityOf(c.id)].rank >= Math.max(1, min - 1));
+    ups = ups.sort(() => Math.random() - 0.5).slice(0, n);
+    if (o.strict) return ups;
+    out.push(...ups);
+    pool = pool.filter((c) => !ups.includes(c));
+  }
   // Sala de Alquimia: una carta de la lista preferida garantizada (si queda alguna disponible)
-  if (o.prefer) {
+  if (o.prefer && out.length < n) {
     const pf = pool.filter((c) => o.prefer.includes(c.id));
     if (pf.length) { const c = pf[(Math.random() * pf.length) | 0]; out.push(c); pool.splice(pool.indexOf(c), 1); }
   }
@@ -159,7 +178,7 @@ export function rollCards(n = 3, o = {}) {
 }
 
 export function grantCard(id) {
-  if (!(id in run) || run[id] >= cardMax(id)) return false;
+  if (!canGrant(id)) return false;   // nunca por fuera del límite de ranuras (6 base, máx. 8; reliquias aparte)
   run[id]++;
   run.picks++;
   return true;

@@ -73,7 +73,11 @@ function fadeTick(dt) {
       if (age >= PAINT_LIFE) dead++;
       if (age >= PAINT_LIFE - PAINT_FADE && paintAlpha(r) !== r.a) dirty = true;
     }
-    if (dead) { for (let i = list.length - 1; i >= 0; i--) if (list[i].fade && paintNow - list[i].t >= PAINT_LIFE) list.splice(i, 1); }
+    if (dead) {   // compactación en el sitio (sin splice ni arreglos nuevos)
+      let w = 0;
+      for (let i = 0; i < list.length; i++) { const r = list[i]; if (!(r.fade && paintNow - r.t >= PAINT_LIFE)) list[w++] = r; }
+      list.length = w;
+    }
     if (dirty && !fadeQ.includes(key)) fadeQ.push(key);
   }
 }

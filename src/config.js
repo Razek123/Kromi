@@ -53,7 +53,10 @@ export const WORLD = BIOME.map.size;
 export const ARENA = BIOME.arena.size;   // arena horizontal
 
 // Límites estrictos de pools (rendimiento en gama media).
-export const LIMITS = { particles: 320, projectiles: 72, nodes: 14, numbers: 24, enemies: 24, ink: 24, coins: 60 };
+// Hotfix Final Beta · anti-lag (Abismo 60+): partículas 160 y números 28 reciclan el más viejo al llenarse;
+// monedas: más de coinMerge en el piso → las nuevas se funden en orbes de mayor valor; abyssActive = enemigos
+// del Abismo a la vez en la arena (el resto espera en la cola de aparición).
+export const LIMITS = { particles: 160, projectiles: 72, nodes: 14, numbers: 28, enemies: 24, ink: 24, coins: 60, coinMerge: 35, abyssActive: 18 };
 
 export const OUTLINE_W = 3.5;
 
