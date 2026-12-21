@@ -113,6 +113,29 @@ async function espectroEspejismo() {
   console.log(`  enemies/espectro_espejismo/  12 cuadros · escala ${S.toFixed(3)} · pivote (128, ${FOOT})`);
 }
 
+// ---------- 5. Props de Logros y Estación del Abismo (Fase 2.5) ----------
+// ach-props-raw.*      parrilla 3 × 2: f1 campaña · jefe · alquimia | f2 parry · abismo · mítico
+// station-props-raw.*  parrilla 4 × 2: f1 poción · ranura · mejora de carta · carta épica | f2 piedra de paso · cofre · portal · eco
+// Flood-fill exterior por celda (el blanco interior y los brillos con color se conservan) → public/assets/sprites/ui/*.webp
+const GRID_PROPS = [
+  ['ach-props-raw', 3, 2, [['ach_campaign', 'ach_boss', 'ach_alchemy'], ['ach_parry', 'ach_abyss', 'ach_mythic']]],
+  ['station-props-raw', 4, 2, [['prop_heal_potion', 'prop_card_slot', 'prop_upgrade_card', 'prop_epic_card'], ['prop_waystone', 'prop_extract_chest', 'prop_descend_portal', 'prop_abyss_echo']]],
+];
+async function gridProps() {
+  await mkdir(OUT + 'ui', { recursive: true });
+  for (const [base, C, R, IDS] of GRID_PROPS) {
+    const file = await findRaw(base);
+    if (!file) { console.warn(`  falta ${base}.*: se omiten sus props (el juego usa íconos SVG)`); continue; }
+    const sheet = await load(file), cw = sheet.W / C, ch = sheet.H / R;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const k = cut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch));
+      const o = await toWebp(k.buf, k.cw, k.ch, bbox(k, 12), 256, OUT + `ui/${IDS[r][c]}.webp`);
+      checks.push({ label: IDS[r][c], png: o.webp, w: o.w, h: o.h });
+      console.log(`  ui/${IDS[r][c]}.webp  ${o.w}×${o.h}`);
+    }
+  }
+}
+
 // ---------- 3. Lienzo Cero · los 24 cuadros publicados (solo verificación) ----------
 const LIENZO_ANIMS = [['idle', 4], ['sweep', 4], ['guard', 3], ['stun', 2], ['phase_shift', 4], ['erase', 3], ['vortex', 4]];
 async function lienzoCheck() {
@@ -131,6 +154,7 @@ console.log('Kromi v1.0 · recortes');
 const anomalia = await skinAnomalia();
 if (!process.argv.includes('--no-props')) await props();
 await espectroEspejismo();
+await gridProps();
 await lienzoCheck();
 if (!anomalia) console.warn('  AVISO: el damero no trae los 12 cuadros de Anomalía hasta que exista raw-assets/skin-kromi-anomalia-raw.*');
 

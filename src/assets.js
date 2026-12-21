@@ -165,6 +165,14 @@ export const EPILOGUE_TRUE = 'ui/epilogue_true.webp';
 export const PROP_IMG = {
   vip: 'ui/prop_vip_crest.webp', welcome: 'ui/prop_welcome_pack.webp', season: 'ui/prop_season_pass.webp',
   daily: 'ui/prop_daily_chest.webp', trophy: 'ui/prop_abyss_trophy.webp', challenger: 'ui/prop_challenger_badge.webp',
+  // FASE 2.5 · Estación del Abismo (npm run slice-v1-assets → station-props-raw)
+  heal: 'ui/prop_heal_potion.webp', slot: 'ui/prop_card_slot.webp', level: 'ui/prop_upgrade_card.webp', epic: 'ui/prop_epic_card.webp',
+  waystone: 'ui/prop_waystone.webp', chest: 'ui/prop_extract_chest.webp', portal: 'ui/prop_descend_portal.webp', echo: 'ui/prop_abyss_echo.webp',
+};
+// FASE 2.5 · Emblemas de Logros por categoría (ach-props-raw)
+export const ACH_IMG = {
+  campaign: 'ui/ach_campaign.webp', boss: 'ui/ach_boss.webp', alchemy: 'ui/ach_alchemy.webp',
+  parry: 'ui/ach_parry.webp', abyss: 'ui/ach_abyss.webp', mythic: 'ui/ach_mythic.webp',
 };
 // Lienzo Cero: retrato del Bestiario (recorte de idle_01). Los 24 cuadros del jefe se cargan más abajo
 // (loadLienzoFrames). Kromi Anomalía (skins/anomalia): pose de victoria (vista previa y pantalla de victoria).

@@ -4,6 +4,7 @@
 //    Altar del Abismo (mejoras permanentes con Ecos). Paneles anchos a 2 columnas (landscape).
 import './abyss.css';
 import { svgIcon } from './icons.js';
+import { imgOr, PROP_IMG, ESSENCE_URL } from '../assets.js';
 import { save } from '../storage.js';
 import { PACTS, PACT_IDS, MERCHANT, scoreMul } from '../abyssPro.js';
 import { ECHO_UP, ECHO_UP_IDS, echoLevel, echoCost, buyEchoUp, ECHO_BLESS, MAX_BLESS, toggleBless } from '../abyssEchoes.js';
@@ -31,31 +32,39 @@ export function showStation(o) {
   st = o;
   const r = modal('ab-station');
   r.classList.remove('hidden');
-  document.body.classList.add('modal');
+  document.body.classList.add('modal', 'st-on');
   renderStation();
 }
-export function hideStation() { const r = document.getElementById('ab-station'); r?.classList.add('hidden'); document.body.classList.remove('modal'); }
+export function hideStation() { const r = document.getElementById('ab-station'); r?.classList.add('hidden'); document.body.classList.remove('modal', 'st-on'); }
 export const stationShown = () => !!document.getElementById('ab-station') && !document.getElementById('ab-station').classList.contains('hidden');
+// Props reales (npm run slice-v1-assets): sprite con respaldo SVG si el archivo no carga
+const PROP_OF = { heal: 'heal', slot: 'slot', level: 'level', epic: 'epic' };
+const prop = (k, fb, cls = 'pi') => imgOr(PROP_IMG[k], svgIcon(fb), cls);
+export const echoIcon = (cls = 'ei') => prop('echo', 'spiral', cls);
 function renderStation(pickLevel = false) {
   const o = st, r = modal('ab-station');
-  const ess = o.runEss();
-  r.innerHTML = `<div class="ab-panel candy">
-    <div class="ab-head"><div class="ttl toon-text">ESTACIÓN DEL ABISMO</div><span class="ab-sub">Oleada ${o.wave} superada · Puntaje ×${scoreMul().toFixed(2)}</span>
-      <span class="ab-bal">${svgIcon('drop')}<b>${ess}</b><small>Esencia de incursión</small></span></div>
-    <div class="ab-cols">
+  const ess = o.runEss(), cycle = Math.max(1, Math.ceil(o.wave / 20));
+  r.innerHTML = `<div class="ab-panel st-panel">
+    <div class="st-head"><div class="ttlw"><div class="ttl toon-text">ESTACIÓN DEL ABISMO</div>
+      <span class="st-pill">Oleada ${o.wave} superada · Ciclo ${cycle} · Puntaje ×${scoreMul().toFixed(2)}</span></div>
+      <span class="st-bals"><span class="st-bal ess"><img src="${ESSENCE_URL}" alt="" draggable="false"><b>${ess}</b><small>Esencia de incursión</small></span>
+      <span class="st-bal echo">${echoIcon()}<b>${o.pending}</b><small>Ecos del Abismo</small></span></span></div>
+    <div class="ab-cols st-cols">
       <div class="ab-col">
-        <div class="ab-k">${svgIcon('bag')} MERCADER DEL ABISMO</div>
+        <div class="st-k">MERCADER DEL ABISMO</div>
         ${pickLevel ? `<div class="ab-pick">${o.cards().map((c) => `<button type="button" class="ab-chip" data-lv="${c.id}">${esc(c.name)} <i>Nv ${c.lv}→${c.lv + 1}</i></button>`).join('') || '<small>No hay cartas para subir.</small>'}<button type="button" class="ab-chip back" data-back>VOLVER</button></div>`
         : Object.entries(MERCHANT).map(([id, M]) => {
-          const p = o.prices[id], ok = o.can(id);
-          return `<button type="button" class="ab-item candy ${ok && ess >= p ? '' : 'off'}" data-buy="${id}"><span class="ic">${svgIcon(M.icon)}</span>
-            <span class="tx"><b>${M.name}</b><small>${ok ? M.txt : 'No disponible'}</small></span><span class="pr">${svgIcon('drop')}${p}</span></button>`;
+          const p = o.prices[id], ok = o.can(id), afford = ess >= p;
+          return `<button type="button" class="st-item ${ok && afford ? '' : 'off'}" data-buy="${id}"><span class="pic">${prop(PROP_OF[id], M.icon)}</span>
+            <span class="tx"><b>${M.name}</b><small>${ok ? M.txt : 'Ya comprado o no aplica'}</small></span>
+            <span class="pr ${ok && !afford ? 'short' : ''}"><img src="${ESSENCE_URL}" alt="" draggable="false">${p}</span></button>`;
         }).join('')}
       </div>
       <div class="ab-col">
-        <button type="button" class="ab-big save candy" data-save><span class="ic">${svgIcon('flag')}</span><span class="tx"><b>GUARDAR Y SALIR</b><small>Congela la incursión. Continúa desde el Santuario.</small></span></button>
-        <button type="button" class="ab-big extract candy" data-extract><span class="ic">${svgIcon('chest')}</span><span class="tx"><b>EXTRAER BOTÍN</b><small>Termina vivo: 100 % de recompensas · +${o.pending} Ecos</small></span></button>
-        <button type="button" class="ab-big descend candy" data-descend><span class="ic">${svgIcon('spiral')}</span><span class="tx"><b>DESCENDER ×${o.nextMult.toFixed(2)}</b><small>Sigue bajando: más puntaje y más Ecos</small></span></button>
+        <div class="st-k">DECISIONES DE INCURSIÓN</div>
+        <button type="button" class="st-dec save" data-save><span class="pic">${prop('waystone', 'flag')}</span><span class="tx"><b>GUARDAR Y SALIR</b><small>Congela la incursión para continuar desde el Santuario.</small></span></button>
+        <button type="button" class="st-dec extract" data-extract><span class="pic">${prop('chest', 'chest')}</span><span class="tx"><b>EXTRAER BOTÍN</b><small>Termina vivo: 100 % de recompensas y +${o.pending} Ecos asegurados.</small></span></button>
+        <button type="button" class="st-dec descend" data-descend><span class="pic">${prop('portal', 'spiral')}</span><span class="tx"><b>DESCENDER ×${o.nextMult.toFixed(2)}</b><small>Baja al siguiente tramo: mayor multiplicador y mejores botines.</small></span></button>
       </div>
     </div></div>`;
   r.onclick = (e) => {
@@ -88,7 +97,7 @@ export function showAbyssPrep(o) {
     const mul = 1 + pacts.reduce((a, p) => a + PACTS[p].score, 0);
     r.innerHTML = `<div class="ab-panel candy">
       <div class="ab-head"><div class="ttl toon-text">ABISMO INFINITO</div><span class="ab-sub">Récord: oleada ${save.abyssBest}</span>
-        <span class="ab-bal echo">${svgIcon('spiral')}<b>${save.abyssEchoes}</b><small>Ecos del Abismo</small></span>
+        <span class="ab-bal echo">${echoIcon()}<b>${save.abyssEchoes}</b><small>Ecos del Abismo</small></span>
         <button class="x candy" type="button" data-close aria-label="Cerrar">${svgIcon('close')}</button></div>
       <div class="ab-cols">
         <div class="ab-col">
@@ -100,8 +109,8 @@ export function showAbyssPrep(o) {
         <div class="ab-col">
           <div class="ab-tabs"><button type="button" class="${prepTab === 'bless' ? 'on' : ''}" data-tab="bless">BENDICIONES ${save.abyssBless.length}/${MAX_BLESS}</button><button type="button" class="${prepTab === 'altar' ? 'on' : ''}" data-tab="altar">ALTAR DEL ABISMO</button></div>
           <div class="ab-list">
-          ${prepTab === 'bless' ? Object.entries(ECHO_BLESS).map(([id, B]) => { const on = save.abyssBless.includes(id); return `<button type="button" class="ab-item candy ${on ? 'on' : ''}" data-bless="${id}"><span class="ic">${svgIcon(B.icon)}</span><span class="tx"><b>${B.name}</b><small>${B.txt}</small></span><span class="pr">${on ? svgIcon('check') : `${svgIcon('spiral')}${B.cost}`}</span></button>`; }).join('') + '<small class="ab-note">Una sola incursión · se consumen al entrar.</small>'
-          : ECHO_UP_IDS.map((id) => { const U = ECHO_UP[id], l = echoLevel(id), c = echoCost(id); return `<button type="button" class="ab-item candy ${c === null ? 'max' : save.abyssEchoes >= c ? '' : 'off'}" data-up="${id}"><span class="ic">${svgIcon('up')}</span><span class="tx"><b>${U.name} <i>Nv ${l}/${U.max}</i></b><small>${c === null ? U.fx(l) : '→ ' + U.fx(l + 1)}</small></span><span class="pr">${c === null ? 'MÁX' : `${svgIcon('spiral')}${c}`}</span></button>`; }).join('') + '<small class="ab-note">Mejoras permanentes: solo valen dentro del Abismo.</small>'}
+          ${prepTab === 'bless' ? Object.entries(ECHO_BLESS).map(([id, B]) => { const on = save.abyssBless.includes(id); return `<button type="button" class="ab-item candy ${on ? 'on' : ''}" data-bless="${id}"><span class="ic">${svgIcon(B.icon)}</span><span class="tx"><b>${B.name}</b><small>${B.txt}</small></span><span class="pr">${on ? svgIcon('check') : `${echoIcon()}${B.cost}`}</span></button>`; }).join('') + '<small class="ab-note">Una sola incursión · se consumen al entrar.</small>'
+          : ECHO_UP_IDS.map((id) => { const U = ECHO_UP[id], l = echoLevel(id), c = echoCost(id); return `<button type="button" class="ab-item candy ${c === null ? 'max' : save.abyssEchoes >= c ? '' : 'off'}" data-up="${id}"><span class="ic">${svgIcon('up')}</span><span class="tx"><b>${U.name} <i>Nv ${l}/${U.max}</i></b><small>${c === null ? U.fx(l) : '→ ' + U.fx(l + 1)}</small></span><span class="pr">${c === null ? 'MÁX' : `${echoIcon()}${c}`}</span></button>`; }).join('') + '<small class="ab-note">Mejoras permanentes: solo valen dentro del Abismo.</small>'}
           </div>
         </div>
       </div></div>`;

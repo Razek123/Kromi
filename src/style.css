@@ -38,19 +38,12 @@ body { position: fixed; inset: 0; }
   position: relative;
   box-sizing: border-box;
   border: calc(var(--u) * 4) solid var(--out);
-  box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 rgba(35, 33, 54, .18);
+  /* Acabado mate de estudio (FASE 2.5): sombra sólida inferior + bisel superior de 1–2 px que nunca tapa el texto */
+  box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * 2) 0 rgba(255, 255, 255, .3), inset 0 calc(var(--u) * -6) 0 rgba(35, 33, 54, .18);
 }
-.candy::before { /* brillo superior */
-  content: '';
-  position: absolute;
-  left: 18%; top: 7%;
-  width: 46%; height: 24%;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .6);
-  transform: rotate(-14deg);
-  pointer-events: none;
-  z-index: 3;
-}
+/* FASE 2.5: se retiró el óvalo blanco diagonal (rotate -14deg, z-index 3) que cruzaba el texto de avisos,
+   botones y tarjetas. Sin `content` ningún ::before heredado de .candy se pinta, aunque lo reposicionen. */
+.candy::before { content: none; }
 .toon-text {
   font-weight: 900;
   color: #fff;
@@ -118,7 +111,7 @@ button.candy, .btn {
   transition: height .4s var(--elastic);
   animation: slosh 1.6s ease-in-out infinite alternate;
 }
-.orb::before { left: 22%; top: 9%; width: 36%; height: 16%; background: rgba(255, 255, 255, .45); }
+.orb::before { content: ''; position: absolute; pointer-events: none; z-index: 3; border-radius: 50%; left: 22%; top: 9%; width: 36%; height: 16%; background: rgba(255, 255, 255, .45); }   /* orbes de combate (sin texto): conservan su reflejo */
 .orb svg { position: absolute; inset: 14%; width: 72%; height: 72%; z-index: 2; }
 .orb.sel { outline: calc(var(--u) * 3) solid #fff; outline-offset: calc(var(--u) * 1); transform: translateY(calc(var(--u) * -2)) scale(1.06); }
 .orb.full { animation: wiggle 1.2s ease-in-out infinite; }
@@ -313,9 +306,9 @@ body.kbm #dpad { display: none; }
   position: relative;
   transition: transform .45s var(--elastic), box-shadow .45s var(--elastic);
 }
-#play-btn::before {
-  content: ''; position: absolute; left: 10%; top: 10%; width: 50%; height: 26%;
-  border-radius: 50%; background: rgba(255, 255, 255, .65);
+#play-btn::before {   /* bisel superior fino (antes: óvalo blanco sobre el texto) */
+  content: ''; position: absolute; left: 12%; right: 12%; top: calc(var(--u) * 1.5); height: calc(var(--u) * 2);
+  border-radius: 999px; background: rgba(255, 255, 255, .45); pointer-events: none;
 }
 #play-btn:active { transform: translateY(6px) scale(.95); box-shadow: 0 2px 0 var(--out), inset 0 -4px 0 #F0A92E; transition-duration: .06s; }
 .hint {
