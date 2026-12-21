@@ -13,7 +13,7 @@ import { cleanInkAt, inkLanded } from './inkpools.js';
 import { dropAcid } from './acid.js';
 import { zapBolt, solarFire } from './reactions.js';
 import { Pool } from './utils/pool.js';
-import { diff } from './difficulty.js';
+import { diff, abyssK } from './difficulty.js';
 import { TAU, rand, pick, angleDamp, distToSegment, shade } from './utils/math.js';
 import { emit, burst, stamp, splash, haptic, sparkles } from './fx.js';
 import { enemies as targets, damageEnemy as damageTarget, nearestEnemy as nearestTarget } from './enemies.js';
@@ -320,7 +320,7 @@ export const INK_ORB = 2, INK_SPEAR = 3, INK_SPEAR_GOLD = 4;
 export function fireInk(x, y, dx, dy, speed, dmg, kind = 0) {
   const b = ink.get();
   if (!b) return;
-  speed *= diff.proj;   // Maestría: proyectiles enemigos más rápidos
+  speed *= diff.proj * abyssK.spd;   // Maestría y Abismo (+4 % cada 10 oleadas, tope +28 %)
   b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind; b.slowed = false;
   if (kind >= 2) { b.r = kind === 2 ? 12 : 9; b.life = 3.2; burst(x, y, kind === 3 ? '#3A2F5C' : AMBER, 5, 150, { size: 3.5, life: 0.25 }); return; }
   if (kind) { burst(x, y, SHARD, 5, 150, { size: 3.5, life: 0.25 }); burst(x, y, '#ffffff', 2, 110, { kind: 1, size: 7, life: 0.25 }); return; }

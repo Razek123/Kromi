@@ -7,7 +7,7 @@
 // Animación frame-by-frame desde sus atlas (animator.js): el golpe/disparo cae justo en el frame 3, y al
 // morir reproducen la salpicadura y el charco antes de desvanecerse. Sin atlas: sprite fijo o vectorial.
 // Parpadeo blanco (silueta cacheada), rebote de escala al impacto y números de daño flotantes.
-import { cdK, tellK } from './difficulty.js';
+import { cdK, tellK, abyssK } from './difficulty.js';
 import { BRUTO_REY } from './data/bosses.js';
 import { ELITE } from './data/rooms.js';
 import { ENEMY, TUNING, RAINBOW, COLORS, OUTLINE_W, LIMITS } from './config.js';
@@ -195,7 +195,7 @@ export function updateEnemies(dt, pl, mode) {
     }
 
     let tx = 0, ty = 0; // velocidad deseada
-    const sp = T.speed * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);
+    const sp = T.speed * abyssK.spd * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);   // Abismo: ritmo +4 %/10 ol.
     if (e.aggro) {
       if (T.shotSpeed) {   // a distancia: Manchador (1 bola de tinta) y Prismato (ráfaga de esquirlas)
         e.strafeT -= dt;
@@ -257,7 +257,7 @@ export function updateEnemies(dt, pl, mode) {
     }
     if (e.aggro && (tx || ty)) { steerAround(e, pl, tx, ty, STEER); tx = STEER.x; ty = STEER.y; }   // pilares y fosos
     stepAttack(e, dt);
-    if (e.lunge && e.goT > 0) { e.vx = e.ldx * T.lunge.speed; e.vy = e.ldy * T.lunge.speed; }
+    if (e.lunge && e.goT > 0) { e.vx = e.ldx * T.lunge.speed * abyssK.spd; e.vy = e.ldy * T.lunge.speed * abyssK.spd; }
     else {
       if (e.lunge) { e.lunge = false; e.vx *= 0.3; e.vy *= 0.3; }
       const k = 1 - Math.exp(-T.accel * dt);

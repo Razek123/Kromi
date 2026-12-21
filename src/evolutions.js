@@ -2,7 +2,7 @@
 // (o una carta + una Reacción de Alquimia desbloqueada) aparece la Evolución con prioridad en el selector
 // de 3 cartas, con marco dorado animado. Cada Evolución se toma una sola vez por run; al elegirla queda
 // registrada en el Códice (0/4 → 4/4). Los efectos viven en player.js / projectiles.js (leen run.evo_*).
-import { run } from './blessings.js';
+import { run, MAX_RUN_EVOS } from './blessings.js';
 import { reactionUnlocked } from './alchemy.js';
 import { save, writeSave, EVO_IDS as SAVE_EVO_IDS } from './storage.js';
 
@@ -29,13 +29,13 @@ export const evoById = (id) => EVOS.find((e) => e.id === id);
 export const isEvo = (id) => typeof id === 'string' && id.startsWith('evo_');
 export const evoFile = (id) => `extras/${id}.webp`;
 
-// Tope de Evoluciones Doradas activas por partida: al llegar a 3/3 el selector deja de ofrecer Evoluciones
-// (las cartas normales y sus subidas de nivel siguen saliendo igual).
-export const MAX_RUN_EVOS = 3;
+// Tope de Evoluciones Doradas activas por partida (Hotfix Beta: 2): al llegar a 2/2 ningún selector ni altar
+// ofrece más Evoluciones (las cartas normales y sus subidas de nivel siguen saliendo igual).
+export { MAX_RUN_EVOS };   // definido en blessings.js (lo valida canGrant)
 export const runEvoCount = () => EVOS.reduce((n, e) => n + (run[e.id] ? 1 : 0), 0);
 export const evoCapReached = () => runEvoCount() >= MAX_RUN_EVOS;
 
-// Evolución disponible ahora (requisitos cumplidos, aún no tomada en esta run y bajo el tope 3/3), o null
+// Evolución disponible ahora (requisitos cumplidos, aún no tomada en esta run y bajo el tope 2/2), o null
 export function readyEvo() {
   if (evoCapReached()) return null;
   for (const e of EVOS) if (!run[e.id] && e.ok()) return e;

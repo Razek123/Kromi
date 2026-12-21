@@ -10,6 +10,18 @@ import { MASTERY_SCALE } from './mastery.js';
 
 export const TELL_FLOOR = 0.35;
 export const diff = { lv: 1, hp: 1, dmg: 1, cd: 1, tell: 1, proj: 1, dashSpeed: 1, dashDist: 1, extraShots: 0, extraAdds: 0, pst: 1, heal: 1, puddle: 1, bounce: 0 };
+// Hotfix Beta · Abismo Infinito: peligro real en oleadas altas (lo fija dungeon.js al empezar cada oleada)
+//   dmg:  +14 % de daño enemigo (golpes, proyectiles y jefes) cada 5 oleadas → ol. 20 ×1,42 · 40 ×1,98 · 60 ×2,54
+//   spd:  +4 % de velocidad de enemigos y proyectiles cada 10 oleadas (tope +28 %: sigue siendo esquivable)
+//   heal: curación en combate (cartas / robo de vida) al 75 % desde la oleada 31 y al 60 % desde la 51
+export const abyssK = { dmg: 1, spd: 1, heal: 1 };
+export function setAbyssScale(wave = 0) {
+  if (!(wave > 0)) { abyssK.dmg = 1; abyssK.spd = 1; abyssK.heal = 1; return abyssK; }
+  abyssK.dmg = +(1 + 0.14 * Math.floor((wave - 1) / 5)).toFixed(2);
+  abyssK.spd = +(1 + Math.min(0.28, 0.04 * Math.floor((wave - 1) / 10))).toFixed(2);
+  abyssK.heal = wave >= 51 ? 0.6 : wave >= 31 ? 0.75 : 1;
+  return abyssK;
+}
 export function setDifficulty(lv = 1) {
   const l = Math.max(1, Math.min(4, lv | 0)), S = MASTERY_SCALE;
   Object.assign(diff, {
