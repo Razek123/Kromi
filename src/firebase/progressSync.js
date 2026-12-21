@@ -6,6 +6,8 @@ import { rankPoints } from '../ranks.js';
 import { beta, betaReady, authApi, APP_VERSION } from './betaShared.js';
 import { LOCAL_DEV } from './localDev.js';
 import { publicProfile } from '../profile.js';
+import { achSnapshot } from '../achievements.js';
+import { suspendSnapshot } from '../abyssSave.js';
 
 const MIN_GAP = 90000;
 let lastAt = 0, busy = false;
@@ -29,6 +31,10 @@ export function progressSnapshot() {
     // Kromi v1.0: Asalto de Jefes y Lienzo Cero
     asaltoJefes: { mejorCs: save.rush.best | 0, victorias: save.rush.wins | 0 },
     lienzoCero: !!save.lienzo,
+    // v1.0 FASE 2: Abismo PRO (Ecos, Altar, incursión guardada), Pesadilla y Logros (3 campos más: < 40)
+    abismoPro: { ecos: save.abyssEchoes | 0, altar: { ...save.abyssUp }, bendiciones: [...save.abyssBless], pausa: suspendSnapshot() },
+    pesadilla: { ...save.nightmare },
+    logros: achSnapshot(),
     // Beta · Perfil de Pintor: espejo compacto (el documento completo va a users/{uid}/publicProfile/card)
     perfil: (({ title, banner, level, rank, founder, skin, trail }) => ({ titulo: title, estandarte: banner, nivel: level, rango: rank.n, fundador: founder, aspecto: skin, estela: trail }))(publicProfile()),
     clientVersion: APP_VERSION,

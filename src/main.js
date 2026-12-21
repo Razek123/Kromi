@@ -20,6 +20,10 @@ import { props, initProps, propVisible, drawProp, drawPropShadow } from './props
 import { walls, wallVisible, drawWall, drawWallShadow, initWorldWalls } from './walls.js';
 import { portals, initPortals, updatePortals, drawPortal, nearPortal, closePortal, bossPortal, riftPortals, activateBossPortal } from './portals.js';
 import { coins, dropCoins, updateCoins, drawCoin, drawCoinShadow } from './loot.js';
+import { treasureKill } from './dungeon.js';
+import { checkAchievements, setAchievementNotify } from './achievements.js';
+import { achToast } from './ui/achievementsUI.js';
+import { showAbyssPrep, stationShown } from './ui/abyssUI.js';
 import { dungeon, enterDungeon, updateDungeon, dungeonInfo, drawDungeonGround, drawDungeonFx, setDungeonShop, setDungeonHooks, abortDungeon, setCrownUrl, stagePauseHtml } from './dungeon.js';
 import { loadAssets, spriteUrl } from './assets.js';
 import { loadDev } from './devHooks.js';
@@ -144,6 +148,7 @@ setKillHandler((e) => {
   essCarry += n * (mul - 1);
   const extra = Math.floor(essCarry); essCarry -= extra;
   dropCoins(e.x, e.y, n + extra);
+  if (e.treasure) treasureKill(e);   // Abismo · Oleada Dorada: Esencia + Ecos
   save.kills[e.type] = (save.kills[e.type] || 0) + 1;
   if (dungeon.mode !== 'practice') recordKill(e.type, beastName(e.type));   // Bestiario: bajas + Hitos de Logro
   markDirty();
@@ -214,7 +219,8 @@ setReactionHooks({
   locked: (kind, info) => showToast('@lock ' + info.name.toUpperCase(), info.hint + ' · mira MEJORAS › ALQUIMIA', 3.2, true),
 });
 // Combo / Flujo: se corta al recibir daño; Parry con Dash también suma
-setHurtHook(() => breakCombo('hurt'));
+setHurtHook(() => { breakCombo('hurt'); if (dungeon.active) dungeon.hurtRun = true; });   // Logro «Intocable»
+setAchievementNotify(achToast);
 setSwallowHook((x, y, kind) => {
   addCombo(1);
   cameraPunch();   // micro-zoom sutil en el Parry
@@ -239,6 +245,8 @@ setDungeonHooks({
     if (stage && !openShop) openMap({ select: stage.id, walkTo: stage.next || null });
   },
   event: (name, d) => {
+    checkAchievements();   // Logros (etapas, jefes, Abismo…): se revisan en cada evento de progreso
+    if (name === 'abyssSuspend' || name === 'abyssExtract') queueProgressSync(true);   // Guardar y Salir / Extraer: copia a Firestore
     if (name === 'win') {
       track('arena');
       if (d !== 'abyss') { save.raids++; addSeasonXp('raidWin'); writeSave(); }   // Santuario Vivo: Maestro Pincel
@@ -336,6 +344,7 @@ function goLobby(tab = 'home') {
   openLobby(tab);
   unlockGuide.checkLobby();   // (abajo: recorrido de la primera visita, tras la Sala de Práctica)
   maybeLobbyTour();   // Guía de Desbloqueos: mundos, Abismo, compañeros, Estelas, Formas Míticas
+  checkAchievements();   // Logros por progreso (también los de guardados anteriores)
   queueProgressSync();   // Beta: copia del progreso en player_progress/{uid} (con pausa mínima entre envíos)
 }
 
@@ -379,6 +388,11 @@ async function startMode(mode, at, extra = null) {
     await iris(false, c.x, c.y);
     input.enabled = true;
     homeBusy = false;
+    return;
+  }
+  // Abismo PRO: Preparación (Pactos, Bendiciones, Altar o CONTINUAR INCURSIÓN) antes de entrar
+  if (mode === 'abyss' && !extra) {
+    showAbyssPrep({ onStart: (pacts) => startMode('abyss', at, { pacts }), onResume: () => startMode('abyss', at, { resume: true }) });
     return;
   }
   enterDungeon({ lobby: true, mode, boss: mode === 'boss', x: player.x, y: player.y - 140, ...(extra || {}) }, { at, onSwap: begin });
@@ -502,7 +516,7 @@ function checkBossPortal(dt) {
 }
 
 function update(dt) {
-  if (paused || blessShown() || unlockShown()) return;   // Bendición Prisma / tarjeta de desbloqueo: pausa
+  if (paused || blessShown() || unlockShown() || stationShown()) return;   // + Estación del Abismo   // Bendición Prisma / tarjeta de desbloqueo: pausa
   time += dt;
   const playing = state === 'play';
   if (playing) { playTime += dt; updateInput(); }

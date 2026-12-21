@@ -113,6 +113,14 @@ const defaults = () => ({
   lb: { week: '', best: 0, wave: 0 },   // Ranking semanal del Abismo: mejor puntaje subido esta semana ISO
   founderV1: false,   // beneficios de Fundador ya entregados al entrar a la v1.0 (founders.js)
   skipTut: false,     // Fundadores: opción «Saltar Tutorial» en el Santuario
+  // ---- Kromi v1.0 · FASE 2 ----
+  abyssEchoes: 0,     // Ecos del Abismo (moneda exclusiva del Abismo: Altar del Abismo)
+  abyssUp: { coins: 0, luck: 0, merchant: 0, mastery: 0 },   // mejoras permanentes del Altar (solo Abismo)
+  abyssBless: [],     // Bendiciones Pre-Run compradas para la PRÓXIMA incursión (se consumen al entrar)
+  abyssPacts: [],     // Pactos de Riesgo elegidos la última vez (preselección)
+  abyssSuspend: null, // incursión congelada en una Estación (Guardar y Salir) · abyssSave.js
+  nightmare: { open: false, clears: 0, survivor: false, crown: false },   // Modo Pesadilla real (nightmare.js)
+  achievements: { unlocked: {}, claimed: {}, stats: {} },   // 16 logros (achievements.js)
 });
 
 export const save = defaults();
@@ -283,13 +291,26 @@ export function loadSave() {
   save.tryW3 = raw.tryW3 === true;
   save.monocromo = !!raw.monocromo;
   save.trueEnding = !!raw.trueEnding || save.monocromo;
-  save.titles = strs(raw.titles).filter((t) => ['arquitecto', 'domador', 'cristalero', 'rompeobsidiana', 'retador', 'fundador'].includes(t));
+  save.titles = strs(raw.titles).filter((t) => ['arquitecto', 'domador', 'cristalero', 'rompeobsidiana', 'retador', 'fundador', 'sobreviviente'].includes(t));
   // Kromi v1.0: Botín de Jefes, Asalto de Jefes, Lienzo Cero, Ranking semanal y Fundadores
   save.rush = { best: int(raw.rush?.best, 0, 1e8), wins: int(raw.rush?.wins, 0, 1e6), runs: int(raw.rush?.runs, 0, 1e7) };
   save.lienzo = raw.lienzo === true;
   save.lb = { week: typeof raw.lb?.week === 'string' && /^\d{4}-W\d{2}$/.test(raw.lb.week) ? raw.lb.week : '', best: int(raw.lb?.best, 0, 1e9), wave: int(raw.lb?.wave, 0, 1e5) };
   save.founderV1 = raw.founderV1 === true;
   save.skipTut = raw.skipTut === true;
+  // Kromi v1.0 · FASE 2: Ecos del Abismo, Altar, Pactos, incursión guardada, Pesadilla y Logros
+  save.abyssEchoes = int(raw.abyssEchoes, 0, 1e7);
+  const au = raw.abyssUp && typeof raw.abyssUp === 'object' ? raw.abyssUp : {};
+  save.abyssUp = { coins: int(au.coins, 0, 5), luck: int(au.luck, 0, 5), merchant: int(au.merchant, 0, 5), mastery: int(au.mastery, 0, 3) };
+  save.abyssBless = strs(raw.abyssBless).slice(0, 3);
+  save.abyssPacts = strs(raw.abyssPacts).slice(0, 3);
+  save.abyssSuspend = raw.abyssSuspend && typeof raw.abyssSuspend === 'object' && Number.isFinite(raw.abyssSuspend.wave) ? raw.abyssSuspend : null;
+  const nm = raw.nightmare && typeof raw.nightmare === 'object' ? raw.nightmare : {};
+  save.nightmare = { open: nm.open === true, clears: int(nm.clears, 0, 1e6), survivor: nm.survivor === true, crown: nm.crown === true };
+  const ac = raw.achievements && typeof raw.achievements === 'object' ? raw.achievements : {};
+  const flags = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => v === true));
+  const nums = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, Math.max(0, Math.floor(v))]));
+  save.achievements = { unlocked: flags(ac.unlocked), claimed: flags(ac.claimed), stats: nums(ac.stats) };
   save.mastery = { pradera: Math.max(int(ma.pradera, 0, 4), save.boss ? 1 : 0), jardin: Math.max(int(ma.jardin, 0, 4), save.reina ? 1 : 0), fortaleza: Math.max(int(ma.fortaleza, 0, 4), save.monocromo ? 1 : 0) };
   const ms = raw.masterySel && typeof raw.masterySel === 'object' ? raw.masterySel : {};
   save.masterySel = { pradera: int(ms.pradera, 1, 4), jardin: int(ms.jardin, 1, 4), fortaleza: int(ms.fortaleza, 1, 4) };

@@ -28,7 +28,15 @@ export const maxLevel = (id) => UPGRADE_MAX[id] || MAX_LEVEL;
 export { UPGRADE_IDS };
 
 export const level = (id) => save.upgrades[id];
-export const nextCost = (id) => (UPGRADES[id].locked?.() || save.upgrades[id] >= maxLevel(id) ? null : UPGRADES[id].costs[save.upgrades[id]]);
+// v1.0 · Taller de Campaña (Esencia amarilla): topes calibrados por mundo desbloqueado. Nunca se quitan
+// niveles ya comprados: el tope solo frena la compra siguiente. Mundo 2 al completar 1-3, Mundo 3 al completar 2-3.
+export const WORKSHOP_CAPS = { 1: { def: 2, shield: 1 }, 2: { def: 4, shield: 2 }, 3: { def: 5, shield: 3 } };
+export const workshopWorld = () => (save.monocromo || save.stages?.includes('2-3') ? 3 : save.boss || save.stages?.includes('1-3') ? 2 : 1);
+export const capOf = (id) => Math.min(maxLevel(id), WORKSHOP_CAPS[workshopWorld()][id === 'shield' ? 'shield' : 'def']);
+// ¿Frenado por el tope del mundo (y no por el máximo real)?
+export const capped = (id) => !UPGRADES[id].locked?.() && save.upgrades[id] >= capOf(id) && save.upgrades[id] < maxLevel(id);
+export const capHint = () => (workshopWorld() === 1 ? 'Completa 1-3 para subir el tope' : 'Completa 2-3 para subir el tope');
+export const nextCost = (id) => (UPGRADES[id].locked?.() || save.upgrades[id] >= maxLevel(id) || save.upgrades[id] >= capOf(id) ? null : UPGRADES[id].costs[save.upgrades[id]]);
 
 // Vuelca los niveles guardados sobre el jugador (se llama al arrancar y tras cada compra).
 export function applyUpgrades(p) {

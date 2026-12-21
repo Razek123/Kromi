@@ -6,6 +6,7 @@
 //  · Lord Monocromo directo en Fase 1, 2, 3 o justo antes del Colapso de Color.
 //  · En partida: Ulti instantánea, Lord −15 % y vida llena.
 //  · Campaña Parte 2: los 9 nodos del Mapa abiertos, probar cada geometría de arena y saltar a las Puertas de Ruta.
+import { checkAchievements } from './achievements.js';
 import { svgIcon } from './ui/icons.js';
 import { LOCAL_DEV } from './firebase/localDev.js';
 import { save, writeSave } from './storage.js';
@@ -44,6 +45,8 @@ export function devPanelHtml() {
     <b class="lbl">— v1.0 BLOQUE A · JEFE SECRETO Y ASALTO DE JEFES —</b>
     <div class="row"><button type="button" data-dev="lz" data-h="1">LIENZO CERO · DIRECTO</button><button type="button" data-dev="lz" data-h="0.74">LIENZO · FASE 2</button><button type="button" data-dev="lz" data-h="0.44">LIENZO · FASE 3</button><button type="button" data-dev="lz" data-h="0.19">LIENZO · FASE 4</button><button type="button" data-dev="lz" data-h="0.3">LIENZO · TORBELLINO</button></div>
     <div class="row"><button type="button" data-dev="rush">ASALTO DE JEFES COMPLETO</button><button type="button" data-dev="ab20">ABISMO · OLEADA 20 (LIENZO)</button><button type="button" class="alt" data-dev="seals">+5 SELLOS DEL LIENZO</button></div>
+    <div class="row"><b class="lbl">ABISMO PRO:</b><button type="button" data-dev="abw" data-w="3">OL. 3 · ESPECTRO</button><button type="button" data-dev="abw" data-w="5">OL. 5 · TINTERO</button><button type="button" data-dev="abw" data-w="10">OL. 10 · REINA</button><button type="button" data-dev="abw" data-w="15">OL. 15 · LORD</button><button type="button" data-dev="abw" data-w="7">OL. 7 · ANOMALÍA</button><button type="button" data-dev="abw" data-w="23">OL. 23 · ESPECTRO NV2</button><button type="button" data-dev="abw" data-w="45">OL. 45 · TINTERO NV3</button></div>
+    <div class="row"><button type="button" class="alt" data-dev="nmopen">DESBLOQUEAR MODO PESADILLA</button><button type="button" class="alt" data-dev="echoes">+500 ECOS DEL ABISMO</button><button type="button" class="alt" data-dev="achk">REVISAR LOGROS</button></div>
     <div class="row"><b class="lbl">SALTAR AL MINI-JEFE:</b><button type="button" data-dev="duel" data-s="1-1">1-1 · BRUTO</button><button type="button" data-dev="duel" data-s="2-1">2-1 · PRISMATO</button><button type="button" data-dev="duel" data-s="3-1">3-1 · CENTINELA</button></div>
   </div>`;
 }
@@ -121,6 +124,10 @@ export function bindDevPanel(root, { play, toast, refresh, tutorial, close }) {
     lz: (b) => go('bossrush', { dev: { round: 3, ...(+b.dataset.h < 1 ? { lienzoHp: +b.dataset.h } : {}) } }),
     rush: () => go('bossrush', { dev: { round: 0 } }),
     ab20: () => go('abyss', { dev: { room: 19 } }),
+    abw: (b) => go('abyss', { dev: { room: +b.dataset.w - 1 } }),
+    nmopen: () => { save.nightmare.open = true; writeSave(); refresh(); toast('DEV', 'Modo Pesadilla ★★★★ abierto en los 3 mundos (Mapa › nivel de la etapa).'); },
+    echoes: () => { save.abyssEchoes += 500; writeSave(); refresh(); toast('DEV', '+500 Ecos del Abismo: gástalos en el Altar (Abismo › Preparación).'); },
+    achk: () => { const n = checkAchievements(); refresh(); toast('DEV', n ? 'Logros nuevos desbloqueados: míralos en Códice › Logros.' : 'Sin logros nuevos por ahora.'); },
     seals: () => { save.drops.sellos = Math.max(save.drops.sellos || 0, 5); writeSave(); refresh(); toast('DEV', '5 Sellos del Lienzo: reclama a Kromi Anomalía en el Vestidor.'); },
     w3open: () => { save.tryW3 = true; writeSave(); refresh(); toast('DEV', 'Fortaleza de Obsidiana abierta en el selector de modos.'); },
   };

@@ -534,6 +534,24 @@ export function loadLienzoFrames() {
   }));
   return lienzoP;
 }
+// Espectro Espejismo (mini-jefe v1.0 · npm run slice-v1-assets): 12 cuadros 256×256, pivote (128, 246).
+// Se cargan al presentarlo (no frenan el arranque); si falta alguno, se dibuja su silueta procedural.
+export const ESPECTRO_FRAMES = ['idle_01', 'idle_02', 'vanish_01', 'vanish_02', 'appear_01', 'slash_01', 'slash_02', 'mirage_01', 'burst_01', 'burst_02', 'hurt_01', 'defeat_01'];
+export const ESPECTRO_PIVOT = { x: 128, y: 246, size: 256 };
+export const espectroFrames = {};
+export const ESPECTRO_PORTRAIT = 'enemies/espectro_espejismo/idle_01.webp';
+let espectroP = null;
+export function loadEspectroFrames() {
+  if (espectroP) return espectroP;
+  espectroP = Promise.all(ESPECTRO_FRAMES.map(async (name) => {
+    const img = await loadImage(`${BASE}enemies/espectro_espejismo/${name}.webp`);
+    if (!img) { if (DEBUG) console.warn(`[assets] falta el cuadro ${name} del Espectro Espejismo`); return; }
+    const cv = canvas(img.naturalWidth, img.naturalHeight);
+    cv.getContext('2d').drawImage(img, 0, 0);
+    espectroFrames[name] = { cv, w: cv.width, h: cv.height };
+  }));
+  return espectroP;
+}
 // Kromi Anomalía: victory.webp (cuadro 12 de su hoja) en la victoria y las vistas previas; mientras no se recorte
 // la hoja, preview.webp. Se comprueba una sola vez al cargar (loadAssets).
 export const ANOMALIA_PREVIEW = 'skins/anomalia/preview.webp';

@@ -106,7 +106,7 @@ export const EANIM = {
   defeat: 0.45, fade: 0.2,    // salpicadura + charco, y luego se desvanece
   boss: { melt: 0.35, hold: 1.5, fade: 0.3 },   // Tintero: se derrite y deja el charquito con corona
 };
-const BOSSY = new Set(['tintero', 'reina', 'lord_monocromo', 'centinela', 'lienzo_cero']);
+const BOSSY = new Set(['tintero', 'reina', 'lord_monocromo', 'centinela', 'lienzo_cero', 'espectro_espejismo']);
 export const enemyDieTime = (type) => (BOSSY.has(type) ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
 
 export function makeEnemyAnim(a = {}) {

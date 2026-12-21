@@ -3,7 +3,7 @@
 // Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
 const VERSION = '__VERSION__';
 // Canal de versión: el activate borra toda caché `kromi-*` distinta de la actual (versiones anteriores)
-const RELEASE = 'web-v1.4';   // caché: kromi-web-v1.4-<hash del build> (v1.4: fusión Beta + v1.0 · Lienzo Cero definitivo (24 cuadros), Kromi Anomalía, Asalto de Jefes, Ranking con Perfil; v1.3: drops reales + Perfil de Pintor) (sitio multi-página: landing + /jugar + legales)
+const RELEASE = 'web-v1.5';   // caché: kromi-web-v1.5-<hash del build> (v1.5: FASE 2 · Abismo PRO, Espectro Espejismo, Ecos, Pesadilla real y 16 Logros; v1.4: fusión Beta + v1.0 · Lienzo Cero definitivo (24 cuadros), Kromi Anomalía, Asalto de Jefes, Ranking con Perfil; v1.3: drops reales + Perfil de Pintor) (sitio multi-página: landing + /jugar + legales)
 const CACHE = 'kromi-' + RELEASE + '-' + VERSION;
 const FILES = __FILES__;
 const BASE = new URL('./', self.location).href;

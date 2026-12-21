@@ -22,7 +22,7 @@ export const MASTERY_SCALE = {
   extraShots: [0, 0, 0, 2, 4],
   extraAdds: [0, 0, 1, 1, 2],
   pstMul: [1, 1, 1.0, 1.1, 1.25],
-  healMul: [1, 1, 1, 0.7, 0.6],      // curación entre salas (fuentes, rutas, corazones)
+  healMul: [1, 1, 1, 0.7, 0.15],     // curación entre salas (fuentes, rutas, corazones) · Pesadilla: 15 %
   puddleMul: [1, 1, 1, 1.3, 1.4],    // radio de los charcos del Tintero
   bounceExtra: [0, 0, 0, 1, 1],      // Reina: +1 rebote del Rayo (y división en «Y»)
 };
@@ -55,7 +55,8 @@ export const stars = (w) => save.mastery[w] || 0;
 // Nivel jugable más alto: el siguiente a las estrellas ganadas (sin ★ aún: solo el nivel 1)
 export const maxLevel = (w) => (nightmareOpen(w) ? 4 : Math.min(3, stars(w) + 1));
 // ★★★★ Pesadilla: con ★★★ en ese mundo y Lord Monocromo vencido
-export const nightmareOpen = (w) => save.monocromo && stars(w) >= 3;
+// v1.0 FASE 2: Pesadilla real → se abre en los 3 mundos al superar 3-3 en ★★★ (o desde el panel DEV)
+export const nightmareOpen = () => save.nightmare?.open === true || (!!save.monocromo && stars('fortaleza') >= 3);
 export const selLevel = (w) => Math.max(1, Math.min(maxLevel(w), save.masterySel[w] || 1));
 export function setLevel(w, l) {
   if (!MASTERY_WORLDS[w] || l < 1 || l > maxLevel(w)) return false;

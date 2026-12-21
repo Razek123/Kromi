@@ -41,8 +41,8 @@ export const run = { triple: 0, dashBoom: 0, volatile: 0, ring360: 0, vampire: 0
 //   react: ×daño de Reacciones · ess: ×Esencia · heart: ×corazones de barril
 //   elite: probabilidad de que un enemigo normal salga Élite
 // shieldCd/shieldDur/shieldBreak: Forjas del Escudo Prismático (−2 s · +0,5 s · Onda de Ruptura ×2 Postura)
-export const mods = { prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0, forgeCd: 0, shieldCd: 0, shieldDur: 0, shieldBreak: false };
-export function resetMods() { mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; mods.forgeCd = 0; mods.shieldCd = 0; mods.shieldDur = 0; mods.shieldBreak = false; }
+export const mods = { luck: 0, prismPts: 0, minEpic: false, react: 1, ess: 1, heart: 1, elite: 0, forgeCd: 0, shieldCd: 0, shieldDur: 0, shieldBreak: false };
+export function resetMods() { mods.luck = 0; mods.prismPts = 0; mods.minEpic = false; mods.react = 1; mods.ess = 1; mods.heart = 1; mods.elite = 0; mods.forgeCd = 0; mods.shieldCd = 0; mods.shieldDur = 0; mods.shieldBreak = false; }
 
 export function resetRun() { for (const k in run) run[k] = 0; for (const k in reactUses) delete reactUses[k]; resetMods(); }
 
@@ -169,7 +169,7 @@ export function rollCards(n = 3, o = {}) {
   const pts = ((o.prismPts ?? 0) + mods.prismPts) * 100;
   const base = rarityWeights();
   while (out.length < n && pool.length) {
-    const w = TIERS.map((t, i) => (pool.some((c) => rarityOf(c.id) === t && RARITY[t].rank >= min) ? base[i] + (t === 'epic' ? pts : 0) : 0));
+    const w = TIERS.map((t, i) => (pool.some((c) => rarityOf(c.id) === t && RARITY[t].rank >= min) ? base[i] + (t === 'epic' ? pts : 0) + (t === 'rare' || t === 'epic' ? mods.luck : 0) : 0));   // + Suerte Prismática (Altar del Abismo)
     let tot = w.reduce((a, b) => a + b, 0), tier = null;
     if (tot > 0) { let r = Math.random() * tot; for (let i = 0; i < 4; i++) if ((r -= w[i]) <= 0 && w[i] > 0) { tier = TIERS[i]; break; } tier ||= TIERS[w.findLastIndex((x) => x > 0)]; }
     const list = tier ? pool.filter((c) => rarityOf(c.id) === tier) : pool;

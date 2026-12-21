@@ -74,7 +74,7 @@ export function updateW3(e, dt, pl) {
     return true;
   }
   const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
-  const slowK = e.frozen > 0 ? 0.35 : e.slow > 0 ? 0.5 : 1, sp = T.speed * slowK;
+  const slowK = e.frozen > 0 ? 0.35 : e.slow > 0 ? 0.5 : 1, sp = T.speed * slowK * (e.spdK || 1);   // Pesadilla: FRENÉTICO
   let tx = 0, ty = 0;
   if (T.charge) {   // Escudero y Centinela
     const C = T.charge;

@@ -273,6 +273,7 @@ export function showDefeat(essence, onRetry, onMap, retryLabel = 'REINTENTAR CAL
   const retry = el.defeat.querySelector('.retry'), map = el.defeat.querySelector('.map');
   const done = (fn) => () => { if (!defeatCb) return; defeatCb = null; el.defeat.classList.add('hidden'); fn(); };
   defeatCb = true;
+  retry.classList.toggle('hidden', !!o.noRetry);   // Pesadilla: sin reintento gratis
   retry.onclick = done(onRetry);
   map.onclick = done(onMap);
   shareBtn(el.defeat, o.share);

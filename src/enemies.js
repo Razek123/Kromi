@@ -36,6 +36,8 @@ import { initLord, updateLord, lordAbsorb } from './monocromo.js';
 import { bossGate } from './bossGates.js';
 import { initLienzo, updateLienzo, lienzoAbsorb, drawLienzo, drawLienzoShadow } from './bosses/lienzoCero.js';
 import { initPosture, postureDamage, postureTick } from './posture.js';
+import { affixDamage, affixDeath } from './nightmare.js';
+import { initEspectro, updateEspectro, drawEspectro, drawEspectroShadow } from './enemies/espectroEspejismo.js';
 
 export const enemies = [];
 const freeList = [];
@@ -60,7 +62,7 @@ export function spawnEnemy(type, x, y, o = {}) {
     // Animación: aviso (tell/tellDur) → golpe (goT, frame 3) → recuperación (recT); embestida (lunge)
     an: makeEnemyAnim(e.an || {}), dieT: 0, tellDur: T.tell || 0, goT: 0, recT: 0, recDur: 0,
     lunge: false, ldx: 0, ldy: 0, lungeCd: rand(0.8, 1.8),
-    burstLeft: 0, burstT: 0, frozen: 0, lz: false, invul: false,
+    burstLeft: 0, burstT: 0, frozen: 0, lz: false, invul: false, es: false, clone: false, hidden: false, owner: null, affix: null, affixBroken: false, spdK: 1, atkK: 1, cursed: false, treasure: false,
   });
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
@@ -73,6 +75,7 @@ export function spawnEnemy(type, x, y, o = {}) {
   else if (type === 'reina') initQueen(e);
   else if (type === 'lord_monocromo') initLord(e);
   else if (type === 'lienzo_cero') initLienzo(e);   // Jefe Secreto v1.0
+  else if (T.es) { initEspectro(e, o); e.bs = e.bs || ''; }   // Espectro Espejismo y su clon (v1.0)
   else if (T.w3) initW3(e);
   else { e.bs = ''; e.z = 0; }
   initPosture(e);   // Barra de Postura (solo los 3 jefes; el resto queda en 0)
@@ -162,6 +165,7 @@ export function updateEnemies(dt, pl, mode) {
     if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
     if (e.type === 'lord_monocromo') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLord(e, dt, pl); continue; }
     if (e.lz) { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLienzo(e, dt, pl); continue; }
+    if (e.es) { e.frozen = Math.max(0, e.frozen - dt); if (e.stun > 0 && !e.hidden) { e.stun -= dt; continue; } updateEspectro(e, dt, pl); continue; }
     if (T.w3 && updateW3(e, dt, pl)) continue;   // Mundo 3: Escudero, Tejedor, Cazador, Centinela y Sifón
     if (e.stun > 0) {   // aturdido por la embestida de Kromi (o congelado por Cristalización): quieto y sin pegar
       e.stun -= dt; e.frozen = Math.max(0, e.frozen - dt); e.burstLeft = 0; e.tell = 0; e.kingTell = 0; e.goT = e.recT = 0; e.lunge = false;
@@ -195,7 +199,7 @@ export function updateEnemies(dt, pl, mode) {
     }
 
     let tx = 0, ty = 0; // velocidad deseada
-    const sp = T.speed * abyssK.spd * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);   // Abismo: ritmo +4 %/10 ol.
+    const sp = T.speed * abyssK.spd * e.spdK * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);   // Abismo: ritmo +4 %/10 ol.
     if (e.aggro) {
       if (T.shotSpeed) {   // a distancia: Manchador (1 bola de tinta) y Prismato (ráfaga de esquirlas)
         e.strafeT -= dt;
@@ -213,7 +217,7 @@ export function updateEnemies(dt, pl, mode) {
             if (T.burst) { e.burstLeft = T.burst - 1; e.burstT = T.gap; }
             e.vx -= nx * 90; e.vy -= ny * 90; e.hit = 0.8;
             attackGo(e, 0.14, 0.24);   // frame 3 (escupe) justo ahora, luego frame 4
-            e.shootCd = cdK(rand(T.cdMin, T.cdMax));
+            e.shootCd = cdK(rand(T.cdMin, T.cdMax)) * e.atkK;
           }
         } else if (e.burstLeft > 0) {   // resto de la ráfaga del Prismato (apunta de nuevo a Kromi)
           tx = ty = 0;
@@ -242,7 +246,7 @@ export function updateEnemies(dt, pl, mode) {
         } else if (!(L && e.goT > 0)) {
           tx = nx * sp; ty = ny * sp;
           if (L && (e.lungeCd -= dt) <= 0 && d < L.range && d > e.r + pl.r && e.kingTell <= 0) {
-            e.tell = e.tellDur = tellK(L.tell); e.lungeCd = cdK(rand(L.cd[0], L.cd[1]));
+            e.tell = e.tellDur = tellK(L.tell); e.lungeCd = cdK(rand(L.cd[0], L.cd[1])) * e.atkK;
             burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: e.r * 1.3, life: 0.3 });
           }
         }
@@ -271,7 +275,7 @@ export function updateEnemies(dt, pl, mode) {
     // Daño por contacto
     if (e.aggro && !T.shotSpeed && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
       if (hurtPlayer(e.king ? T.dmg + KS.dmgBonus : T.dmg, nx, ny, T.mass)) {
-        e.atkCd = cdK(0.9);
+        e.atkCd = cdK(0.9) * e.atkK;
         e.vx -= nx * 160 / T.mass; e.vy -= ny * 160 / T.mass;
         e.hit = 1;
       }
@@ -308,6 +312,7 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.invul) { if (!o.quiet) burst(t.x - dx * t.r * 0.6, t.y - dy * t.r * 0.3, '#ffffff', 3, 120, { size: 3 }); return; }
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
+  if (t.affix === 'armored') amt = affixDamage(t, amt, o);   // Pesadilla: BLINDADO hasta una Reacción
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
   if (t.pstMax) { amt = postureDamage(t, amt, o); if (amt <= 0) return; }   // Postura: desgaste y crítico aturdido (con tope por ventana)
   if (t.type === 'reina') amt *= queenDmgMul(t);
@@ -356,13 +361,14 @@ function killEnemy(t, color, o = {}) {
   addShake(big ? 0.45 : 0.32);
   haptic(18);
   if (t.T.w3) w3Killed(t, o);
+  if (t.affix === 'volatile') affixDeath(t);   // Pesadilla: VOLÁTIL estalla a los 0,9 s
   onKill?.(t);
 }
 
 export function nearestEnemy(x, y, range, exclude = null) {
   let best = null, bd = range * range;
   for (const t of enemies) {
-    if (!t.alive || t === exclude || t.grow < 0.5) continue;
+    if (!t.alive || t === exclude || t.grow < 0.5 || t.hidden) continue;
     const d = (t.x - x) ** 2 + (t.y - y) ** 2;
     if (d < bd) { bd = d; best = t; }
   }
@@ -381,6 +387,7 @@ export const atlasScale = (t) => (t.r * t.T.sw) / atlases[t.type].refW;
 // Y de la parte alta del sprite (barras, marcas, escudos)
 export function enemyTop(t) {
   if (t.lz) return enemyBaseY(t) - 212;
+  if (t.es) return enemyBaseY(t) - 150;
   const A = atlases[t.type];
   if (A) return enemyBaseY(t) + A.move[0].top * atlasScale(t);
   const spr = sprites[t.type];
@@ -390,6 +397,7 @@ export function enemyTop(t) {
 export function drawEnemyShadow(ctx, t) {
   if (t.type === 'tintero') { drawBossShadow(ctx, t); return; }
   if (t.lz) { drawLienzoShadow(ctx, t); return; }
+  if (t.es) { drawEspectroShadow(ctx, t); return; }
   if (t.type === 'sifon') { drawSiphonShadow(ctx, t); return; }
   const s = Math.max(0.01, easeOutBack(t.grow)) * (t.alive ? 1 : t.an.alpha);
   const k = t.type === 'bruto' ? 1.15 : 1;
@@ -411,6 +419,7 @@ const tellAmt = (t) => (t.tell > 0 ? Math.sin((1 - t.tell / (t.tellDur || 1)) * 
 export function drawEnemy(ctx, t, time, player) {
   if (t.type === 'tintero') { drawBoss(ctx, t, time); return; }
   if (t.lz) { drawLienzo(ctx, t, time); return; }
+  if (t.es) { drawEspectro(ctx, t, time); return; }
   if (t.type === 'sifon') { drawSiphon(ctx, t, time); return; }
   const fr = enemyFrame(t);
   if (!fr) { drawEnemySprite(ctx, t, time, player); return; }

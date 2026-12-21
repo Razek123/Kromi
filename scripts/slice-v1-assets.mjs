@@ -14,12 +14,14 @@
 //   public/assets/sprites/skins/anomalia/victory.webp           pose de victoria (pantalla de victoria y vistas previas)
 //   public/assets/sprites/skins/anomalia/frame_NN.webp          las 12 poses sueltas (verificación)
 //   public/assets/sprites/ui/prop_*.webp                         6 props de Tienda y Ranking (≤ 320 px)
-//   raw-assets/debug-v1-check.png                                damero: 12 cuadros de Anomalía + atlas + 24 cuadros de Lienzo Cero
+//   miniboss-espectro-espejismo-raw.*  Mini-Jefe Espectro Espejismo · parrilla 4 × 3 (ver espectroEspejismo())
+//   public/assets/sprites/enemies/espectro_espejismo/*.webp       12 cuadros 256 × 256 (pivote abajo-centro)
+//   raw-assets/debug-v1-check.png                                damero: Anomalía + 12 cuadros del Espectro + 24 de Lienzo Cero
 // Lienzo Cero (24 cuadros, 7 animaciones) lo recorta `npm run slice-lienzo` desde lienzo_cero_sheet_1/2.*; aquí solo
 // se leen sus WebP ya publicados para el damero. Si falta una hoja, se avisa y el juego usa su respaldo.
 import sharp from 'sharp';
 import { mkdir, writeFile, access } from 'node:fs/promises';
-import { RAW, OUT, load, cut, bbox, skinFromRects } from './lib/skin-atlas.mjs';
+import { RAW, OUT, load, cut, bbox, body, skinFromRects } from './lib/skin-atlas.mjs';
 
 const exists = (f) => access(RAW + f).then(() => true, () => false);
 const checks = [];   // { label, png, w, h } para el damero
@@ -77,6 +79,40 @@ async function findRaw(base) {
   return null;
 }
 
+// ---------- 4. Mini-Jefe «Espectro Espejismo» (Fase 2) ----------
+// miniboss-espectro-espejismo-raw.*: parrilla 4 × 3 sobre #FFFFFF, en este orden (fila por fila):
+//   idle_01 · idle_02 · vanish_01 · vanish_02 | appear_01 · slash_01 · slash_02 · mirage_01 | burst_01 · burst_02 · hurt_01 · defeat_01
+// Flood-fill exterior por celda (el contorno #232136 hace de muro): los fragmentos de espejo sueltos tienen
+// contorno y color, así que se quedan; la sombra gris del piso se borra (el juego dibuja la suya).
+// Salida: cuadros de 256 × 256 con escala COMÚN y pivote abajo-centro (pies en y = 246), como Lienzo Cero.
+const ESPECTRO = ['idle_01', 'idle_02', 'vanish_01', 'vanish_02', 'appear_01', 'slash_01', 'slash_02', 'mirage_01', 'burst_01', 'burst_02', 'hurt_01', 'defeat_01'];
+async function espectroEspejismo() {
+  const file = await findRaw('miniboss-espectro-espejismo-raw');
+  if (!file) { console.warn('  falta miniboss-espectro-espejismo-raw.*: el Espectro usa su dibujo de respaldo'); return; }
+  const sheet = await load(file), cw = sheet.W / 4, ch = sheet.H / 3, FR = 256, FOOT = 246;
+  const cells = ESPECTRO.map((name, k) => {
+    const r = Math.floor(k / 4), c = k % 4;
+    const piece = cut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch));
+    return { name, piece, box: bbox(piece, 20), core: body(piece) };
+  });
+  // Escala común: el cuadro más alto (con sus efectos) cabe en 240 px de alto y el más ancho en 252
+  const S = Math.min(...cells.map(({ box }) => Math.min(240 / (box.y1 - box.y0 + 1), 252 / (box.x1 - box.x0 + 1))));
+  await mkdir(OUT + 'enemies/espectro_espejismo', { recursive: true });
+  for (const { name, piece, box, core } of cells) {
+    const w = box.x1 - box.x0 + 1, h = box.y1 - box.y0 + 1, tw = Math.max(1, Math.round(w * S)), th = Math.max(1, Math.round(h * S));
+    const img = await sharp(piece.buf, { raw: { width: piece.cw, height: piece.ch, channels: 4 } })
+      .extract({ left: box.x0, top: box.y0, width: w, height: h }).resize(tw, th, { kernel: 'lanczos3' }).png().toBuffer();
+    // pivote: centro del cuerpo y su base (si los efectos bajan más, se respetan dentro del cuadro)
+    const cx = ((core.x0 + core.x1) / 2 - box.x0) * S, by = Math.max(core.y1, box.y1) - box.y0;
+    const left = Math.round(Math.max(0, Math.min(FR - tw, FR / 2 - cx))), top = Math.round(Math.max(0, Math.min(FR - th, FOOT - by * S)));
+    const webp = await sharp({ create: { width: FR, height: FR, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: img, left, top }]).webp({ quality: 86, alphaQuality: 92, effort: 6 }).toBuffer();
+    await writeFile(OUT + `enemies/espectro_espejismo/${name}.webp`, webp);
+    checks.push({ label: `espectro ${ESPECTRO.indexOf(name) + 1}/12 ${name}`, png: webp, w: FR, h: FR });
+  }
+  console.log(`  enemies/espectro_espejismo/  12 cuadros · escala ${S.toFixed(3)} · pivote (128, ${FOOT})`);
+}
+
 // ---------- 3. Lienzo Cero · los 24 cuadros publicados (solo verificación) ----------
 const LIENZO_ANIMS = [['idle', 4], ['sweep', 4], ['guard', 3], ['stun', 2], ['phase_shift', 4], ['erase', 3], ['vortex', 4]];
 async function lienzoCheck() {
@@ -94,6 +130,7 @@ async function lienzoCheck() {
 console.log('Kromi v1.0 · recortes');
 const anomalia = await skinAnomalia();
 if (!process.argv.includes('--no-props')) await props();
+await espectroEspejismo();
 await lienzoCheck();
 if (!anomalia) console.warn('  AVISO: el damero no trae los 12 cuadros de Anomalía hasta que exista raw-assets/skin-kromi-anomalia-raw.*');
 

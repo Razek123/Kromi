@@ -28,7 +28,7 @@ import { startFortress, stopFortress, updateHazards, drawHazardsGround, drawDark
 import { drawW3Ground, drawW3Fx } from './fortressFoes.js';
 import { drawLordGround, drawLordFx, devLordPhase } from './monocromo.js';
 import { LIENZO_CERO as LIENZO } from './data/lienzoCero.js';
-import { TINTERO } from './data/bosses.js';
+import { TINTERO, REINA } from './data/bosses.js';
 import { clearLienzo, drawLienzoGround, drawLienzoFx, devLienzoPhase, lienzoGuardKey, lienzoTime } from './bosses/lienzoCero.js';
 import { rush, RUSH, ROUNDS, startRush, rushRound, rushLast, rushNext, rushTick, stopRush, abortRush, fmtRush } from './bossRush.js';
 import { awardSeals } from './bossDrops.js';
@@ -49,7 +49,7 @@ import { camera, snapCamera, addShake, vis, toScreenX, toScreenY, setRoomFrame, 
 import { clearFx, burst, splash, sparkles, haptic } from './fx.js';
 import { closePortal } from './portals.js';
 import { iris, edgeFlash, showToast, showBanner, showDefeat, showVictory, showWorldClear, bossBar, showBlessings, showSlotSwap, hideBlessings, setPerks, paletteSpectrum } from './hud.js';
-import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx, needsSlot, isRelic, slotsUsed, slotsMax, dropCard, addCardSlot, SLOTS, skipEssence } from './blessings.js';
+import { run, resetRun, rollCards, grantCard, CARDS, mods, cardCtx, needsSlot, isRelic, slotsUsed, slotsMax, dropCard, addCardSlot, SLOTS, skipEssence, cardMax } from './blessings.js';
 import { applyPalette, PALETTE_SIZE } from './palette.js';
 import { resetShield } from './shield.js';
 import { clearPosture, postureFrac } from './posture.js';
@@ -77,6 +77,18 @@ import { drawQueenGround, drawQueenFx, clearQueenExtras } from './queen.js';
 import { setDarkness } from './hazards.js';
 import { input, releaseAll } from './input.js';
 import { OUT } from './render/toon.js';
+// v1.0 FASE 2: Abismo PRO, Espectro Espejismo, Ecos, Guardar y Salir, Pesadilla y Logros
+import { ESPECTRO } from './data/espectro.js';
+import { setEspectroTier, espectroDown, clearEspectro, drawEspectroGround } from './enemies/espectroEspejismo.js';
+import { loadEspectroFrames } from './assets.js';
+import { abyss, abyss as AB, waveInfo, TIERS, ANOMALIES, subWaves, stationAfter, scoreMul, echoMul, echoesForWave, descend, startAbyssRun, endAbyssRun, hasPact, MERCHANT, merchantPrice, DESCEND_STEP } from './abyssPro.js';
+import { addEchoes, echoLevel, takeBlessings } from './abyssEchoes.js';
+import { suspendRun, resumeRun, clearSuspend } from './abyssSave.js';
+import { showStation, hideStation } from './ui/abyssUI.js';
+import { nm, NM, setNightmare, giveAffix, curseAll, updateNightmareFx, drawNightmareGround, drawAffix, nightmareClear, crimsonBurst, randAffixChance, clearBombs } from './nightmare.js';
+import { achFlag } from './achievements.js';
+import { abyssK } from './difficulty.js';
+import { enemyTop } from './enemies.js';
 
 export const dungeon = {
   active: false,     // Kromi está en la arena
@@ -106,15 +118,18 @@ function shieldChance() {
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
 // Espectro Total solo dura la incursión: al terminar la run vuelven los 3 colores de la paleta elegida
-function endRunState() { setAbyssScale(0); if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); clearLienzo(); }
+function endRunState() { setAbyssScale(0); endAbyssRun(); clearEspectro(); clearBombs(); hideStation(); if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); clearLienzo(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
 // v1.0: Asalto de Jefes (bossRush.js). Usa los peligros de la Fortaleza (grietas de Lord) sin sus grietas al azar.
 const isRush = () => dungeon.mode === 'bossrush';
-const hazOn = () => isFortress() || isRush();
+const hazOn = () => isFortress() || isRush() || (dungeon.mode === 'abyss' && dungeon.foe?.type === 'lord_monocromo');
 // Lienzo Cero: jefe especial del Abismo cada 20 oleadas
-const lienzoWave = () => dungeon.mode === 'abyss' && (dungeon.wave + 1) % 20 === 0;
-const FOE_BAR = { lord_monocromo: LORD.hpBarName, lienzo_cero: LIENZO.hpBarName, tintero: TINTERO.hpBarName, reina: JARDIN.roomBoss.hpBarName, centinela: 'CENTINELA DE CUARZO NEGRO' };
+// Abismo PRO: datos de la oleada en curso (mini-jefe, jefe, anomalía o combate)
+const abyssWave = () => (dungeon.mode === 'abyss' ? waveInfo(dungeon.wave + 1) : null);
+// Espectro Espejismo en Campaña: salas Élite de etapas desde el Mundo 2
+const espectroRoom = () => !!dungeon.stage && dungeon.stage.world >= 2 && roomType(dungeon.wave) === 'elite';
+const FOE_BAR = { espectro_espejismo: ESPECTRO.hpBarName, lord_monocromo: LORD.hpBarName, lienzo_cero: LIENZO.hpBarName, tintero: TINTERO.hpBarName, reina: JARDIN.roomBoss.hpBarName, centinela: 'CENTINELA DE CUARZO NEGRO' };
 // Rompibles exclusivos por mundo: barril de madera (M1) · Geoda de Cristal (M2) · Urna de Obsidiana (M3)
 const breakSkin = () => (isFortress() ? 'urn' : isGarden() ? 'geode' : 'wood');
 const roomBoss = () => (isFortress() ? LORD : isGarden() ? JARDIN.roomBoss : BIOME.roomBoss);
@@ -220,10 +235,182 @@ function setupArena() {
   dungeon.wave = isRush() ? 0 : dungeon.portal?.dev?.room || 0;   // panel DEV: saltar directo a una sala (p. ej. el Trono)
   if (isRush()) { startRush(dungeon.portal?.dev?.round || 0, !!dungeon.portal?.dev); loadLienzoFrames(); }
   dungeon.cleared = 0;
+  // v1.0 FASE 2: Pesadilla real (★★★★ en Campaña) y Abismo PRO (pactos, Ecos, bendiciones o incursión guardada)
+  setNightmare(dungeon.mastery?.lvl === 4 && !isRush() && dungeon.mode !== 'abyss' && !practice);
+  dungeon.hurtRun = false; dungeon.espectroCard = false; dungeon.stationDue = false; dungeon.flawCard = false; dungeon.startCard = false; dungeon.bonusEss = 0;
+  if (dungeon.mode === 'abyss') abyssRunSetup();
   dungeon.state = 'pre';      // breve respiro mientras se abre el iris
   dungeon.timer = 0.55;
   dungeon.crystalT = 0.8;
   dungeon.allMagnet = false;
+}
+
+// ---------- v1.0 · Abismo PRO: arranque, Ecos, Estación, Guardar y Salir, Extraer ----------
+function abyssRunSetup() {
+  const P = dungeon.portal || {};
+  startFortress();   // Lord Monocromo (oleada 15 de cada ciclo) usa las Grietas de Ámbar; las grietas al azar siguen apagadas
+  if (P.resume) {
+    P.resume = false;
+    const S = resumeRun();
+    if (S) {
+      dungeon.wave = S.wave; dungeon.cleared = S.cleared; dungeon.rerolls = S.rerolls;
+      dungeon.startEss = player.essence - S.runEss;   // la Esencia de la incursión sigue contando para el puntaje
+      if (S.spectrum) spectrumOn();
+      player.maxHp = Math.max(player.maxHp, S.maxHp || 0); player.hp = Math.max(1, Math.min(player.maxHp, S.hp));
+      syncPerks();
+      showToast('@door INCURSIÓN RESTAURADA', `Oleada ${S.wave + 1} · ${slotsUsed()} cartas`, 2.6);
+      return;
+    }
+  }
+  clearSuspend();   // una incursión nueva descarta la guardada
+  startAbyssRun(P.pacts || []);
+  mods.luck = echoLevel('luck') * 4;                     // Altar: Suerte Prismática
+  dungeon.bonusEss = echoLevel('coins') * 30;            // Altar: Bolsa del Abismo (Esencia solo para el Mercader)
+  const m = echoLevel('mastery');                        // Altar: Reacción Despierta
+  if (m >= 1) run.react_exp = Math.max(run.react_exp, 1);
+  if (m >= 2) run.react_imp = Math.max(run.react_imp, 1);
+  if (m >= 3) run.react_exp = Math.max(run.react_exp, 2);
+  const B = takeBlessings();                             // Bendiciones Pre-Run (una incursión)
+  if (B.includes('vigor')) { player.maxHp = Math.round(player.maxHp * 1.25); player.hp = player.maxHp; }
+  if (B.includes('prism')) addRainbowCharge(1);
+  if (B.includes('reroll')) dungeon.rerolls += 2;
+  dungeon.startCard = B.includes('card');
+  syncPerks();
+}
+// Esencia disponible para el Mercader: la ganada en la incursión + la Bolsa del Abismo
+const runGain = () => Math.max(0, Math.round(player.essence + coinsValue() - dungeon.startEss));
+const stationBudget = () => Math.max(0, Math.min(player.essence, runGain()) + dungeon.bonusEss);
+function spendRun(n) {
+  const b = Math.min(dungeon.bonusEss, n);
+  dungeon.bonusEss -= b; player.essence -= n - b;
+}
+// Ecos pendientes de la incursión → al guardado (100 % al extraer, 50 % al caer)
+function bankEchoes(frac) {
+  const n = addEchoes(abyss.echoes * frac);
+  abyss.echoes = 0;
+  writeSave();
+  return n;
+}
+function gainEchoes(n) {
+  const g = Math.round(n * echoMul());
+  abyss.echoes += g;
+  return g;
+}
+// Abismo · Oleada Dorada: cada slime de tesoro suelta Esencia y Ecos (main.js → setKillHandler)
+export function treasureKill(e) {
+  if (!e.treasure || dungeon.mode !== 'abyss') return;
+  dropCoins(e.x, e.y - 10, 6, true, 2);
+  const g = gainEchoes(2);
+  shoutText(e.x, e.y - e.r * 2, `+${g} ECOS`, '#FFFFFF', '#3EE0A8');
+}
+const BOSS_SKIN = { tintero: 'pradera', reina: 'crystal', lord_monocromo: 'obsidian', lienzo_cero: 'obsidian' };
+const BOSS_INTRO = () => ({ tintero: TINTERO.intro, reina: REINA.intro, lord_monocromo: LORD.intro, lienzo_cero: LIENZO.intro });
+// Estación de descanso (tras cada jefe): Mercader · Guardar y Salir · Extraer Botín / Descender
+let stationO = null;
+function openStation() {
+  dungeon.stationDue = false;
+  dungeon.state = 'station';
+  input.enabled = false;
+  releaseAll();
+  abyss.stations++;
+  const n = dungeon.wave + 1, lvl = echoLevel('merchant'), bought = {};
+  const prices = Object.fromEntries(Object.keys(MERCHANT).map((k) => [k, merchantPrice(k, n, lvl)]));
+  const upCards = () => CARDS.filter((c) => run[c.id] > 0 && run[c.id] < cardMax(c.id) && !isRelic(c.id)).map((c) => ({ id: c.id, name: c.name, lv: run[c.id] }));
+  const can = (id) => !bought[id] && (id === 'heal' ? player.hp < player.maxHp : id === 'slot' ? slotsMax() < SLOTS.max : id === 'level' ? upCards().length > 0 : true);
+  const reopen = () => { dungeon.state = 'station'; input.enabled = false; releaseAll(); showStation(stationO); };
+  stationO = {
+    wave: n, prices, runEss: stationBudget, can, cards: upCards, pending: Math.round(abyss.echoes), nextMult: abyss.mult + DESCEND_STEP,
+    onBuy: (id, arg) => {
+      if (!can(id) || stationBudget() < prices[id]) return false;
+      if (id === 'level' && !(arg && run[arg] > 0 && run[arg] < cardMax(arg))) return false;
+      let cards = null;
+      if (id === 'epic') { cards = withEvolution(rollCards(3, { minRarity: 'epic', strict: true })); if (!cards.length) return false; }
+      spendRun(prices[id]); bought[id] = true;
+      if (id === 'heal') player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.5);
+      else if (id === 'slot') addCardSlot();
+      else if (id === 'level') run[arg]++;
+      syncPerks();
+      sparkles(player.x, player.y - 20, 6, 220);
+      if (id === 'epic') { hideStation(); offerBlessing(cards, { minRarity: 'epic', strict: true }, reopen); }
+      return true;
+    },
+    onSave: saveAndExit,
+    onExtract: extractRun,
+    onDescend: () => {
+      const m = descend();
+      input.enabled = true;
+      showBanner('@spiral DESCENSO', `Puntaje y Ecos ×${m.toFixed(2)} · ¡más profundo!`, 1.8);
+      afterRoom();
+    },
+  };
+  showStation(stationO);
+  emitEv('abyssStation', n);
+}
+function saveAndExit() {
+  player.essence += coinsValue(); clearCoins();
+  dungeon.wave++;   // se continúa en la oleada siguiente
+  suspendRun({ wave: dungeon.wave, cleared: dungeon.cleared, hp: player.hp, maxHp: player.maxHp, spectrum: PIGMENT_KEYS.length > PALETTE_SIZE,
+    runEss: player.essence - dungeon.startEss, score: abyssScore(), rerolls: dungeon.rerolls });
+  emitEv('abyssSuspend', dungeon.wave + 1);
+  showToast('@flag INCURSIÓN GUARDADA', `Continúa desde el Santuario · Oleada ${dungeon.wave + 1}`, 2.8);
+  input.enabled = true;
+  dungeon.state = 'cleared';
+  exitToWorld(false);
+}
+function extractRun() {
+  const got = bankEchoes(1);
+  if (dungeon.cleared > 0) submitAbyssScore(dungeon.cleared, abyssScore());   // Ranking semanal
+  clearSuspend();
+  dungeon.extracted = got;
+  emitEv('abyssExtract', got);
+  input.enabled = true;
+  dungeon.state = 'victory';
+  dungeon.timer = 3.4;
+  dungeon.fxT = 0;
+  for (const c of RAINBOW) burst(player.x, player.y, c, 8, 380, { size: 6, life: 0.9 });
+  sparkles(player.x, player.y, 12, 340);
+  showBanner('¡BOTÍN EXTRAÍDO!', `+${got} Ecos del Abismo · Oleada ${dungeon.cleared} · ×${scoreMul().toFixed(2)}`, 3);
+  sfxFanfare(true);
+}
+// Cartas tras la oleada (Abismo): subida de nivel · premio del Espectro · Duelo Sin Curación ×2 → y luego Estación
+function abyssBetween() {
+  const offers = [];
+  if (dungeon.blessDue) offers.push(abyssRoll());
+  if (dungeon.espectroCard) offers.push({ minRarity: 'rare', strict: true, ultra: true });
+  if (dungeon.flawCard) offers.push(abyssRoll(), abyssRoll());
+  dungeon.blessDue = dungeon.espectroCard = dungeon.flawCard = false;
+  const step = () => {
+    while (offers.length && !player.dead) {
+      const roll = offers.shift(), cards = withEvolution(rollCards(3, roll));
+      if (cards.length) { offerBlessing(cards, roll, step); return; }
+    }
+    if (dungeon.stationDue) openStation(); else afterRoom();
+  };
+  step();
+}
+// Mini-jefe Espectro Espejismo vencido (Abismo o sala Élite de Campaña)
+function espectroWin(q) {
+  espectroDown();
+  bossBar(false);
+  RAINBOW.forEach((c, i) => burst(q.x, q.y - 50, c, 10, 260 + i * 60, { size: 6, life: 0.9 }));
+  burst(q.x, q.y - 50, '#3EE0A8', 16, 360, { size: 5, life: 0.7 });
+  sparkles(q.x, q.y - 40, 12, 360);
+  dropCoins(q.x, q.y - 30, ESPECTRO.reward.ess / 5, true, 5);
+  addShake(0.8); haptic([40, 30, 80]);
+  if (dungeon.mode === 'abyss') { dungeon.espectroCard = true; gainEchoes(ESPECTRO.reward.echoes); }   // en Campaña la sala Élite ya da carta Rara+
+  showBanner('¡EL ESPECTRO SE QUIEBRA!', dungeon.mode === 'abyss' ? 'Carta Rara o Épica garantizada · +Ecos' : 'El espejo se hace añicos', 2.2);
+  sfxFanfare(true);
+  emitEv('espectro');
+}
+// Jefe oficial del Abismo vencido (Tintero, Reina o Lord en su nivel del ciclo)
+function abyssBossWin(q) {
+  const W = abyssWave(), name = beastName(q.type);
+  foeBlast(q, '#FFB82E');
+  dropCoins(q.x, q.y - 30, 14 + 4 * W.tier, true, 4);
+  if (player.sinceHurt > dungeon.fightT) achFlag('noHit');
+  showBanner(`¡${name.toUpperCase()} CAE!`, `${TIERS[W.tier].name} · Estación de descanso al terminar`, 2.6);
+  sfxFanfare(true);
+  emitEv('abyssBoss', q.type);
 }
 
 // ---------- Etapas (Mapa de Cromalia) ----------
@@ -372,11 +559,24 @@ function startIntro() {
     startBossIntro({ id: R.type, intro: R.intro });
     return;
   }
-  if (abyss) setArenaSkin(ABYSS_SKINS[cyc % ABYSS_SKINS.length]);
-  if (lienzoWave()) {   // Abismo · cada 20 oleadas: Lienzo Cero
-    loadLienzoFrames();
-    startBossIntro({ id: 'lienzo_cero', intro: LIENZO.intro });
-    return;
+  if (abyss) {   // Abismo PRO: ciclo de 20 (mini-jefe 3/8/13/18 · jefes 5/10/15/20 · anomalías)
+    const W = abyssWave();
+    AB.anomaly = W.anomaly; AB.sub = W.kind === 'combat' ? subWaves(n) : 0;
+    setArenaSkin(W.kind === 'boss' ? BOSS_SKIN[W.boss] : ABYSS_SKINS[cyc % ABYSS_SKINS.length]);
+    setDifficulty(W.kind === 'boss' || W.kind === 'mini' ? Math.max(TIERS[W.tier].diff, dungeon.mastery?.lvl || 1) : dungeon.mastery?.lvl || 1);   // Nv2 Furioso (★★★) · Nv3 Abisal (★★★★)
+    if (W.anomaly === 'nodmg') abyssK.heal = 0;   // Duelo Sin Curación
+    if (W.kind === 'boss') {
+      if (W.boss === 'lienzo_cero') loadLienzoFrames();
+      const I = BOSS_INTRO()[W.boss];
+      startBossIntro({ id: W.boss, intro: { ...I, title: W.tier > 1 ? `${I.title} · ${TIERS[W.tier].name}` : I.title } });
+      return;
+    }
+    if (W.kind === 'mini') {
+      loadEspectroFrames();
+      startBossIntro({ id: 'espectro_espejismo', intro: { ...ESPECTRO.intro, sub: W.tier > 1 ? `${ESPECTRO.intro.sub} · ${TIERS[W.tier].name}` : ESPECTRO.intro.sub } });
+      return;
+    }
+    if (W.kind === 'anomaly') { const A = ANOMALIES[W.anomaly]; showBanner(`@${A.icon} ANOMALÍA · ${A.name}`, A.sub, 2.4); return; }
   }   // cada ciclo del Abismo cambia de mundo
   if (S) stageMap(2.5);
   // Cada sala nueva repone barriles hasta 3–6
@@ -403,6 +603,7 @@ function startIntro() {
     }
     if (type === 'alchemy') { showBanner(`@flask ${room} · ALQUIMIA`, 'Despéjala: carta de Alquimia garantizada', 1.8); return; }
     if (type === 'forge') { showBanner(`@hammer ${room} · FORJA`, 'Despéjala: vida, curación o recarga', 1.8); return; }
+    if (type === 'elite' && espectroRoom()) { loadEspectroFrames(); startBossIntro({ id: 'espectro_espejismo', intro: ESPECTRO.intro }); return; }   // desde el Mundo 2
     if (type === 'elite') { showBanner(`@skull ${room} · SALA ÉLITE`, 'Enemigos más fuertes · premio raro', 1.8); return; }
   }
   if (type === 'rest') { showBanner(isFortress() ? '@gem ALTAR DEL PRISMA PERDIDO' : '@sparkle SALA DE DESCANSO', isFortress() ? '¿Curación segura o la Carta Maldita de Obsidiana?' : 'Camina hacia uno de los dos altares', 2); return; }
@@ -434,21 +635,16 @@ function spawnPoint() {
 }
 
 function queueWave() {
-  if (isRush() || lienzoWave()) {   // duelo: solo el jefe (Lienzo Cero o el Furioso de la ronda)
-    queue.push({ type: isRush() ? rushRound().type : 'lienzo_cero', x: area.w / 2, y: area.wall + 210, delay: 0.3, puddle: PUDDLE * 1.8, king: true, foe: true });
+  const W = abyssWave();
+  if (isRush() || W?.kind === 'boss') {   // duelo: solo el jefe (Furioso de la ronda o jefe del ciclo del Abismo)
+    queue.push({ type: isRush() ? rushRound().type : W.boss, x: area.w / 2, y: area.wall + 210, delay: 0.3, puddle: PUDDLE * 1.8, king: true, foe: true, tier: W?.tier || 1 });
     return;
   }
-  const def = stageWave(dungeon.wave);
-  const list = [];
-  for (const type of FOE_TYPES) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
-  list.length = Math.min(list.length, LIMITS.enemies - 3);
-  list.forEach((type, i) => {
-    const p = spawnPoint();
-    queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, elite: roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite + (roomType(dungeon.wave) === 'intense' ? INTENSE.elite : 0) });
-  });
+  queueTroops(1, W);
   const S = dungeon.stage, mini = S && roomType(dungeon.wave) === 'miniboss';
   // Mini-Jefes: siempre en el centro abierto de la arena (un poco arriba), con radio libre de pilares
   const mc = arenaCenter();
+  if (W?.kind === 'mini' || espectroRoom()) queue.push({ type: 'espectro_espejismo', x: mc.x, y: mc.y, delay: 0.5, puddle: PUDDLE * 1.8, king: true, foe: true, tier: W?.tier || (dungeon.mastery?.lvl >= 3 ? 2 : 1) });
   if (mini && S.world === 1) queue.push({ type: 'bruto', x: mc.x, y: mc.y, delay: 0.6, puddle: PUDDLE * 1.8, king: true });
   if (mini && S.world === 2) queue.push({ type: MINI_BOSS[2].type, x: mc.x, y: mc.y, delay: 0.5, puddle: PUDDLE * 1.8, king: true });
   if (isFortress() && (S ? mini : roomType(dungeon.wave) === 'elite')) {   // Sala 5: el Centinela de Cuarzo Negro
@@ -463,6 +659,23 @@ function queueWave() {
   }
 }
 
+// Tropa de la oleada (k = fracción: refuerzos del Abismo 0,6). Mini-jefe: escolta reducida.
+// Anomalías: Oleada Dorada = slimes de tesoro · Lluvia de Pigmento = horda ×1,6.
+function queueTroops(k = 1, W = abyssWave()) {
+  const def = stageWave(dungeon.wave);
+  let list = [];
+  for (const type of FOE_TYPES) for (let i = 0; i < (def[type] || 0); i++) list.push(type);
+  if (W?.anomaly === 'gold') list = Array.from({ length: Math.min(10, 5 + W.cycle * 2) }, () => 'gotero');
+  const mul = k * (W?.kind === 'mini' || espectroRoom() ? 0.55 : 1) * (W?.anomaly === 'pigment' ? 1.6 : 1);
+  list.length = Math.min(Math.ceil(list.length * mul), LIMITS.enemies - 3);
+  const intense = roomType(dungeon.wave) === 'intense';
+  list.forEach((type, i) => {
+    const p = spawnPoint();
+    queue.push({ type, x: p.x, y: p.y, delay: 0.15 + i * 0.22, puddle: PUDDLE, king: false, treasure: W?.anomaly === 'gold',
+      elite: W?.anomaly !== 'gold' && (roomType(dungeon.wave) === 'elite' || Math.random() < mods.elite + (intense ? INTENSE.elite : 0)) });
+  });
+}
+
 // Hace aparecer un enemigo de la cola (con su charco ya cumplido)
 function spawnQueued(q) {
   const e = spawnEnemy(q.type, q.x, q.y, { king: q.king && !q.queen && !q.foe, elite: q.elite });
@@ -473,6 +686,17 @@ function spawnQueued(q) {
   if (e && q.foe && isRush() && q.type !== 'lienzo_cero') { e.max = Math.round(e.max * RUSH.hpMul); e.hp = e.max; }   // Furiosos: +25 % de vida
   if (e && q.type === 'lienzo_cero' && dungeon.portal?.dev?.lienzoHp) devLienzoPhase(e, dungeon.portal.dev.lienzoHp);
   if (e && dungeon.mode === 'abyss' && !q.foe) { e.max = Math.round(e.max * abyssHp(dungeon.wave + 1)); e.hp = e.max; }
+  // v1.0 FASE 2: nivel por ciclo (Nv2 +35 % · Nv3 Abisal + BLINDADO), pacto Jefes Colosales, Espectro, tesoros y afijos
+  if (e && q.type === 'espectro_espejismo') setEspectroTier(e, q.tier || 1);
+  if (e && dungeon.mode === 'abyss' && q.foe) {
+    const T = TIERS[q.tier || 1], k = (q.type === 'espectro_espejismo' ? 1 : T.hp) * (hasPact('bosshp') ? 1.25 : 1);
+    if (k !== 1) { e.max = Math.round(e.max * k); e.hp = e.max; }
+    if (T.affix) giveAffix(e, 'armored');
+    if (q.tier > 1) bossBar(true, `${FOE_BAR[q.type] || ''} · NV${q.tier}`);
+  }
+  if (e && q.treasure) { e.treasure = true; e.spdK = 1.6; e.max = e.hp = Math.max(1, Math.round(e.max * 0.6)); }
+  if (e && !q.king && !q.treasure && (nm.on ? randAffixChance() : dungeon.mode === 'abyss' && dungeon.wave + 1 > 40 && Math.random() < 0.2)) giveAffix(e);
+  if (e && nm.curse) curseAll([e]);
   // Combate Intenso y Maestría (★★/★★★): más vida
   const hk = (roomType(dungeon.wave) === 'intense' && !q.king ? INTENSE.hp : 1) * (dungeon.mastery?.enemy || 1);
   if (e && hk !== 1) { e.max = Math.round(e.max * hk); e.hp = e.max; }
@@ -545,6 +769,13 @@ function victory() {
   // Epílogo de la ruta elegida tras la Sala 2 (se muestra con el panel de victoria)
   const end = dungeon.endRoute;
   if (end && !save.endings.includes(end)) { save.endings.push(end); writeSave(); dungeon.newEnding = end; }
+  if (!dungeon.hurtRun && dungeon.mode !== 'practice') achFlag('noHit');   // Logro «Intocable»
+  if (nm.on) {   // Pesadilla superada: título, insignia carmesí y ×2 Ecos
+    const first = nightmareClear();
+    addEchoes(NM.echoes * 2); writeSave();
+    crimsonBurst(player.x, player.y - 30);
+    showToast('@crown SOBREVIVIENTE DE PESADILLA', first ? 'Título e insignia carmesí desbloqueados · Perfil y Ranking' : `+${NM.echoes * 2} Ecos del Abismo`, 3.2);
+  }
   emitEv('win', dungeon.mode);
 }
 
@@ -552,11 +783,12 @@ function victory() {
 function masteryStar(mode) {
   const lvl = dungeon.mastery?.lvl || 1, got = masteryWin(mode, lvl);
   dungeon.newDrop = awardBossDrop(mode, lvl);   // Beta · Drops de Jefes: material según ★ (panel de victoria)
+  if (lvl === 4 && dungeon.newDrop) { const x = awardBossDrop(mode, lvl); if (x) { dungeon.newDrop.n += x.n; dungeon.newDrop.total = x.total; } }   // Pesadilla: +1 drop garantizado
   if (got) dungeon.newStar = { world: MASTERY_WORLDS[dungeon.mastery.world].name, stars: MASTERY_LV[got].stars, next: got < 3 ? MASTERY_LV[got + 1] : got === 3 && save.monocromo ? MASTERY_LV[4] : null };
 }
 
 // Ranking semanal: puntaje = oleadas × 1000 + Esencia ganada en la run
-const abyssScore = () => dungeon.cleared * 1000 + Math.max(0, Math.round(player.essence + coinsValue() - dungeon.startEss));
+const abyssScore = () => Math.round((dungeon.cleared * 1000 + Math.max(0, Math.round(player.essence + coinsValue() - dungeon.startEss))) * scoreMul());   // × Pactos y Descensos
 // Abismo: oleada superada → récord, XP, un poco de vida y Esencia, y a por la siguiente
 function abyssCleared() {
   const n = dungeon.wave + 1;
@@ -564,8 +796,13 @@ function abyssCleared() {
   dungeon.cleared = n;
   if (record) { save.abyssBest = n; writeSave(); }
   if ((n === 10 || n === 20) && addCardSlot()) shoutText(player.x, player.y - player.r * 3, `+1 RANURA DE CARTA · ${slotsMax()}`, '#FFFFFF', '#FFB82E');   // Abismo: jefes de hito
-  player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2 * diff.heal);
+  const W = waveInfo(n);
+  if (W.anomaly !== 'nodmg') player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2 * diff.heal * (hasPact('heal') ? 0.7 : 1));
   dropCoins(player.x, player.y - 20, 3 + Math.floor(n / 2), true);
+  const eg = gainEchoes(echoesForWave(n, W.kind));   // Ecos del Abismo (pendientes hasta extraer o caer)
+  dungeon.stationDue = stationAfter(n);
+  dungeon.flawCard = W.anomaly === 'nodmg' && player.sinceHurt > dungeon.fightT;   // Duelo Sin Curación superado sin daño
+  if (W.kind === 'boss' && W.boss === 'lienzo_cero' && !dungeon.foe?.alive) { /* Sello del Lienzo: lienzoWin */ }
   sparkles(player.x, player.y, 8, 260);
   emitEv('abyssWave', n);
   if (n === 3) emitEv('win', 'abyss');   // 3 oleadas cuentan como una Arena completada
@@ -580,7 +817,8 @@ function abyssCleared() {
   dungeon.timer = 2;
   dungeon.blessDue = takeLevelUp();   // carta solo si la XP de Incursión subió de nivel
   if (ms) showBanner(`@trophy HITO DEL ABISMO · OLEADA ${n}`, `+${ms.ess} Esencia · +${ms.gems} Gemas Beta · +${ms.rankWaves * 6} Rango`, 2.6);
-  else showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · +Vida`, 1.8);
+  else if (dungeon.flawCard) showBanner('¡DUELO PERFECTO!', `Sin daño: doble carta · +${eg} Ecos`, 2.2);
+  else showBanner(record && n > 1 ? '¡NUEVO RÉCORD!' : '¡OLEADA SUPERADA!', `Oleada ${n} · ${W.anomaly === 'nodmg' ? 'sin curación' : '+Vida'} · +${eg} Ecos`, 1.8);
   sfxFanfare(record);
 }
 
@@ -674,8 +912,10 @@ function lordWin(q) {
 function foeDown() {
   const f = dungeon.foe;
   dungeon.foeDown = true;
-  if (f.type === 'lienzo_cero') lienzoWin(f);
+  if (f.type === 'espectro_espejismo') espectroWin(f);
+  else if (f.type === 'lienzo_cero') lienzoWin(f);
   else if (isRush()) rushFoeWin(f);
+  else if (dungeon.mode === 'abyss') abyssBossWin(f);
   else if (f.type === 'lord_monocromo') lordWin(f); else centinelaWin(f);
 }
 
@@ -784,7 +1024,7 @@ function chooseRoute(id) {
 // Lienzo Iluminado: ≥ 55 % del suelo pintado → el emblema central late en dorado: +10 % de Rayo y +8 Esencia.
 // Sala Impecable: sin recibir daño → +15 % de la Esencia ganada en la sala y destello en el borde.
 const CANVAS_GOAL = 0.55, CANVAS_ESS = 8, CANVAS_RAY = 0.1, FLAWLESS = 0.15;
-function roomStart() { dungeon.fightT = 0; dungeon.roomEss0 = player.essence + coinsValue(); resetCoverage(); }
+function roomStart() { nm.curse = false; nm.warned = false; dungeon.fightT = 0; dungeon.roomEss0 = player.essence + coinsValue(); resetCoverage(); }
 function roomBonuses() {
   if (dungeon.mode === 'practice' || dungeon.roomEss0 == null) return;
   const lit = paintCoverage() >= CANVAS_GOAL, flawless = player.sinceHurt > dungeon.fightT;
@@ -834,6 +1074,7 @@ function nextRoom() {
   clearAltars();
   clearGates();
   dungeon.eventFight = false;
+  if (dungeon.mode === 'abyss') { dungeon.foe = null; dungeon.foeDown = false; clearHazards(); setDarkness(false); }
   dungeon.wave++;
   startIntro();
 }
@@ -919,6 +1160,7 @@ export function spectrumOn() {
   sparkles(player.x, player.y - 30, 14, 340);
   player.squashV += 12;
   showBanner('@spectrum ¡ESPECTRO TOTAL!', 'Los 5 pigmentos hasta el final de la incursión', 2);
+  achFlag('spectrum');   // Logro «Pentacromático»
   addShake(0.3);
   sfxFanfare(true);
   return true;
@@ -1023,7 +1265,7 @@ function cleared() {
   const got = player.essence - dungeon.startEss, xp = save.xp - dungeon.xp0;
   const L = dungeon.lobby;
   const labels = L ? { map: 'VOLVER AL SANTUARIO', shop: 'MEJORAS' } : {};
-  const winTitle = isRush() ? '¡ASALTO DE JEFES SUPERADO!' : dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!';
+  const winTitle = isRush() ? '¡ASALTO DE JEFES SUPERADO!' : dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : dungeon.mode === 'abyss' ? '¡BOTÍN EXTRAÍDO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   labels.drop = dungeon.newDrop; dungeon.newDrop = null;
   if (dungeon.bossFight) {
@@ -1045,7 +1287,7 @@ function cleared() {
   showVictory(got, player.essence,
     () => finaleThen(() => { input.enabled = true; exitToWorld(true, true); }),
     () => finaleThen(() => { input.enabled = true; exitToWorld(true, false); }),
-    { kromiImg: kromiPose(), note: rushNote(), title: dungeon.stage || isRush() ? winTitle : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
+    { kromiImg: kromiPose(), note: rushNote(), title: dungeon.stage || isRush() ? winTitle : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : dungeon.mode === 'abyss' ? '¡BOTÍN EXTRAÍDO!' : '¡GRIETA PURIFICADA!', xp, ...labels });
   if (isGarden()) checkUnlocks();   // ¡ECLIPSE! (primera victoria sobre la Reina)
   starCard();
   if (isFortress()) lordCards();
@@ -1230,6 +1472,7 @@ export function updateDungeon(dt) {
     return;
   }
   dungeon.timer -= dt;
+  updateNightmareFx(dt, player);   // cargas VOLÁTILES (Pesadilla y Abismo 41+)
   if (hazOn()) updateHazards(dt, isFortress() && st === 'fight' && aliveCount() > 0);   // Grietas, Tinta Drenante, Sifones
   if (isRush() && st !== 'victory' && st !== 'cleared' && st !== 'dying' && st !== 'defeat') rushTick(dt);   // reloj continuo
   const picked = updateAltars(dt);    // Sala de Descanso: altares (y su desvanecido)
@@ -1241,6 +1484,11 @@ export function updateDungeon(dt) {
         dungeon.crystalT = TUNING.crystalEvery;
         if (dungeon.mode === 'practice') dungeon.state = 'practice';   // tutorial.js dirige la sala
         else if (dungeon.bossFight) startBossIntro(BIOME.boss);
+        else if (dungeon.startCard) {   // Bendición Pre-Run «Carta Inicial»: Rara o mejor antes de la primera oleada
+          dungeon.startCard = false;
+          const R = { minRarity: 'rare', strict: true };
+          offerBlessing(withEvolution(rollCards(3, R)), R, () => { startIntro(); seedCrystals(); });
+        }
         else { startIntro(); seedCrystals(); }
       }
       break;
@@ -1337,6 +1585,18 @@ export function updateDungeon(dt) {
       if (dungeon.crystalT <= 0) { dungeon.crystalT = TUNING.crystalEvery; seedCrystals(); }
       if (dungeon.queen && !dungeon.queen.alive && !dungeon.queenDown) queenWin();
       if (dungeon.foe && !dungeon.foe.alive && !dungeon.foeDown) foeDown();
+      if (dungeon.mode === 'abyss') {
+        if (abyss.anomaly === 'pigment') addRainbowCharge(dt * 0.12);   // Lluvia de Pigmento
+        if (abyss.sub > 0 && !queue.length && aliveCount() <= 2) {   // refuerzos (21+, 41+, 61+)
+          abyss.sub--; queueTroops(0.6);
+          showToast('@skull REFUERZOS', abyss.sub ? `Quedan ${abyss.sub} oleadas más` : 'Última oleada de refuerzos', 1.6);
+        }
+      }
+      if (nm.on && !nm.curse && dungeon.fightT > NM.curseT && aliveCount() > 0) {   // Pesadilla · Maldición del Tiempo
+        nm.curse = true; curseAll(enemies);
+        showBanner('@timer MALDICIÓN DEL TIEMPO', '¡Los enemigos entran en frenesí!', 1.8);
+        edgeFlash('#C0233F');
+      } else if (nm.on && !nm.warned && dungeon.fightT > NM.curseWarn && aliveCount() > 0) { nm.warned = true; showToast('@timer EL TIEMPO SE AGOTA', 'Termina la sala antes de la Maldición', 1.8); }
       if (!queue.length && aliveCount() === 0) {
         if (isGarden() && !dungeon.eventFight && !dungeon.stage) gardenColor();   // en el Mapa los colores llegan al completar 2-1 y 2-2
         // Primera Sala 4 (Élite) superada en cualquier modo: desbloquea ¡TORMENTA!
@@ -1367,6 +1627,7 @@ export function updateDungeon(dt) {
       break;
     }
     case 'between':
+      if (dungeon.timer <= 0 && dungeon.mode === 'abyss') { if (!player.dead) abyssBetween(); break; }
       if (dungeon.timer <= 0) {
         // Campaña: cartas solo en Alquimia, Élite y Mini-Jefe (las salas de combate normales no dan carta)
         if (dungeon.stage && dungeon.blessDue && !player.dead) { dungeon.blessDue = false; if (doorReward()) break; dungeon.blessDue = CARD_ROOMS.includes(roomType(dungeon.wave)); }
@@ -1396,12 +1657,15 @@ export function updateDungeon(dt) {
         const L = dungeon.lobby, m = dungeon.mode;
         const rr = m === 'bossrush' ? stopRush(false) : null;   // Asalto: sin revivir, el reloj se detiene
         if (m === 'abyss' && dungeon.cleared > 0) submitAbyssScore(dungeon.cleared, abyssScore());   // Ranking semanal
+        const lostEchoes = m === 'abyss' ? bankEchoes(0.5) : 0;   // Abismo: al caer se conserva el 50 % de los Ecos
+        if (m === 'abyss') { clearSuspend(); if (lostEchoes) showToast('@spiral ECOS DEL ABISMO', `+${lostEchoes} Ecos (50 % al caer · extrae para el 100 %)`, 3); }
         showDefeat(player.essence, () => { input.enabled = true; retry(); }, () => { input.enabled = true; exitToWorld(false); },
           dungeon.stage ? `REINTENTAR ETAPA ${dungeon.stage.id}` : m === 'bossrush' ? 'REINTENTAR ASALTO DE JEFES' : m === 'boss' ? 'REINTENTAR JEFE' : m === 'abyss' ? 'REINTENTAR ABISMO' : m === 'assault' ? 'REINTENTAR ASALTO' : m === 'garden' ? 'REINTENTAR JARDÍN' : m === 'fortress' ? 'REINTENTAR FORTALEZA' : 'REINTENTAR CALABOZO',
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
+            noRetry: nm.on,   // Pesadilla: sin reintento gratis
             sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : m === 'bossrush' ? 'Los jefes borraron a Kromi del cuadro…' : 'Kromi se derramó en la Arena…',
-            extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>` : rr ? `Ronda <b>${rush.round + 1}/${ROUNDS.length}</b> · Tiempo <b>${fmtRush(rr.cs)}</b> · Récord <b>${save.rush.best ? fmtRush(save.rush.best) : '--:--'}</b>` : '',
+            extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>${lostEchoes ? ` · <b>+${lostEchoes}</b> Ecos` : ''}` : rr ? `Ronda <b>${rush.round + 1}/${ROUNDS.length}</b> · Tiempo <b>${fmtRush(rr.cs)}</b> · Récord <b>${save.rush.best ? fmtRush(save.rush.best) : '--:--'}</b>` : '',
             // Abismo: la Run Card muestra la oleada alcanzada (y si fue récord)
             share: m === 'abyss' && dungeon.cleared > 0 ? runSnap(dungeon.cleared >= save.abyssBest ? '¡NUEVO RÉCORD!' : `Récord: oleada ${save.abyssBest}`, dungeon.cleared, 'OLEADAS SUPERADAS') : null,
           });
@@ -1423,6 +1687,8 @@ export function drawDungeonGround(ctx, time) {
   else if (f?.type === 'tintero') drawBossGround(ctx, f, time);
   else if (f?.type === 'reina') drawQueenGround(ctx, f, time);
   else if (f?.type === 'lienzo_cero') drawLienzoGround(ctx, f, time);
+  if (f?.type === 'espectro_espejismo') drawEspectroGround(ctx, time);
+  drawNightmareGround(ctx, time);
   for (const q of queue) {
     if (q.delay > 0 || q.wait) continue;
     const k = 1 - q.puddle / (q.king ? PUDDLE * 1.8 : PUDDLE), r = (12 + 30 * k) * (q.king ? 1.8 : 1), wob = 1 + 0.08 * Math.sin(time * 18 + q.x);
@@ -1441,6 +1707,7 @@ export function drawDungeonFx(ctx, time) {
   const f = dungeon.active ? dungeon.foe : null;
   if (f?.type === 'reina') drawQueenFx(ctx, f, time);
   if (f?.type === 'lienzo_cero') drawLienzoFx(ctx, f, time);
+  if (dungeon.active) for (const e of enemies) if (e.affix && e.alive) drawAffix(ctx, e, enemyTop(e), time);   // afijos cromáticos
   if (dungeon.active && hazOn()) {
     drawW3Fx(ctx, time);
     if (f?.type === 'lord_monocromo') drawLordFx(ctx, f, time);

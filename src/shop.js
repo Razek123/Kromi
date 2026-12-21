@@ -5,7 +5,7 @@
 //    Esencia y, debajo, las Evoluciones (Cartas Dúo Doradas) con sus 2 requisitos.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
 import { ic, svgIcon } from './ui/icons.js';
-import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade } from './upgrades.js';
+import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade, capped, capOf, capHint, workshopWorld } from './upgrades.js';
 import { ESSENCE_URL, REAC_IMG, DASH_IMG, ADV_ICON, imgOr } from './assets.js';
 import { COLORS } from './config.js';
 import { sfxFanfare, sfxDeny, sfxTap } from './audio.js';
@@ -41,7 +41,7 @@ export function initShop(playerRef) {
       <div class="head">
         <div class="ttl toon-text">MEJORAS</div>
         <div class="seg candy">
-          <button type="button" data-s="stats">ESTADÍSTICAS</button>
+          <button type="button" data-s="stats">TALLER</button>
           <button type="button" data-s="alch">ALQUIMIA · EVO <span class="ec">(0/4)</span></button>
           <button type="button" data-s="pal">PALETA <span class="pc">(3/3)</span></button>
         </div>
@@ -131,7 +131,7 @@ function render() {
   root.querySelector('.bal b').textContent = p.essence;
   for (const id of UPGRADE_IDS) {
     const c = cards[id], l = level(id), cost = nextCost(id), U = UPGRADES[id], lock = !!U.locked?.();
-    c.fx.textContent = lock ? U.lockTxt : cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
+    c.fx.textContent = lock ? U.lockTxt : capped(id) ? `Tope del Taller · Mundo ${workshopWorld()} (Nv. ${capOf(id)}). ${capHint()}` : cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
     c.segs.forEach((s, i) => s.classList.toggle('on', i < l));
     c.lv.textContent = `NV ${l}/${maxLevel(id)}`;
     c.el.classList.toggle('max', cost === null && !lock);

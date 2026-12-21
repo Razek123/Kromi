@@ -42,6 +42,7 @@ export const isFounder = () => (beta.status === 'ready' && !!beta.username) || !
 export const TITLE_NAMES = {
   retador: 'Retador del Lienzo', arquitecto: 'Arquitecto del Color', domador: 'Domador del Tintero',
   cristalero: 'Cristalero Real', rompeobsidiana: 'Rompeobsidiana',
+  sobreviviente: 'Sobreviviente de Pesadilla',   // v1.0 FASE 2 · Modo Pesadilla
 };
 // Títulos disponibles: Fundador + títulos ganados + nombres de Rango alcanzados (hasta el actual)
 export function profileTitles() {
@@ -67,13 +68,15 @@ export const BADGES = {
   domador: { name: 'TINTERO', c: '#5B4BA8', icon: 'medal' },
   cristalero: { name: 'CRISTAL', c: '#FF6FB5', icon: 'medal' },
   rompeobsidiana: { name: 'OBSIDIANA', c: '#3B3552', icon: 'medal' },
+  pesadilla: { name: 'PESADILLA', c: '#C0233F', icon: 'crown' },   // corona carmesí (Modo Pesadilla)
 };
 export const MAX_BADGES = 3;
 export function earnedBadges() {
   const t = save.titles || [];
   return Object.keys(BADGES).filter((k) => (k === 'fundador' ? isFounder() || t.includes('fundador')
     : k === 'retador' ? !!save.lienzo || t.includes('retador')
-      : k === 'anomalia' ? (save.cos?.sets || []).includes('skin_anomalia') : t.includes(k)));
+      : k === 'anomalia' ? (save.cos?.sets || []).includes('skin_anomalia')
+        : k === 'pesadilla' ? !!save.nightmare?.crown : t.includes(k)));
 }
 export function pinnedBadges() {
   const sel = save.profile?.badges || [];

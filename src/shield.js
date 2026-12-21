@@ -16,6 +16,7 @@ import { cleanInkAt } from './inkpools.js';
 import { eraseInkNear } from './projectiles.js';
 import { mods } from './blessings.js';
 import { detonateMark, shoutText } from './reactions.js';
+import { achStat } from './achievements.js';
 import { postureHit, PST, shieldReturn } from './posture.js';
 import { burst, sparkles, haptic, hitStop } from './fx.js';
 import { addShake } from './camera.js';
@@ -42,6 +43,7 @@ export function initShield() {
   setShieldHook(() => {
     if (shield.t <= 0) return false;
     pulse();
+    achStat('shieldParry');   // Logro «Reflejo Perfecto» (15 bloqueos)
     return true;
   });
 }

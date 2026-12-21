@@ -15,11 +15,13 @@ export const diff = { lv: 1, hp: 1, dmg: 1, cd: 1, tell: 1, proj: 1, dashSpeed: 
 //   spd:  +4 % de velocidad de enemigos y proyectiles cada 10 oleadas (tope +28 %: sigue siendo esquivable)
 //   heal: curación en combate (cartas / robo de vida) al 75 % desde la oleada 31 y al 60 % desde la 51
 export const abyssK = { dmg: 1, spd: 1, heal: 1 };
+// v1.0 · Pactos de Riesgo del Abismo (abyssPro.js): ×velocidad enemiga y ×curación que se suman al escalado
+export const abyssPactK = { spd: 1, heal: 1 };
 export function setAbyssScale(wave = 0) {
   if (!(wave > 0)) { abyssK.dmg = 1; abyssK.spd = 1; abyssK.heal = 1; return abyssK; }
   abyssK.dmg = +(1 + 0.14 * Math.floor((wave - 1) / 5)).toFixed(2);
-  abyssK.spd = +(1 + Math.min(0.28, 0.04 * Math.floor((wave - 1) / 10))).toFixed(2);
-  abyssK.heal = wave >= 51 ? 0.6 : wave >= 31 ? 0.75 : 1;
+  abyssK.spd = +((1 + Math.min(0.28, 0.04 * Math.floor((wave - 1) / 10))) * abyssPactK.spd).toFixed(2);
+  abyssK.heal = +((wave >= 51 ? 0.6 : wave >= 31 ? 0.75 : 1) * abyssPactK.heal).toFixed(2);
   return abyssK;
 }
 export function setDifficulty(lv = 1) {
