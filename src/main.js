@@ -68,6 +68,7 @@ import { updateInkPools, drawInkPools, setInkCleanHook, setInkRate, dropInk } fr
 import { tickPaint, freshPaintAt } from './world.js';
 import { rainbowOnClean, rainbowOnKill, addRainbowCharge, addCrystalShield } from './player.js';
 import { run, grantCard, perk, mods } from './blessings.js';
+import { abyssK } from './difficulty.js';
 import { pas } from './passives.js';
 import { applyPalette, setPaletteHook } from './palette.js';
 import { checkUnlocks, maybeTutorial, unlockShown } from './unlocks.js';
@@ -203,7 +204,7 @@ setReactionHooks({
     addCombo(1);
     addCrystalShield();                  // Corazón Inmortal (solo si la Evolución está activa)
     if (run.vampire && !player.dead) {   // Vampiro de Reacciones
-      const h = perk.vampHeal();
+      const h = perk.vampHeal() * abyssK.heal;   // Abismo profundo: el robo de vida rinde 75 % (ol. 31+) / 60 % (ol. 51+)
       player.hp = Math.min(player.maxHp, player.hp + h);
       burst(player.x, player.y - player.r, '#FF4D6D', 5, 140, { size: 4, up: 60 });
     }

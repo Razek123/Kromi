@@ -72,7 +72,11 @@ export const slotsUsed = () => CARDS.reduce((n, c) => n + (run[c.id] > 0 && !isR
 export const needsSlot = (id) => !isRelic(id) && !(run[id] > 0) && slotsUsed() >= slotsMax();
 // Validación central (Hotfix Final Beta): ¿esta carta puede entrar YA sin pasar por el reemplazo?
 // La usan la subida de nivel, el jefe, los cofres y TODOS los altares (grantCard la vuelve a comprobar).
-export const canGrant = (id) => (id in run) && run[id] < cardMax(id) && !needsSlot(id);
+// Tope de Evoluciones Doradas por run (evolutions.js lo reexporta): 2, vengan de subida de nivel o de altares
+export const MAX_RUN_EVOS = 2;
+const evoCount = () => Object.keys(run).reduce((n, k) => n + (k.startsWith('evo_') && run[k] > 0 ? 1 : 0), 0);
+export const canGrant = (id) => (id in run) && run[id] < cardMax(id) && !needsSlot(id) &&
+  !(id.startsWith('evo_') && evoCount() >= MAX_RUN_EVOS);
 // Esencia de «Saltar» en selectores y altares del Abismo: escala con la oleada (1-based)
 export const skipEssence = (wave = cardCtx.wave + 1) => Math.min(180, 12 + Math.round(wave * 2.5));
 export function addCardSlot() { if (slotsMax() >= SLOTS.max) return false; run.slotsBonus++; return true; }

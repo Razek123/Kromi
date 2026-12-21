@@ -57,7 +57,7 @@ import { markSeasonRun } from './seasonpass.js';
 import { pas } from './passives.js';
 import { placeGates, clearGates, updateGates, applyRoute } from './routes.js';
 import { ROUTES, ROUTE_AFTER, ENDING_ROOM, ENDINGS } from './data/routes.js';
-import { setDifficulty, diff } from './difficulty.js';
+import { setDifficulty, diff, setAbyssScale } from './difficulty.js';
 import { masteryFor, masteryWin, MASTERY_LV, MASTERY_WORLDS, claimMilestone } from './mastery.js';
 import { awardBossDrop } from './bossDrops.js';
 import { checkUnlocks, showCard } from './unlocks.js';
@@ -102,7 +102,7 @@ function shieldChance() {
 // Bandeja de bendiciones del HUD
 function syncPerks() { setPerks([...EVOS, ...CARDS].filter((c) => run[c.id]).map((c) => ({ id: c.id, icon: c.icon, c: c.c, name: c.name, lv: run[c.id], evo: isEvo(c.id) }))); }
 // Espectro Total solo dura la incursión: al terminar la run vuelven los 3 colores de la paleta elegida
-function endRunState() { if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
+function endRunState() { setAbyssScale(0); if (PIGMENT_KEYS.length > PALETTE_SIZE) applyPalette(); cardCtx.colors = PIGMENT_KEYS.length; resetRun(); syncPerks(); hideBlessings(); clearReactions(); clearInkPools(); resetShield(); clearPosture(); clearBossExtras(); clearQueenExtras(); }
 const isGarden = () => dungeon.mode === 'garden';
 const isFortress = () => dungeon.mode === 'fortress';
 const isLienzo = () => dungeon.mode === 'lienzo';
@@ -354,6 +354,7 @@ function startIntro() {
   const n = dungeon.wave + 1, type = roomType(dungeon.wave), cyc = roomCycle(dungeon.wave);
   const abyss = dungeon.mode === 'abyss';
   cardCtx.abyss = abyss; cardCtx.wave = n; cardCtx.colors = PIGMENT_KEYS.length;   // Ultra Rara: solo Abismo, oleada 4+
+  setAbyssScale(abyss ? n : 0);   // Abismo: daño, ritmo y desgaste de curación por oleada (difficulty.js)
   const room = abyss ? `SALA ${(dungeon.wave % ROUTE.length) + 1}` : `SALA ${n}`;
   const S = dungeon.stage;
   if (abyss) setArenaSkin(ABYSS_SKINS[cyc % ABYSS_SKINS.length]);   // cada ciclo del Abismo cambia de mundo

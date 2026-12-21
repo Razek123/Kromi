@@ -1,7 +1,7 @@
 // Kromi: movimiento, física gelatinosa, estómago de pigmentos, disparo y Rayo Arcoíris.
 import { cosPerk } from './customization.js';
 import { save } from './storage.js';
-import { diff } from './difficulty.js';
+import { diff, abyssK } from './difficulty.js';
 import { TUNING, PIGMENTS, PIGMENT_KEYS, COLORS, RAINBOW, DASH } from './config.js';
 import { input, isHeld, keyHeld, consumePress } from './input.js';
 import { enemies as targets, nearestEnemy as nearestTarget, damageEnemy as damageTarget } from './enemies.js';
@@ -82,6 +82,7 @@ export function hurtPlayer(dmg, dx, dy, force = 1) {
   const p = player;
   if (p.dead || p.invuln > 0) return false;
   if (diff.dmg !== 1) dmg = Math.round(dmg * diff.dmg);   // Maestría: todo golpe enemigo pega más
+  if (abyssK.dmg !== 1) dmg = Math.round(dmg * abyssK.dmg);   // Abismo: +14 % cada 5 oleadas (enemigos, proyectiles y jefes)
   // Escudo Prismático (shield.js): la cúpula bloquea el golpe entero y estalla en un pulso
   if (shieldHook?.(dmg, dx, dy)) return true;
   // Escudo de Cristal: absorbe primero; si se traga el golpe entero el Combo no se rompe
@@ -319,7 +320,7 @@ export function updatePlayer(dt, active, time) {
   p.beamWas = beam.active;
   if (p.rbCd > 0 && !beam.active) p.rbCd = Math.max(0, p.rbCd - dt);
   if (p.dead) { p.deadT += dt; return; }
-  if (p.regen && p.sinceHurt > TUNING.regenDelay && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + TUNING.regenRate * dt);
+  if (p.regen && p.sinceHurt > TUNING.regenDelay && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + TUNING.regenRate * abyssK.heal * dt);   // Abismo profundo: 75 % / 60 %
   const mx = active ? input.move.x : 0, my = active ? input.move.y : 0;
   const mag = Math.hypot(mx, my);
 
