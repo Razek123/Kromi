@@ -170,6 +170,8 @@ export const PROP_IMG = {
   waystone: 'ui/prop_waystone.webp', chest: 'ui/prop_extract_chest.webp', portal: 'ui/prop_descend_portal.webp', echo: 'ui/prop_abyss_echo.webp',
   // FASE 2.6 · Abismo Infinito (abyss-hub-props-raw): Pactos de Riesgo, Nueva Incursión y Altar del Abismo
   pact_speed: 'ui/pact_speed.webp', pact_bosshp: 'ui/pact_boss.webp', pact_heal: 'ui/pact_blood.webp', newRun: 'ui/prop_new_run.webp',
+  // Bendiciones pre-incursión: reutilizan props reales ya publicados
+  bless_vigor: 'ui/prop_heal_potion.webp', bless_card: 'ui/prop_card_slot.webp', bless_prism: 'ui/card_espectro_total.webp', bless_reroll: 'ui/altar_luck.webp',
   altar_coins: 'ui/altar_pouch.webp', altar_luck: 'ui/altar_luck.webp', altar_merchant: 'ui/altar_merchant.webp', altar_mastery: 'ui/altar_reaction.webp',
 };
 // FASE 2.5 · Emblemas de Logros por categoría (ach-props-raw)

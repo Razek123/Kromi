@@ -124,6 +124,7 @@ const GRID_PROPS = [
   // Fase 2.6 · Abismo Infinito (Preparación): Pactos de Riesgo, Nueva Incursión y mejoras del Altar
   ['abyss-hub-props-raw', 4, 2, [['pact_speed', 'pact_boss', 'pact_blood', 'prop_new_run'], ['altar_pouch', 'altar_luck', 'altar_merchant', 'altar_reaction']]],
 ];
+const HARD = new Set(['prop_waystone']);
 async function gridProps() {
   await mkdir(OUT + 'ui', { recursive: true });
   for (const [base, C, R, IDS] of GRID_PROPS) {
@@ -131,7 +132,8 @@ async function gridProps() {
     if (!file) { console.warn(`  falta ${base}.*: se omiten sus props (el juego usa íconos SVG)`); continue; }
     const sheet = await load(file), cw = sheet.W / C, ch = sheet.H / R;
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-      const k = uiCut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch));   // sin halo (Fase 2.6)
+      // sin halo (Fase 2.6); la linterna pierde además su neblina exterior (nítida sobre fondo oscuro)
+      const k = uiCut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch), { hard: HARD.has(IDS[r][c]) });
       const o = await toWebp(k.buf, k.cw, k.ch, bbox(k, 20), 256, OUT + `ui/${IDS[r][c]}.webp`);
       checks.push({ label: IDS[r][c], png: o.webp, w: o.w, h: o.h });
       console.log(`  ui/${IDS[r][c]}.webp  ${o.w}×${o.h}`);
