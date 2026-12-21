@@ -280,3 +280,20 @@
 .hub-x { background: #E84A5F; color: #fff; border: calc(var(--u) * 2.5) solid #232136; box-shadow: 0 calc(var(--u) * 2) 0 #0E0C18; }
 .hub-x svg { width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
 .hub-cost.ok b { color: #7FE3D1; font-size: calc(var(--u) * 8.5); letter-spacing: .06em; }
+
+/* ---------- Fix: íconos proporcionales sin cortes (Abismo Infinito, Estación, Logros y aviso) ----------
+   Causa: <img> con height:100% dentro de una celda grid sin alto resuelto caía a su proporción natural y crecía
+   más alto que la caja (overflow:hidden lo cortaba abajo). Ahora la caja es flex cuadrada y la imagen se limita
+   con max-* (nunca excede la caja y conserva su proporción). */
+.hub-card .pic, .hub-card.resume .pic, .hub-card .pic.ico, .st-item .pic, .st-dec .pic, .ach .ai, #logro-toast .por {
+  padding: calc(var(--u) * 2); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+.hub-card .pic img, .st-item .pic img, .st-dec .pic img, .ach .ai img, #logro-toast .por img,
+.st-bal img, .st-bal .ei, .hub-cost .ei, .ab-bal .ei, .ab-item .pr .ei, .st-item .pr img {
+  display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain;
+}
+.st-bal img, .st-bal .ei { max-width: calc(var(--u) * 19); max-height: calc(var(--u) * 19); }
+.hub-cost .ei { max-width: calc(var(--u) * 15); max-height: calc(var(--u) * 15); }
+.st-item .pr img { max-width: calc(var(--u) * 15); max-height: calc(var(--u) * 15); }
+.ab-bal .ei { max-width: calc(var(--u) * 20); max-height: calc(var(--u) * 20); }
