@@ -544,7 +544,7 @@ button#ess { padding: calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 7);
 #toast .k { position: relative; z-index: 4; flex: none; font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #9B5DE5; border: calc(var(--u) * 2) solid #232136; border-radius: 999px; padding: calc(var(--u) * 4) calc(var(--u) * 8); }
 #toast .m { position: relative; z-index: 4; font: 800 calc(var(--u) * 11) / 1.2 system-ui, sans-serif; text-align: left; }
 /* Con Estación, Abismo Infinito, Códice o Perfil abiertos el aviso se oculta (y los nuevos esperan en cola, hud.js) */
-body:has(#ab-station:not(.hidden)) #toast, body:has(#ab-prep:not(.hidden)) #toast, body:has(#codex:not(.hidden)) #toast, body:has(#profile:not(.hidden)) #toast { visibility: hidden; }
+body:has(#ab-station:not(.hidden)) #toast, body:has(#ab-prep:not(.hidden)) #toast, body:has(#codex:not(.hidden)) #toast, body:has(#profile:not(.hidden)) #toast, body:has(#gemshop:not(.hidden)) #toast { visibility: hidden; }
 #toast.show { animation: toastInOut var(--dur, 3.5s) var(--elastic) forwards; }
 @keyframes toastInOut {
   0% { opacity: 0; transform: translateY(calc(var(--u) * -40)) scale(.8); }
@@ -861,29 +861,29 @@ body.bossfight:has(#bossbar .guard:not(.hidden)) #rush-timer, body.bossfight:has
 #guide.show .b { opacity: 1; transform: translateX(-50%) scale(1); animation: bob 1.4s ease-in-out infinite; }
 #btn-enter.boss { background: #FFB800; box-shadow: 0 calc(var(--u) * 6) 0 var(--out), inset 0 calc(var(--u) * -6) 0 #D98A00; }
 
-/* ---------- Aviso de giro (celular en vertical) ---------- */
+/* ---------- Aviso de giro (celular en vertical) · v1.0 FASE 3: oscuro y mate ---------- */
 #rotate {
   position: fixed; inset: 0; z-index: 100; display: none;
-  align-items: center; justify-content: center;
-  background: #57D9A3 radial-gradient(circle, rgba(255, 255, 255, .18) 22%, transparent 24%) 0 0 / 22px 22px;
-  touch-action: none;
+  align-items: center; justify-content: center; box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: #1B182C; touch-action: none;
 }
 #rotate.show { display: flex; }
 #rotate .card {
-  width: min(84vw, 340px); box-sizing: border-box; padding: 26px 22px 24px;
-  border: 5px solid var(--out); border-radius: 30px; background: #FFF8E1;
-  box-shadow: 0 8px 0 var(--out);
-  display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; color: var(--out);
+  width: min(84vw, 320px); box-sizing: border-box; padding: 28px 22px 24px;
+  border: 3px solid #232136; border-radius: 26px; background: #232136;
+  box-shadow: 0 0 0 2px #3C355C, 0 8px 0 #0E0C18;
+  display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; color: #F1ECFF;
   animation: popIn .5s var(--elastic);
 }
 #rotate .phone {
-  width: 64px; height: 108px; border: 5px solid var(--out); border-radius: 14px; background: #2E2A45;
+  width: 60px; height: 102px; border: 4px solid #CFC6F2; border-radius: 14px; background: #1B182C;
   padding: 6px; box-sizing: border-box; animation: rotPhone 2.2s ease-in-out infinite;
 }
-#rotate .scr { width: 100%; height: 100%; border-radius: 6px; background: #8FE3F5; display: grid; place-items: center; }
-#rotate .blob { width: 26px; height: 24px; border-radius: 50% 50% 44% 44% / 60% 60% 40% 40%; background: #57D9A3; border: 3px solid var(--out); }
-#rotate .msg { font: 900 22px/1.2 system-ui, sans-serif; color: #fff; -webkit-text-stroke: 5px var(--out); paint-order: stroke fill; }
-#rotate .sub { font: 700 13px/1.3 system-ui, sans-serif; color: #6B6585; }
+#rotate .scr { width: 100%; height: 100%; border-radius: 6px; background: #2A2541; display: grid; place-items: center; }
+#rotate .blob { width: 24px; height: 22px; border-radius: 50% 50% 44% 44% / 60% 60% 40% 40%; background: #57D9A3; border: 3px solid #0E0C18; }
+#rotate .msg { font: 900 20px/1.25 system-ui, sans-serif; color: #F1ECFF; }
+#rotate .sub { font: 700 13px/1.35 system-ui, sans-serif; color: #9E95C4; }
 @keyframes rotPhone { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 
 /* ===================== v2.1 Landscape: stick de disparo y paneles a 2 columnas ===================== */

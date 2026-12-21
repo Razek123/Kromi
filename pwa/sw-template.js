@@ -3,7 +3,7 @@
 // Rutas relativas al propio sw.js: funciona en la raíz (Netlify/Vercel) o en /repo/ (GitHub Pages).
 const VERSION = '__VERSION__';
 // Canal de versión: el activate borra toda caché `kromi-*` distinta de la actual (versiones anteriores)
-const RELEASE = 'web-v1.7';   // caché: kromi-web-v1.7-<hash del build> (v1.7: FASE 2.6 · props del Abismo Infinito sin halo, avisos oscuros que no tapan modales; v1.6: FASE 2.5 · 14 props reales de Logros y Estación, UI mate sin brillos; v1.5: FASE 2 · Abismo PRO, Espectro Espejismo, Ecos, Pesadilla real y 16 Logros; v1.4: fusión Beta + v1.0 · Lienzo Cero definitivo (24 cuadros), Kromi Anomalía, Asalto de Jefes, Ranking con Perfil; v1.3: drops reales + Perfil de Pintor) (sitio multi-página: landing + /jugar + legales)
+const RELEASE = 'web-v1.8';   // caché: kromi-web-v1.8-<hash del build> (v1.8: FASE 3 · Tienda Prisma oscura, Billing/AdMob con recompensa, landing con Google Play + App Web iPhone; v1.7: FASE 2.6 · props del Abismo Infinito sin halo, avisos oscuros que no tapan modales; v1.6: FASE 2.5 · 14 props reales de Logros y Estación, UI mate sin brillos; v1.5: FASE 2 · Abismo PRO, Espectro Espejismo, Ecos, Pesadilla real y 16 Logros; v1.4: fusión Beta + v1.0 · Lienzo Cero definitivo (24 cuadros), Kromi Anomalía, Asalto de Jefes, Ranking con Perfil; v1.3: drops reales + Perfil de Pintor) (sitio multi-página: landing + /jugar + legales)
 const CACHE = 'kromi-' + RELEASE + '-' + VERSION;
 const FILES = __FILES__;
 const BASE = new URL('./', self.location).href;

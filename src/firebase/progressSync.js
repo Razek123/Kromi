@@ -8,9 +8,10 @@ import { LOCAL_DEV } from './localDev.js';
 import { publicProfile } from '../profile.js';
 import { achSnapshot } from '../achievements.js';
 import { suspendSnapshot } from '../abyssSave.js';
+import { purchasesSnapshot, mergeCloudPurchases } from '../billing.js';
 
 const MIN_GAP = 90000;
-let lastAt = 0, busy = false;
+let lastAt = 0, busy = false, pulled = false;
 
 export function progressSnapshot() {
   return {
@@ -35,11 +36,17 @@ export function progressSnapshot() {
     abismoPro: { ecos: save.abyssEchoes | 0, altar: { ...save.abyssUp }, bendiciones: [...save.abyssBless], pausa: suspendSnapshot() },
     pesadilla: { ...save.nightmare },
     logros: achSnapshot(),
+    // v1.0 FASE 3: VIP Sin Anuncios y compras no consumibles (se suman en cualquier equipo de la cuenta)
+    compras: purchasesSnapshot(),
     // Beta · Perfil de Pintor: espejo compacto (el documento completo va a users/{uid}/publicProfile/card)
     perfil: (({ title, banner, level, rank, founder, skin, trail }) => ({ titulo: title, estandarte: banner, nivel: level, rango: rank.n, fundador: founder, aspecto: skin, estela: trail }))(publicProfile()),
     clientVersion: APP_VERSION,
   };
 }
+
+// La UI (Santuario) puede refrescarse cuando llegan compras de la nube
+let onPurchasesPulled = null;
+export const setPurchasesPulledHook = (fn) => { onPurchasesPulled = fn; };
 
 export async function queueProgressSync(force = false) {
   if (LOCAL_DEV || !betaReady() || beta.offline || busy) return;   // Sandbox Local: nunca sube nada
@@ -49,6 +56,12 @@ export async function queueProgressSync(force = false) {
   busy = true;
   try {
     const api = await authApi();
+    // Una vez por sesión: lo comprado en otro equipo (p. ej. VIP en Android) se suma antes de subir
+    if (!pulled) {
+      pulled = true;
+      const cloud = await api.loadPlayerProgress?.().catch(() => null);
+      if (mergeCloudPurchases(cloud?.compras)) onPurchasesPulled?.();
+    }
     await api.savePlayerProgress(progressSnapshot());
     await api.savePublicProfile(publicProfile());
   } catch { /* sin red: se reintenta en la próxima visita */ }

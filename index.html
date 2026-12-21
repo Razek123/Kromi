@@ -10,7 +10,7 @@
   <title>Kromi — Roguelite de Alquimia de Colores | Arkaden Games</title>
   <meta name="description" content="Kromi es un roguelite de acción y alquimia de colores para celular: mezcla 5 pigmentos, detona reacciones elementales, vence jefes tácticos en 3 mundos y juega gratis desde tu navegador en iPhone, Android o PC." />
   <link rel="canonical" href="__SITE_URL__/" />
-  <meta name="theme-color" content="#141224" />
+  <meta name="theme-color" content="#1b182c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="KROMI" />
@@ -62,7 +62,8 @@
     </a>
     <nav>
       <a href="#mundo">El juego</a>
-      <a href="#instalar" class="ios-only">Instalar</a>
+      <a href="#modos">Modos</a>
+      <a href="#instalar" data-ios-help>Instalar en iPhone</a>
       <a href="#roadmap">Lo que viene</a>
       <a class="nav-play" href="/jugar">Jugar</a>
     </nav>
@@ -78,9 +79,11 @@
           <h1 class="sr">Kromi</h1>
           <p class="sub">Roguelite de acción y alquimia de colores por <b>Arkaden Games</b></p>
           <div id="cta" class="cta">
-            <!-- landing.js elige los botones según el dispositivo; sin JavaScript queda este -->
-            <a class="btn btn-gold" href="/jugar">Jugar en navegador</a>
+            <!-- landing.js ordena los 2 botones según el dispositivo y pone el enlace de Google Play -->
+            <a class="btn btn-play gp" href="/jugar" data-gp>Próximamente en Google Play</a>
+            <a class="btn btn-gold" href="/jugar">Jugar en iPhone (App Web)</a>
           </div>
+          <button class="ios-help" type="button" data-ios-help>Cómo instalar en iPhone</button>
           <p id="cta-note" class="cta-note"></p>
         </div>
         <div class="hero-art">
@@ -97,34 +100,35 @@
       </div>
     </section>
 
-    <!-- ===== Guía de instalación en iPhone ===== -->
-    <section id="instalar" class="install">
-      <div class="card install-card">
-        <h2>Instala Kromi en tu iPhone</h2>
-        <p class="lead">En 2 pasos tendrás Kromi en tu pantalla de inicio, a pantalla completa y con su propio ícono.</p>
+    <!-- ===== Cómo instalar en iPhone (modal compacto de 2 pasos) ===== -->
+    <div id="instalar" class="ios-modal" role="dialog" aria-modal="true" aria-labelledby="ios-t" hidden>
+      <div class="ios-box">
+        <button class="ios-x" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+        <h2 id="ios-t">Instala Kromi en tu iPhone</h2>
         <ol class="steps">
           <li>
             <span class="num">1</span>
             <div>
-              <b>Abre esta página en Safari y toca Compartir</b>
-              <span class="hint">Es el botón
+              <b>En Safari, toca Compartir</b>
+              <span class="hint">El botón
                 <svg class="ios-share" viewBox="0 0 24 24" aria-label="ícono Compartir" role="img"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                de la barra inferior (o superior en iPad).</span>
+                de la barra inferior (arriba en iPad).</span>
             </div>
           </li>
           <li>
             <span class="num">2</span>
             <div>
-              <b>Elige «Agregar a pantalla de inicio»</b>
+              <b>Agregar a pantalla de inicio</b>
               <span class="hint">
                 <svg class="ios-add" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                Desliza hacia abajo en el menú si no lo ves. Abre Kromi desde su ícono y entrará directo al juego.</span>
+                Abre Kromi desde su ícono: pantalla completa y directo al juego.</span>
             </div>
           </li>
         </ol>
-        <p class="fine">Tu cuenta guarda tu progreso en la nube: puedes cambiar de celular sin perder nada.</p>
+        <p class="fine">Tu cuenta, tu progreso y tu VIP se sincronizan en la nube entre iPhone y Android.</p>
+        <a class="btn btn-gold" href="/jugar">Jugar en iPhone (App Web)</a>
       </div>
-    </section>
+    </div>
 
     <!-- ===== Pilares de gameplay ===== -->
     <section id="mundo" class="pillars">
@@ -145,6 +149,33 @@
           <div class="pic"><img src="/assets/sprites/extras/npc_crystal_owl.webp" alt="" width="288" height="279" loading="lazy" /></div>
           <h3>Compañeros y Abismo Infinito</h3>
           <p>Rescata aliados para tu Santuario y pon a prueba tus builds en oleadas sin fin.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== Modos de juego ===== -->
+    <section id="modos" class="modes">
+      <h2 class="sec-title">4 formas de jugar</h2>
+      <div class="grid4">
+        <article class="card mode" style="--c:#3DDC97">
+          <div class="pic"><img src="/assets/sprites/adventure/map_stage_node.webp" alt="" loading="lazy" /></div>
+          <h3>Campaña</h3>
+          <p>Recorre la Pradera Prisma, el Jardín de Cristal y la Fortaleza de Obsidiana etapa por etapa.</p>
+        </article>
+        <article class="card mode" style="--c:#9B5DE5">
+          <div class="pic"><img src="/assets/sprites/ui/prop_abyss_trophy.webp" alt="" loading="lazy" /></div>
+          <h3>Abismo Infinito</h3>
+          <p>Oleadas sin fin, pactos, Ecos y Ranking Semanal. Guarda tu incursión y vuelve cuando quieras.</p>
+        </article>
+        <article class="card mode" style="--c:#FF4D6D">
+          <div class="pic"><img src="/assets/sprites/boss-tintero.webp" alt="" loading="lazy" /></div>
+          <h3>Asalto de Jefes</h3>
+          <p>Duelos seguidos contra los jefes en versión Furiosa, contra el reloj.</p>
+        </article>
+        <article class="card mode" style="--c:#29C5F6">
+          <div class="pic"><img src="/assets/sprites/bosses/lienzo_cero/lienzo_portrait.webp" alt="" loading="lazy" /></div>
+          <h3>Lienzo Cero</h3>
+          <p>El jefe secreto que borra el color: 4 fases y una jaula de pigmento.</p>
         </article>
       </div>
     </section>

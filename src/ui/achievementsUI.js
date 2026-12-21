@@ -12,9 +12,12 @@ export function achToast(a) {
   q.push(a);
   if (q.length === 1) next();
 }
+// FASE 3: el aviso espera a que se cierren los modales grandes (Tienda, Estación, Preparación, Perfil)
+const BLOCKERS = '#gemshop:not(.hidden), #ab-station:not(.hidden), #ab-prep:not(.hidden), #profile:not(.hidden)';
 function next() {
   const a = q[0];
   if (!a) return;
+  if (document.querySelector(BLOCKERS)) { setTimeout(next, 700); return; }
   if (!el) {
     el = document.createElement('div');
     el.id = 'logro-toast';

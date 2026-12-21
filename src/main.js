@@ -87,7 +87,7 @@ import { runXp, addRunXp, killXp, runXpFrac } from './abyssXp.js';
 import { betaGate } from './ui/betaGateUI.js';
 import { openFeedback, feedbackOpen } from './ui/feedbackUI.js';
 import { isTyping } from './input.js';
-import { queueProgressSync } from './firebase/progressSync.js';
+import { queueProgressSync, setPurchasesPulledHook } from './firebase/progressSync.js';
 
 const canvasEl = document.getElementById('game');
 const ctx = initCanvas(canvasEl);
@@ -169,6 +169,7 @@ const collect = (n) => {
 const absorbTracked = (type, x, y) => { absorb(type, x, y); track('crystal'); };
 setPaintHook(() => { if (state === 'play') track('paint'); });
 setMissionHook((text) => { sfxFragment(); showToast('✓ MISIÓN COMPLETADA', text + ' · ¡Reclámala en el Santuario!', 2.8); });
+setPurchasesPulledHook(() => { showToast('COMPRAS SINCRONIZADAS', 'Tu VIP y tus compras de otro equipo ya están aquí', 3); if (lobbyOpen()) refreshLobby(); });
 setLevelUpHook((lv) => { sfxFanfare(true); showToast(`★ ¡NIVEL DE PINTOR ${lv}!`, 'Tu pincel brilla más que nunca', 2.6); if (lobbyOpen()) refreshLobby(); });
 setCrownUrl(spriteUrl(portraitFile('king')));
 // Logros de disfraz: aviso festivo arriba + fanfarria (el punto rojo del Vestidor lo pinta el lobby)

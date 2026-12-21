@@ -1,0 +1,107 @@
+/* ---------- v1.0 FASE 3 · Tienda Prisma oscura y mate (#1b182c), sin brillos diagonales ---------- */
+#gemshop { padding: calc(var(--sat) + var(--u) * 8) calc(var(--sar) + var(--u) * 8) calc(var(--sab) + var(--u) * 8) calc(var(--sal) + var(--u) * 8); }
+#gemshop .gs-panel {
+  position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 8);
+  width: min(94vw, calc(var(--u) * 660)); max-height: min(100%, calc(var(--u) * 384));
+  padding: calc(var(--u) * 10) calc(var(--u) * 12) calc(var(--u) * 10); box-sizing: border-box;
+  border-radius: calc(var(--u) * 20); background: #1B182C; border: calc(var(--u) * 3) solid #232136; color: #F1ECFF;
+  box-shadow: 0 0 0 calc(var(--u) * 1.5) #3C355C, 0 calc(var(--u) * 6) 0 calc(var(--u) * 1) #0E0C18;
+  animation: popIn .35s var(--elastic);
+}
+#gemshop .gs-head { display: flex; align-items: center; gap: calc(var(--u) * 8); min-width: 0; }
+#gemshop .gs-ttl { font-size: calc(var(--u) * 19); color: #B9A6FF; white-space: nowrap; -webkit-text-stroke-width: calc(var(--u) * 4); }
+#gemshop .gs-gap { flex: 1; }
+#gemshop .gs-chips { display: flex; gap: calc(var(--u) * 5); }
+#gemshop .gs-chip { display: flex; align-items: center; gap: calc(var(--u) * 3); font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; letter-spacing: .05em; border-radius: 999px; padding: calc(var(--u) * 3.5) calc(var(--u) * 8) calc(var(--u) * 3.5) calc(var(--u) * 5); border: calc(var(--u) * 2) solid; }
+#gemshop .gs-chip svg { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+#gemshop .gs-chip.vip { color: #FFD23F; background: #3A2F17; border-color: #7A6123; }
+#gemshop .gs-chip.fnd { color: #7FE3D1; background: #17322F; border-color: #2E6B61; }
+#gemshop .gs-bal { display: flex; align-items: center; gap: calc(var(--u) * 4); background: #2A2541; border: calc(var(--u) * 2.5) solid #232136; border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 11) calc(var(--u) * 3) calc(var(--u) * 5); box-shadow: 0 calc(var(--u) * 2.5) 0 #0E0C18; }
+#gemshop .gs-bal img, #gemshop .gs-bal svg { width: calc(var(--u) * 20); height: calc(var(--u) * 22); object-fit: contain; }
+#gemshop .gs-bal b { font: 900 calc(var(--u) * 15) / 1 system-ui, sans-serif; color: #C9A8FF; }
+#gemshop .gs-x { flex: none; width: calc(var(--u) * 28); height: calc(var(--u) * 28); padding: 0; border-radius: 50%; display: grid; place-items: center; background: #2A2442; color: #E84A5F; border: calc(var(--u) * 2.5) solid #3C355C; }
+#gemshop .gs-x svg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
+#gemshop .gs-x:active { transform: scale(.9); }
+
+#gemshop .gs-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 4); touch-action: pan-y; }
+#gemshop .gs-k { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; color: #FF8FA8; letter-spacing: .08em; padding-top: calc(var(--u) * 4); }
+#gemshop .gs-k small { font-weight: 800; color: #9E95C4; letter-spacing: 0; }
+#gemshop .gs-k i { flex: 1; height: calc(var(--u) * 2); background: #3C355C; border-radius: 9px; }
+
+/* Imágenes: siempre contenidas en su caja (sin cortes) */
+#gemshop .pic { flex: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: calc(var(--u) * 2); }
+#gemshop .pic img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; filter: drop-shadow(0 calc(var(--u) * 1.5) 0 rgba(14, 12, 24, .7)); }
+#gemshop .pic svg { width: 66%; height: 66%; }
+#gemshop img.mini, #gemshop .mini { width: calc(var(--u) * 11); height: calc(var(--u) * 13); object-fit: contain; vertical-align: -12%; }
+
+/* Fila superior: Cofre Diario + VIP (2 columnas) */
+#gemshop .gs-top { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); }
+#gemshop .gs-card { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 8); background: #242038; border: calc(var(--u) * 2) solid #3C355C; border-radius: calc(var(--u) * 13); padding: calc(var(--u) * 6) calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 5); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; min-width: 0; }
+#gemshop .gs-card.vip { border-color: #7A6123; background: #2A2436; }
+#gemshop .gs-card .pic { width: calc(var(--u) * 48); height: calc(var(--u) * 48); }
+#gemshop .gs-card .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
+#gemshop .gs-card .tx b { font: 900 calc(var(--u) * 10.5) / 1.1 system-ui, sans-serif; }
+#gemshop .gs-card.vip .tx b { color: #FFD23F; }
+#gemshop .gs-card .tx small { font: 700 calc(var(--u) * 8.5) / 1.25 system-ui, sans-serif; color: #B9B0DA; }
+#gemshop .gs-card .tx small img { width: calc(var(--u) * 11); height: calc(var(--u) * 11); object-fit: contain; vertical-align: -12%; }
+
+/* Paquetes (3 columnas) */
+#gemshop .gs-packs { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 5); }
+#gemshop .gs-pack { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); text-align: center; background: #242038; border: calc(var(--u) * 2) solid #3C355C; border-radius: calc(var(--u) * 13); padding: calc(var(--u) * 10) calc(var(--u) * 7) calc(var(--u) * 7); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; }
+#gemshop .gs-pack[data-k="welcome"] { border-color: #8A3B55; }
+#gemshop .gs-pack .pic { width: calc(var(--u) * 58); height: calc(var(--u) * 50); }
+#gemshop .gs-pack b { font: 900 calc(var(--u) * 10.5) / 1.1 system-ui, sans-serif; }
+#gemshop .gs-pack small { flex: 1; font: 700 calc(var(--u) * 8) / 1.3 system-ui, sans-serif; color: #B9B0DA; }
+#gemshop .gs-pack small em, #gemshop .gs-myth small em { font-style: normal; color: #F1ECFF; font-weight: 900; }
+#gemshop .gs-tag { position: absolute; top: calc(var(--u) * -8); left: 50%; transform: translateX(-50%); white-space: nowrap; font: 900 calc(var(--u) * 7.5) / 1 system-ui, sans-serif; letter-spacing: .05em; color: #fff; background: #E84A5F; border: calc(var(--u) * 2) solid #232136; border-radius: 999px; padding: calc(var(--u) * 3) calc(var(--u) * 7); z-index: 2; }
+#gemshop .gs-tag.gold { background: #C98A1E; }
+
+/* Botones mate (bisel inferior, sin brillo) */
+#gemshop .gs-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4); min-width: calc(var(--u) * 76); border: calc(var(--u) * 2.5) solid #232136; border-radius: 999px; background: #7B5CFF; color: #fff; font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; letter-spacing: .03em; padding: calc(var(--u) * 6) calc(var(--u) * 10); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; white-space: nowrap; }
+#gemshop .gs-btn svg { width: calc(var(--u) * 12); height: calc(var(--u) * 12); flex: none; }
+#gemshop .gs-btn.green { background: #57D9A3; color: #232136; }
+#gemshop .gs-btn.gold { background: #FFD23F; color: #232136; }
+#gemshop .gs-btn.ghost { background: #2A2442; color: #CFC6F2; border-color: #3C355C; }
+#gemshop .gs-pack .gs-btn { width: 100%; }
+#gemshop .gs-btn:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * 1) 0 #0E0C18; }
+#gemshop .gs-btn:disabled { background: #3A3554; color: #B9B0DA; box-shadow: none; }
+#gemshop .gs-btn.own { background: #1F3B33; color: #7FE3D1; border-color: #2E6B61; }
+#gemshop .gs-btn.own svg path { stroke: #7FE3D1; }
+#gemshop.no-pay [data-buy]:not(.own) { display: none; }
+#gemshop .gs-note { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 700 calc(var(--u) * 8.5) / 1.3 system-ui, sans-serif; color: #9E95C4; background: #211D33; border: calc(var(--u) * 1.5) dashed #3C355C; border-radius: calc(var(--u) * 10); padding: calc(var(--u) * 5) calc(var(--u) * 10); }
+#gemshop .gs-note svg { width: calc(var(--u) * 14); height: calc(var(--u) * 14); flex: none; }
+#gemshop .gs-note.hidden { display: none; }
+
+/* Aspectos Míticos (4 columnas) */
+#gemshop .gs-myths { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 5); }
+#gemshop .gs-myth { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); color: #F1ECFF; background: #242038; border: calc(var(--u) * 2) solid #3C355C; border-radius: calc(var(--u) * 13); padding: calc(var(--u) * 10) calc(var(--u) * 5) calc(var(--u) * 7); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; }
+#gemshop .gs-myth:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * 1) 0 #0E0C18; }
+#gemshop .gs-myth .pic { width: calc(var(--u) * 60); height: calc(var(--u) * 56); }
+#gemshop .gs-myth b { font: 900 calc(var(--u) * 9.5) / 1.1 system-ui, sans-serif; }
+#gemshop .gs-myth small { font: 700 calc(var(--u) * 7.5) / 1.2 system-ui, sans-serif; color: #9E95C4; text-align: center; }
+#gemshop .gs-myth .mp { display: flex; align-items: center; gap: calc(var(--u) * 3); font: 900 calc(var(--u) * 12) / 1 system-ui, sans-serif; color: #C9A8FF; }
+#gemshop .gs-myth .mp svg { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+#gemshop .gs-myth.own { border-color: #2E6B61; }
+#gemshop .gs-myth.own .mp { color: #7FE3D1; }
+#gemshop .no { animation: shake .35s ease; }
+
+#gemshop .gs-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); padding-top: calc(var(--u) * 2); }
+#gemshop .gs-beta { font: 800 calc(var(--u) * 8.5) / 1.2 system-ui, sans-serif; color: #B9A6FF; }
+#gemshop .gs-beta b { color: #FFD23F; letter-spacing: .08em; }
+#gemshop .gs-restore { margin-left: auto; border: calc(var(--u) * 2) solid #3C355C; border-radius: 999px; background: #211D33; color: #CFC6F2; font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; letter-spacing: .05em; padding: calc(var(--u) * 6) calc(var(--u) * 12); }
+#gemshop .gs-restore:active { transform: scale(.96); }
+#gemshop .gs-beta.hidden, #gemshop .gs-restore.hidden { display: none; }
+
+/* Confirmación (simulador / Beta y Aspectos con Gemas) */
+#gemshop .gconf { position: absolute; inset: 0; border-radius: inherit; background: rgba(14, 12, 24, .72); display: grid; place-items: center; z-index: 5; animation: fadeIn .15s ease; }
+#gemshop .gconf.hidden { display: none; }
+#gemshop .gc-box { width: 86%; display: flex; align-items: center; gap: calc(var(--u) * 14); background: #242038; border: calc(var(--u) * 2.5) solid #3C355C; border-radius: calc(var(--u) * 18); padding: calc(var(--u) * 14) calc(var(--u) * 16); box-shadow: 0 calc(var(--u) * 5) 0 #0E0C18; animation: popIn .35s var(--elastic); }
+#gemshop .gc-img { flex: none; width: calc(var(--u) * 96); height: calc(var(--u) * 96); display: flex; align-items: center; justify-content: center; }
+#gemshop .gc-img img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+#gemshop .gc-txt { flex: 1; display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
+#gemshop .gc-t { font: 900 calc(var(--u) * 14) / 1.15 system-ui, sans-serif; color: #B9A6FF; }
+#gemshop .gc-t small { font-size: .7em; color: #9E95C4; }
+#gemshop .gc-d { font: 700 calc(var(--u) * 10.5) / 1.35 system-ui, sans-serif; color: #CFC6F2; }
+#gemshop .gc-d b { color: #fff; }
+#gemshop .two { display: flex; gap: calc(var(--u) * 8); }
+#gemshop .two .gs-btn { flex: 1; font-size: calc(var(--u) * 11); padding: calc(var(--u) * 8) 0; }

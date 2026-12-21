@@ -40,6 +40,8 @@ import { resetCombo } from './combo.js';
 import { enemies, saveEnemies, loadEnemies, clearEnemies, spawnEnemy, aliveCount, removeZoneEnemies, damageEnemy } from './enemies.js';
 import { saveNodes, loadNodes, clearNodes, spawnCrystal, safeSpot } from './pigments.js';
 import { clearProjectiles } from './projectiles.js';
+import { adAvailable, adLabel, adIcon, rewarded } from './ads.js';
+import { svgIcon } from './ui/icons.js';
 import { coins, clearCoins, dropCoins, coinsValue } from './loot.js';
 import { player, revivePlayer, addRainbowCharge } from './player.js';
 import { applyUpgrades } from './upgrades.js';
@@ -204,6 +206,7 @@ function setupArena() {
   setInkRate(practice ? 0 : 1);   // Sala de Práctica: sin charcos de tinta sorpresa
   dungeon.blessDue = false;
   dungeon.rerolls = 1 + pas.rerolls();   // "Cambiar": 1 gratis por incursión (+1 con Prisma Iridiscente)
+  dungeon.adReroll = true; dungeon.adRevive = true; dungeon.doubled = false;   // v1.0 FASE 3: recompensas voluntarias (1 por incursión)
   mods.prismPts = pas.prismPts();
   dungeon.route = null; dungeon.endRoute = null; dungeon.newEnding = null; dungeon.newStar = null;
   clearAltars();
@@ -1132,6 +1135,17 @@ function offerBlessing(cards, roll = {}, after = nextRoom) {
     });
   }, {
     rerolls: dungeon.rerolls, onReroll: reroll, slots: { used: slotsUsed(), max: slotsMax() },
+    // v1.0 FASE 3 · Dado Extra: 1 cambio gratis más por incursión (anuncio con recompensa / VIP)
+    adReroll: {
+      ready: () => dungeon.adReroll && dungeon.mode !== 'practice' && adAvailable('reroll'),
+      label: adLabel('reroll', 'DADO EXTRA'), icon: svgIcon('dice'),
+      onClaim: async () => {
+        if (!dungeon.adReroll || !(await rewarded('reroll')) || dungeon.state !== 'bless') return null;
+        dungeon.adReroll = false;
+        dungeon.rerolls++;
+        return reroll();
+      },
+    },
     // SALTAR (+Esencia): salir sin carta ni reemplazo (escala con la oleada)
     skip: skipEssence(), onSkip: () => {
       const ess = skipEssence();
@@ -1254,6 +1268,41 @@ function starCard() {
     btn: '¡GENIAL!' });
 }
 
+// ---------- v1.0 FASE 3 · Recompensas voluntarias (ads.js) ----------
+// Revivir: solo Campaña / Pradera / Jardín / Fortaleza / Jefe / Asalto (no Abismo, Asalto de Jefes, Práctica ni Pesadilla)
+function reviveOffer(m) {
+  if (!dungeon.adRevive || nm.on || m === 'abyss' || m === 'bossrush' || m === 'practice' || !adAvailable('revive')) return null;
+  return { label: adLabel('revive', 'REVIVIR'), icon: adIcon(), onClaim: () => rewarded('revive'), onRevive: reviveRun };
+}
+function reviveRun() {
+  dungeon.adRevive = false;
+  revivePlayer(player.x, player.y);
+  player.invuln = 3;   // 3 s para reubicarse
+  clearProjectiles();
+  dungeon.state = dungeon.preDie && dungeon.preDie !== 'dying' ? dungeon.preDie : 'fight';
+  input.enabled = true;
+  for (const col of RAINBOW) burst(player.x, player.y, col, 4, 320, { size: 5 });
+  burst(player.x, player.y, '#ffffff', 1, 0, { kind: 2, size: 140, life: 0.5 });
+  sparkles(player.x, player.y, 12, 300);
+  player.squashV += 12;
+  showBanner('¡KROMI REVIVE!', 'Una segunda oportunidad', 1.6);
+}
+// Esencia x2 al ganar (una vez por incursión y solo si hubo Esencia)
+function doubleOffer(got) {
+  if (got <= 0 || dungeon.doubled || dungeon.mode === 'practice' || !adAvailable('double')) return null;
+  return {
+    label: adLabel('double', `ESENCIA x2 (+${got})`), icon: adIcon(),
+    onClaim: async () => {
+      if (dungeon.doubled || !(await rewarded('double')) || dungeon.doubled) return null;
+      dungeon.doubled = true;
+      player.essence += got;
+      save.essence = player.essence;
+      writeSave();
+      return { got: got * 2, total: player.essence };
+    },
+  };
+}
+
 // Con las monedas recogidas: panel con acceso directo a la tienda.
 function cleared() {
   dungeon.state = 'cleared';
@@ -1267,6 +1316,7 @@ function cleared() {
   const winTitle = isRush() ? '¡ASALTO DE JEFES SUPERADO!' : dungeon.stage && !dungeon.bossFight ? `¡ETAPA ${dungeon.stage.id} SUPERADA!` : dungeon.bossFight ? '¡TINTERO VENCIDO!' : isFortress() ? '¡FORTALEZA LIBERADA!' : isGarden() ? '¡JARDÍN LIBERADO!' : dungeon.mode === 'assault' ? '¡ASALTO SUPERADO!' : dungeon.mode === 'abyss' ? '¡BOTÍN EXTRAÍDO!' : '¡GRIETA PURIFICADA!';
   labels.share = runSnap(winTitle, `+${got}`, 'ESENCIA GANADA');
   labels.drop = dungeon.newDrop; dungeon.newDrop = null;
+  labels.double = doubleOffer(got);   // v1.0 FASE 3: Esencia x2 (anuncio con recompensa / VIP)
   if (dungeon.bossFight) {
     player.canDash = true;
     if (dungeon.firstBoss) {
@@ -1466,6 +1516,7 @@ export function updateDungeon(dt) {
   if (!dungeon.active || dungeon.busy) return;
   const st = dungeon.state;
   if (player.dead && st !== 'dying' && st !== 'defeat' && st !== 'victory' && st !== 'cleared') {
+    dungeon.preDie = st;   // para Revivir (anuncio con recompensa / VIP)
     dungeon.state = 'dying';
     dungeon.timer = 1.1;
     return;
@@ -1663,6 +1714,7 @@ export function updateDungeon(dt) {
           {
             map: L ? 'VOLVER AL SANTUARIO' : 'VOLVER AL MAPA',
             noRetry: nm.on,   // Pesadilla: sin reintento gratis
+            revive: reviveOffer(m),   // v1.0 FASE 3: Revivir 1 vez por incursión (no en Abismo, Asalto de Jefes ni Pesadilla)
             sub: m === 'abyss' ? 'El Abismo se tragó a Kromi…' : m === 'rift' ? '' : m === 'garden' ? 'Kromi se quebró entre los cristales…' : m === 'fortress' ? 'La obsidiana se tragó el color de Kromi…' : m === 'bossrush' ? 'Los jefes borraron a Kromi del cuadro…' : 'Kromi se derramó en la Arena…',
             extra: m === 'abyss' ? `Oleadas superadas <b>${dungeon.cleared}</b> · Récord <b>${save.abyssBest}</b>${lostEchoes ? ` · <b>+${lostEchoes}</b> Ecos` : ''}` : rr ? `Ronda <b>${rush.round + 1}/${ROUNDS.length}</b> · Tiempo <b>${fmtRush(rr.cs)}</b> · Récord <b>${save.rush.best ? fmtRush(save.rush.best) : '--:--'}</b>` : '',
             // Abismo: la Run Card muestra la oleada alcanzada (y si fue récord)

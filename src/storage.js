@@ -88,6 +88,11 @@ const defaults = () => ({
   season: { id: '', xp: 0, premium: false, free: [], prem: [], boost: false },
   vanity: { vip: false, crown: false, trail: false },   // Insignia VIP + Marco Dorado · Corona · Estela Dorada
   shop: { welcome: false },   // v1.0: Paquete de Bienvenida (oferta única) ya comprado
+  // v1.0 FASE 3: compras de Google Play (billing.js) y anuncios con recompensa (ads.js)
+  vipNoAds: false,    // VIP Sin Anuncios: reclama al instante las 4 recompensas voluntarias (se sincroniza entre equipos)
+  purchases: [],      // SKUs no consumibles ya entregados (kromi_vip_no_ads, kromi_welcome_pack)
+  orders: [],         // últimos tokens de compra ya acreditados (evita entregar dos veces la misma compra)
+  dailyChest: 0,      // ms del último Cofre Diario reclamado (enfriamiento de 24 h)
   rank: { rooms: 0, bosses: 0, waves: 0 },   // contadores de por vida para los Puntos de Rango
   // ---- v3.8 (Maestría e Hitos del Abismo, mastery.js) ----
   mastery: { pradera: 0, jardin: 0, fortaleza: 0 },      // estrellas ganadas por mundo (0–4; ★★★★ = Pesadilla)
@@ -282,6 +287,10 @@ export function loadSave() {
   const va = raw.vanity || {};
   save.vanity = { vip: va.vip === true, crown: va.crown === true, trail: va.trail === true };
   save.shop = { welcome: raw.shop?.welcome === true };
+  save.vipNoAds = raw.vipNoAds === true;
+  save.purchases = strs(raw.purchases).filter((id) => /^kromi_[a-z_]{2,40}$/.test(id)).slice(0, 20);
+  save.orders = strs(raw.orders).filter((t) => t.length <= 200).slice(-30);
+  save.dailyChest = Number.isFinite(raw.dailyChest) && raw.dailyChest > 0 ? Math.floor(raw.dailyChest) : 0;
   if (raw.rank && typeof raw.rank === 'object') save.rank = { rooms: int(raw.rank.rooms, 0, 1e8), bosses: int(raw.rank.bosses, 0, 1e7), waves: int(raw.rank.waves, 0, 1e8) };
   else save.rank = { rooms: save.raids * 4, bosses: (save.boss ? 1 : 0) + (save.reina ? 1 : 0), waves: save.abyssBest };
   // v3.8: Maestría (quien ya venció a un jefe arranca con su ★) e hitos del Abismo (no se cobran

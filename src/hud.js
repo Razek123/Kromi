@@ -175,6 +175,7 @@ function buildOverlays() {
         <div class="loot"><img src="${ESSENCE_URL}" alt=""><span>Esencia guardada: <b>0</b></span></div>
       </div>
       <div class="acts">
+        <button class="ad-btn hidden" type="button"></button>
         <button class="btn-big candy retry" type="button"><span class="lbl">REINTENTAR CALABOZO</span></button>
         <button class="btn-big candy map" type="button"><span class="lbl">VOLVER AL MAPA</span></button>
         <button class="btn-big candy share-run hidden" type="button"><span>${svgIcon('camera')} Compartir Run</span></button>
@@ -217,6 +218,7 @@ function buildOverlays() {
       </div>
       <img class="vkromi hidden" alt="" draggable="false">
       <div class="acts">
+        <button class="ad-btn hidden" type="button"></button>
         <button class="btn-big candy shop" type="button"><span>TIENDA</span></button>
         <button class="btn-big candy map" type="button"><span>VOLVER AL MAPA</span></button>
         <button class="btn-big candy share-run hidden" type="button"><span>${svgIcon('camera')} Compartir Run</span></button>
@@ -249,7 +251,7 @@ function buildOverlays() {
   const bl = document.createElement('div');
   bl.id = 'bless';
   bl.className = 'hidden';
-  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA<span class="slots"></span></div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button><button class="skip candy hidden" type="button">SALTAR <b>+0</b></button></div>`;
+  bl.innerHTML = `<div class="head"><div class="kick">BENDICIÓN PRISMA<span class="slots"></span></div><div class="title toon-text">¡ELIGE UNA CARTA!</div></div><div class="cards"></div><div class="foot"><div class="hint">Toca una carta</div><button class="reroll candy" type="button">${svgIcon('dice')} CAMBIAR <b>1</b></button><button class="ad-btn ad-reroll hidden" type="button"></button><button class="skip candy hidden" type="button">SALTAR <b>+0</b></button></div>`;
   document.body.appendChild(bl);
   el.bless = bl;
   for (const n of [pz, v, d, w, bl]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -276,6 +278,12 @@ export function showDefeat(essence, onRetry, onMap, retryLabel = 'REINTENTAR CAL
   retry.classList.toggle('hidden', !!o.noRetry);   // Pesadilla: sin reintento gratis
   retry.onclick = done(onRetry);
   map.onclick = done(onMap);
+  // v1.0 FASE 3: Revivir 1 vez por incursión (anuncio con recompensa / VIP). o.revive = { label, icon, onClaim, onRevive }
+  adButton(el.defeat, o.revive && { ...o.revive, onClaim: async () => {
+    const ok = await o.revive.onClaim();
+    if (ok && defeatCb) { defeatCb = null; el.defeat.classList.add('hidden'); o.revive.onRevive(); }
+    return ok;
+  } });
   shareBtn(el.defeat, o.share);
 }
 
@@ -311,7 +319,34 @@ export function showVictory(got, total, onShop, onMap, o = {}) {
   const go = (fn) => () => { if (done) return; done = true; sfxTap(); el.victory.classList.add('hidden'); fn(); };
   el.victory.querySelector('.shop').onclick = go(onShop);
   el.victory.querySelector('.map').onclick = go(onMap);
+  // v1.0 FASE 3: Esencia x2 (anuncio con recompensa / VIP). o.double = { label, icon, onClaim → { got, total } | null }
+  adButton(el.victory, o.double && { ...o.double, doneLabel: '¡ESENCIA x2 COBRADA!', onClaim: async () => {
+    const r = await o.double.onClaim();
+    if (r) { el.victory.querySelector('.got').textContent = r.got; el.victory.querySelector('.tot').textContent = r.total; }
+    return !!r;
+  } });
   shareBtn(el.victory, o.share);
+}
+
+// v1.0 FASE 3: botón de recompensa voluntaria (ads.js). ad = { label, icon, onClaim: async → bool, doneLabel? } o null
+function adButton(panel, ad) {
+  const b = panel.querySelector('.ad-btn');
+  if (!b) return;
+  b.classList.toggle('hidden', !ad);
+  b.classList.remove('done');
+  b.disabled = false;
+  b.onclick = null;
+  if (!ad) return;
+  b.innerHTML = `${ad.icon || ''}<span>${ad.label}</span>`;
+  b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    sfxTap();
+    const ok = await ad.onClaim();
+    if (!ok) { b.disabled = false; return; }
+    if (ad.doneLabel) { b.classList.add('done'); b.innerHTML = `${svgIcon('check')}<span>${ad.doneLabel}</span>`; }
+    else b.classList.add('hidden');
+  };
 }
 
 // Botón "📸 Compartir Run": abre la vista previa de la Run Card (sharecard.js) sin cerrar el panel
@@ -462,7 +497,7 @@ export function flushQuiet() {
   while (heldAchv.length) { const a = heldAchv.shift(); showAchievement(a.name, a.portrait, true); }
 }
 // Modales de pantalla completa / descanso: con uno abierto los avisos esperan (jamás tapan su encabezado)
-const TOAST_BLOCKERS = '#ab-station:not(.hidden), #ab-prep:not(.hidden), #codex:not(.hidden), #profile:not(.hidden)';
+const TOAST_BLOCKERS = '#ab-station:not(.hidden), #ab-prep:not(.hidden), #codex:not(.hidden), #profile:not(.hidden), #gemshop:not(.hidden)';
 const toastBlocked = () => !!document.querySelector(TOAST_BLOCKERS);
 function nextToast() {
   if (toastQ.length && toastBlocked()) { toastBusy = true; setTimeout(nextToast, 400); return; }
@@ -920,7 +955,17 @@ export function showBlessings(cards, lv, onPick, o = {}) {
   const paintReroll = (left) => {
     rr.querySelector('b').textContent = left;
     rr.disabled = !o.onReroll || left <= 0;
-    rr.classList.toggle('hidden', !o.onReroll);
+    // Dado Extra (anuncio con recompensa / VIP): aparece cuando se acabaron los cambios
+    const ad = !!o.adReroll && o.adReroll.ready() && left <= 0;
+    rr.classList.toggle('hidden', !o.onReroll || ad);
+    adButton(B, ad && { label: o.adReroll.label, icon: o.adReroll.icon, onClaim: async () => {
+      if (done) return false;
+      const res = await o.adReroll.onClaim();
+      if (!res || done) return false;
+      render(res.cards);
+      paintReroll(res.left);
+      return true;
+    } });
   };
   const pick = (id, btn) => {
     if (done) return;
