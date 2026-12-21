@@ -168,6 +168,9 @@ export const PROP_IMG = {
   // FASE 2.5 · Estación del Abismo (npm run slice-v1-assets → station-props-raw)
   heal: 'ui/prop_heal_potion.webp', slot: 'ui/prop_card_slot.webp', level: 'ui/prop_upgrade_card.webp', epic: 'ui/prop_epic_card.webp',
   waystone: 'ui/prop_waystone.webp', chest: 'ui/prop_extract_chest.webp', portal: 'ui/prop_descend_portal.webp', echo: 'ui/prop_abyss_echo.webp',
+  // FASE 2.6 · Abismo Infinito (abyss-hub-props-raw): Pactos de Riesgo, Nueva Incursión y Altar del Abismo
+  pact_speed: 'ui/pact_speed.webp', pact_bosshp: 'ui/pact_boss.webp', pact_heal: 'ui/pact_blood.webp', newRun: 'ui/prop_new_run.webp',
+  altar_coins: 'ui/altar_pouch.webp', altar_luck: 'ui/altar_luck.webp', altar_merchant: 'ui/altar_merchant.webp', altar_mastery: 'ui/altar_reaction.webp',
 };
 // FASE 2.5 · Emblemas de Logros por categoría (ach-props-raw)
 export const ACH_IMG = {

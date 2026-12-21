@@ -461,7 +461,11 @@ export function flushQuiet() {
   }
   while (heldAchv.length) { const a = heldAchv.shift(); showAchievement(a.name, a.portrait, true); }
 }
+// Modales de pantalla completa / descanso: con uno abierto los avisos esperan (jamás tapan su encabezado)
+const TOAST_BLOCKERS = '#ab-station:not(.hidden), #ab-prep:not(.hidden), #codex:not(.hidden), #profile:not(.hidden)';
+const toastBlocked = () => !!document.querySelector(TOAST_BLOCKERS);
 function nextToast() {
+  if (toastQ.length && toastBlocked()) { toastBusy = true; setTimeout(nextToast, 400); return; }
   const t = toastQ.shift();
   if (!t) { toastBusy = false; return; }
   toastBusy = true;

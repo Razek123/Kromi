@@ -352,7 +352,6 @@ function saveAndExit() {
   suspendRun({ wave: dungeon.wave, cleared: dungeon.cleared, hp: player.hp, maxHp: player.maxHp, spectrum: PIGMENT_KEYS.length > PALETTE_SIZE,
     runEss: player.essence - dungeon.startEss, score: abyssScore(), rerolls: dungeon.rerolls });
   emitEv('abyssSuspend', dungeon.wave + 1);
-  showToast('@flag INCURSIÓN GUARDADA', `Continúa desde el Santuario · Oleada ${dungeon.wave + 1}`, 2.8);
   input.enabled = true;
   dungeon.state = 'cleared';
   exitToWorld(false);

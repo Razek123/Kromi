@@ -525,24 +525,26 @@ button#ess { padding: calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 7);
 @keyframes plusBeat { 0%, 80%, 100% { transform: scale(1); } 90% { transform: scale(1.22); } }
 
 /* Toast superior: Fragmentos de Memoria (no bloquea) */
-#toast {
+#toast {   /* FASE 2.6: aviso compacto oscuro roguelite (antes: caja crema gigante) */
   position: fixed; z-index: 40;
   left: 0; right: 0; margin-inline: auto;
   top: calc(var(--sat) + var(--u) * 8);
-  width: max-content; max-width: min(46vw, calc(var(--u) * 330));
+  width: max-content; max-width: min(46vw, calc(var(--u) * 320));
   box-sizing: border-box;
-  display: flex; align-items: center; gap: calc(var(--u) * 8);
-  padding: calc(var(--u) * 6) calc(var(--u) * 16) calc(var(--u) * 8);
+  display: flex; align-items: center; gap: calc(var(--u) * 7);
+  padding: calc(var(--u) * 4) calc(var(--u) * 14) calc(var(--u) * 4) calc(var(--u) * 5);
   border-radius: 999px;
-  background: #FFF8E1;
-  color: var(--out);
+  background: #1F1C33; color: #F1ECFF;
+  border: calc(var(--u) * 2.5) solid #232136;
+  box-shadow: 0 0 0 calc(var(--u) * 1.5) #4A4270, 0 calc(var(--u) * 4) 0 calc(var(--u) * 1) #0E0C18;
   text-align: center;
   pointer-events: none;
   opacity: 0; transform: translateY(calc(var(--u) * -40)) scale(.8);
 }
-#toast::before { left: 6%; top: 8%; width: 30%; height: 16%; transform: none; }
-#toast .k { position: relative; z-index: 4; flex: none; font: 900 calc(var(--u) * 10.5) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #9B5DE5; border-radius: 999px; padding: calc(var(--u) * 4) calc(var(--u) * 8); }
-#toast .m { position: relative; z-index: 4; font: 800 calc(var(--u) * 13) / 1.2 system-ui, sans-serif; text-align: left; }
+#toast .k { position: relative; z-index: 4; flex: none; font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #9B5DE5; border: calc(var(--u) * 2) solid #232136; border-radius: 999px; padding: calc(var(--u) * 4) calc(var(--u) * 8); }
+#toast .m { position: relative; z-index: 4; font: 800 calc(var(--u) * 11) / 1.2 system-ui, sans-serif; text-align: left; }
+/* Con Estación, Abismo Infinito, Códice o Perfil abiertos el aviso se oculta (y los nuevos esperan en cola, hud.js) */
+body:has(#ab-station:not(.hidden)) #toast, body:has(#ab-prep:not(.hidden)) #toast, body:has(#codex:not(.hidden)) #toast, body:has(#profile:not(.hidden)) #toast { visibility: hidden; }
 #toast.show { animation: toastInOut var(--dur, 3.5s) var(--elastic) forwards; }
 @keyframes toastInOut {
   0% { opacity: 0; transform: translateY(calc(var(--u) * -40)) scale(.8); }

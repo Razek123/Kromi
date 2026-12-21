@@ -95,22 +95,23 @@ export function showAbyssPrep(o) {
   const render = () => {
     const S = save.abyssSuspend;
     const mul = 1 + pacts.reduce((a, p) => a + PACTS[p].score, 0);
-    r.innerHTML = `<div class="ab-panel candy">
-      <div class="ab-head"><div class="ttl toon-text">ABISMO INFINITO</div><span class="ab-sub">Récord: oleada ${save.abyssBest}</span>
-        <span class="ab-bal echo">${echoIcon()}<b>${save.abyssEchoes}</b><small>Ecos del Abismo</small></span>
-        <button class="x candy" type="button" data-close aria-label="Cerrar">${svgIcon('close')}</button></div>
-      <div class="ab-cols">
+    r.innerHTML = `<div class="ab-panel hub-panel">
+      <div class="hub-head"><div class="ttl toon-text">ABISMO INFINITO</div><span class="hub-rec">Récord: Oleada ${save.abyssBest}</span>
+        ${S ? `<span class="hub-saved">INCURSIÓN GUARDADA · OL. ${S.wave + 1}</span>` : ''}<span class="hub-gap"></span>
+        <span class="st-bal echo">${echoIcon()}<b>${save.abyssEchoes}</b><small>Ecos del Abismo</small></span>
+        <button class="hub-x" type="button" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg></button></div>
+      <div class="ab-cols hub-cols">
         <div class="ab-col">
-          ${S ? `<button type="button" class="ab-big resume candy" data-resume><span class="ic">${svgIcon('door')}</span><span class="tx"><b>CONTINUAR INCURSIÓN (OLEADA ${S.wave + 1})</b><small>Puntaje guardado ${S.score | 0} · ${S.pacts?.length || 0} pacto(s)</small></span></button>` : ''}
-          <div class="ab-k">${svgIcon('skull')} PACTOS DE RIESGO <small>elige 0–3 · ×${mul.toFixed(2)} Ranking${pacts.length ? ' · +30 % Ecos' : ''}</small></div>
-          ${PACT_IDS.map((id) => { const P = PACTS[id], on = pacts.includes(id); return `<button type="button" class="ab-item candy pact ${on ? 'on' : ''}" data-pact="${id}"><span class="ic">${svgIcon(P.icon)}</span><span class="tx"><b>${P.name}</b><small>${P.txt}</small></span><span class="pr">+${Math.round(P.score * 100)}%</span></button>`; }).join('')}
-          <button type="button" class="ab-big start candy" data-start><span class="ic">${svgIcon('swords')}</span><span class="tx"><b>${S ? 'NUEVA INCURSIÓN' : 'COMENZAR'}</b><small>${S ? 'Descarta la incursión guardada' : 'Ciclos de 20 oleadas · Estación tras cada jefe'}</small></span></button>
+          ${S ? `<button type="button" class="hub-card resume" data-resume><span class="pic">${prop('waystone', 'door')}</span><span class="tx"><b>CONTINUAR INCURSIÓN (OLEADA ${S.wave + 1})</b><small>Puntaje guardado ${S.score | 0} · ${S.pacts?.length || 0} pacto(s)</small></span></button>` : ''}
+          <div class="hub-k">PACTOS DE RIESGO <small>0–3 · ×${mul.toFixed(2)} Ranking${pacts.length ? ' · +30 % Ecos' : ''}</small></div>
+          ${PACT_IDS.map((id) => { const P = PACTS[id], on = pacts.includes(id); return `<button type="button" class="hub-card pact ${on ? 'on' : ''}" data-pact="${id}"><span class="pic">${prop('pact_' + id, P.icon)}</span><span class="tx"><b>${P.name}</b><small>${P.txt}</small></span><span class="hub-badge">+${Math.round(P.score * 100)}%</span></button>`; }).join('')}
+          <button type="button" class="hub-card start" data-start><span class="pic">${prop('newRun', 'swords')}</span><span class="tx"><b>${S ? 'NUEVA INCURSIÓN' : 'COMENZAR INCURSIÓN'}</b><small>${S ? 'Descarta la incursión guardada' : 'Ciclos de 20 oleadas · Estación tras cada jefe'}</small></span></button>
         </div>
         <div class="ab-col">
-          <div class="ab-tabs"><button type="button" class="${prepTab === 'bless' ? 'on' : ''}" data-tab="bless">BENDICIONES ${save.abyssBless.length}/${MAX_BLESS}</button><button type="button" class="${prepTab === 'altar' ? 'on' : ''}" data-tab="altar">ALTAR DEL ABISMO</button></div>
+          <div class="hub-seg"><button type="button" class="${prepTab === 'bless' ? 'on' : ''}" data-tab="bless">BENDICIONES ${save.abyssBless.length}/${MAX_BLESS}</button><button type="button" class="${prepTab === 'altar' ? 'on' : ''}" data-tab="altar">ALTAR DEL ABISMO</button></div>
           <div class="ab-list">
-          ${prepTab === 'bless' ? Object.entries(ECHO_BLESS).map(([id, B]) => { const on = save.abyssBless.includes(id); return `<button type="button" class="ab-item candy ${on ? 'on' : ''}" data-bless="${id}"><span class="ic">${svgIcon(B.icon)}</span><span class="tx"><b>${B.name}</b><small>${B.txt}</small></span><span class="pr">${on ? svgIcon('check') : `${echoIcon()}${B.cost}`}</span></button>`; }).join('') + '<small class="ab-note">Una sola incursión · se consumen al entrar.</small>'
-          : ECHO_UP_IDS.map((id) => { const U = ECHO_UP[id], l = echoLevel(id), c = echoCost(id); return `<button type="button" class="ab-item candy ${c === null ? 'max' : save.abyssEchoes >= c ? '' : 'off'}" data-up="${id}"><span class="ic">${svgIcon('up')}</span><span class="tx"><b>${U.name} <i>Nv ${l}/${U.max}</i></b><small>${c === null ? U.fx(l) : '→ ' + U.fx(l + 1)}</small></span><span class="pr">${c === null ? 'MÁX' : `${echoIcon()}${c}`}</span></button>`; }).join('') + '<small class="ab-note">Mejoras permanentes: solo valen dentro del Abismo.</small>'}
+          ${prepTab === 'bless' ? Object.entries(ECHO_BLESS).map(([id, B]) => { const on = save.abyssBless.includes(id); return `<button type="button" class="hub-card bless ${on ? 'on' : ''}" data-bless="${id}"><span class="pic ico">${svgIcon(B.icon)}</span><span class="tx"><b>${B.name}</b><small>${B.txt}</small></span><span class="hub-cost ${on ? 'ok' : ''}">${on ? svgIcon('check') : `${echoIcon()}<b>${B.cost}</b>`}</span></button>`; }).join('') + '<small class="hub-note">Una sola incursión · se consumen al entrar.</small>'
+          : ECHO_UP_IDS.map((id) => { const U = ECHO_UP[id], l = echoLevel(id), c = echoCost(id); return `<button type="button" class="hub-card altar ${c === null ? 'max' : save.abyssEchoes >= c ? '' : 'off'}" data-up="${id}"><span class="pic">${prop('altar_' + id, 'up')}</span><span class="tx"><b>${U.name} <i>Nv ${l}/${U.max}</i></b><small>${c === null ? U.fx(l) : '→ ' + U.fx(l + 1)}</small></span><span class="hub-cost">${c === null ? '<b>MÁX</b>' : `${echoIcon()}<b>${c}</b>`}</span></button>`; }).join('') + '<small class="hub-note">Mejoras permanentes: solo valen dentro del Abismo.</small>'}
           </div>
         </div>
       </div></div>`;

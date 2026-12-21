@@ -22,6 +22,7 @@
 import sharp from 'sharp';
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { RAW, OUT, load, cut, bbox, body, skinFromRects } from './lib/skin-atlas.mjs';
+import { uiCut } from './lib/ui-cut.mjs';
 
 const exists = (f) => access(RAW + f).then(() => true, () => false);
 const checks = [];   // { label, png, w, h } para el damero
@@ -120,6 +121,8 @@ async function espectroEspejismo() {
 const GRID_PROPS = [
   ['ach-props-raw', 3, 2, [['ach_campaign', 'ach_boss', 'ach_alchemy'], ['ach_parry', 'ach_abyss', 'ach_mythic']]],
   ['station-props-raw', 4, 2, [['prop_heal_potion', 'prop_card_slot', 'prop_upgrade_card', 'prop_epic_card'], ['prop_waystone', 'prop_extract_chest', 'prop_descend_portal', 'prop_abyss_echo']]],
+  // Fase 2.6 · Abismo Infinito (Preparación): Pactos de Riesgo, Nueva Incursión y mejoras del Altar
+  ['abyss-hub-props-raw', 4, 2, [['pact_speed', 'pact_boss', 'pact_blood', 'prop_new_run'], ['altar_pouch', 'altar_luck', 'altar_merchant', 'altar_reaction']]],
 ];
 async function gridProps() {
   await mkdir(OUT + 'ui', { recursive: true });
@@ -128,8 +131,8 @@ async function gridProps() {
     if (!file) { console.warn(`  falta ${base}.*: se omiten sus props (el juego usa íconos SVG)`); continue; }
     const sheet = await load(file), cw = sheet.W / C, ch = sheet.H / R;
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-      const k = cut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch));
-      const o = await toWebp(k.buf, k.cw, k.ch, bbox(k, 12), 256, OUT + `ui/${IDS[r][c]}.webp`);
+      const k = uiCut(sheet, Math.round(c * cw), Math.round(r * ch), Math.round((c + 1) * cw), Math.round((r + 1) * ch));   // sin halo (Fase 2.6)
+      const o = await toWebp(k.buf, k.cw, k.ch, bbox(k, 20), 256, OUT + `ui/${IDS[r][c]}.webp`);
       checks.push({ label: IDS[r][c], png: o.webp, w: o.w, h: o.h });
       console.log(`  ui/${IDS[r][c]}.webp  ${o.w}×${o.h}`);
     }
@@ -168,7 +171,8 @@ for (const c of pngs) {
   place.push({ c, left: x, top: y }); x += c.w + GAPX; rowH = Math.max(rowH, c.h);
 }
 const DW = ROWW, DH = y + rowH + LBL + 30, chk = Buffer.alloc(DW * DH * 4);
-for (let yy = 0; yy < DH; yy++) for (let xx = 0; xx < DW; xx++) { const v = ((xx >> 4) + (yy >> 4)) % 2 ? 196 : 240, i = (yy * DW + xx) * 4; chk[i] = v; chk[i + 1] = v; chk[i + 2] = v + 8; chk[i + 3] = 255; }
-const labels = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${DW}" height="${DH}">${place.map((p) => `<text x="${p.left}" y="${p.top + p.c.h + 20}" font-family="sans-serif" font-size="16" font-weight="700" fill="#232136">${p.c.label}</text>`).join('')}</svg>`);
+// Fondo sólido oscuro #1b182c (Fase 2.6): cualquier halo blanco salta a la vista
+for (let i = 0; i < DW * DH * 4; i += 4) { chk[i] = 0x1b; chk[i + 1] = 0x18; chk[i + 2] = 0x2c; chk[i + 3] = 255; }
+const labels = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${DW}" height="${DH}">${place.map((p) => `<text x="${p.left}" y="${p.top + p.c.h + 20}" font-family="sans-serif" font-size="16" font-weight="700" fill="#CFC6F2">${p.c.label}</text>`).join('')}</svg>`);
 await sharp(chk, { raw: { width: DW, height: DH, channels: 4 } }).composite([...place.map((p) => ({ input: p.c.png, left: p.left, top: p.top })), { input: labels }]).png().toFile(RAW + 'debug-v1-check.png');
 console.log('verificación: raw-assets/debug-v1-check.png');
