@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 
-const SKIP = /(^|\/)(sw\.js|\.DS_Store|_headers|_redirects|vercel\.json)$|\.map$/;
+// admin*: el Panel Maestro nunca se descarga en los equipos de los jugadores
+const SKIP = /(^|\/)(admin[^/]*|sw\.js|\.DS_Store|_headers|_redirects|vercel\.json)$|\.map$/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

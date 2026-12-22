@@ -9,7 +9,8 @@ rules_version = '2';
 //   founder_rewards/{uid}        recompensas de la Beta Cerrada (inmutables)
 //   founder_rewards/{handle}     Bóveda de Fundadores (clave = @usuario en minúsculas)
 //   player_progress/{uid}        progreso de la Beta (se reinicia en la v1.0)
-//   beta_feedback/{id}           opiniones y bugs (cada uno crea y lee solo los suyos)
+//   beta_feedback/{id}           opiniones y bugs (cada uno crea y lee solo los suyos; el estudio cambia su estado)
+//   player_gifts/{uid}/pending/{giftId}  regalos de ARKADEN (los crea el estudio; el dueño solo los reclama)
 // El onboarding escribe usernames + beta_testers + founder_rewards en UNA transacción: cada regla
 // comprueba con getAfter() que las otras dos escrituras llegan juntas y con los mismos datos.
 service cloud.firestore {
@@ -19,7 +20,7 @@ service cloud.firestore {
     // authed(): cualquier sesión (también cuentas nuevas aún sin verificar) · signedIn(): correo verificado
     function authed() { return request.auth != null; }
     function isOwner(uid) { return authed() && request.auth.uid == uid; }
-    // isAdmin(): cuenta del estudio; solo LEE los datos del panel de la Beta (tools/panel-beta)
+    // isAdmin(): cuenta del estudio; lee los datos del Panel Maestro (/admin), crea regalos y cambia el estado del feedback
     function isAdmin() { return signedIn() && request.auth.uid == 'R1jYBiiCtlSfNetMT9rMkDmsd9N2'; }
     function usersPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function signedIn() {
@@ -226,7 +227,44 @@ service cloud.firestore {
         && request.resource.data.timestamp == request.time;
       // cada jugador lee solo sus propios reportes (consultas con where('uid', '==', miUid))
       allow get, list: if authed() && resource.data.uid == request.auth.uid;
-      allow update, delete: if false;
+      // Panel Maestro: el estudio solo cambia el estado de seguimiento, nunca lo que escribió el jugador
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'estadoAt', 'estadoBy'])
+        && request.resource.data.estado in ['nuevo', 'revision', 'resuelto']
+        && request.resource.data.estadoAt == request.time
+        && request.resource.data.estadoBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // ---------- LiveOps · Regalos de ARKADEN ----------
+    match /player_gifts/{uid}/pending/{giftId} {
+      function amountOk(k, top) { return request.resource.data[k] is int && request.resource.data[k] >= 0 && request.resource.data[k] <= top; }
+      allow get, list: if isAdmin() || isOwner(uid);
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'gems', 'essence', 'echoes', 'vip', 'skin', 'message', 'sentBy', 'createdAt', 'claimed'])
+        && request.resource.data.keys().hasAll(['uid', 'username', 'gems', 'essence', 'echoes', 'vip', 'skin', 'message', 'sentBy', 'createdAt', 'claimed'])
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string && request.resource.data.username.size() <= 16
+        && amountOk('gems', 5000) && amountOk('essence', 100000) && amountOk('echoes', 10000)
+        && request.resource.data.vip is bool
+        && request.resource.data.skin is string && request.resource.data.skin.size() <= 32
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 3 && request.resource.data.message.size() <= 200
+        && request.resource.data.sentBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.claimed == false;
+      // El dueño lo reclama UNA sola vez y no puede tocar nada más
+      allow update: if isOwner(uid)
+        && resource.data.claimed == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed', 'claimedAt', 'claimNonce'])
+        && request.resource.data.claimed == true
+        && request.resource.data.claimedAt == request.time
+        && request.resource.data.claimNonce is string && request.resource.data.claimNonce.size() <= 40;
+      allow delete: if false;
+    }
+    // Historial del Panel Maestro: consulta de grupo sobre todos los regalos
+    match /{path=**}/pending/{giftId} {
+      allow get, list: if isAdmin();
     }
   }
 }

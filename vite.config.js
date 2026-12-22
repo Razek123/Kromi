@@ -25,6 +25,7 @@ export default defineConfig(({ command, mode }) => ({
         jugar: resolve(__dirname, 'jugar.html'),         // El juego (/jugar)
         privacidad: resolve(__dirname, 'privacidad.html'),
         terminos: resolve(__dirname, 'terminos.html'),
+        admin: resolve(__dirname, 'admin.html'),         // Panel Maestro (/admin): datos protegidos por isAdmin()
       },
     },
   },

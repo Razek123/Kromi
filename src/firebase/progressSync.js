@@ -9,11 +9,14 @@ import { publicProfile } from '../profile.js';
 import { achSnapshot } from '../achievements.js';
 import { suspendSnapshot } from '../abyssSave.js';
 import { purchasesSnapshot, mergeCloudPurchases } from '../billing.js';
+import { telemetrySnapshot, mergeCloudTelemetry, telemetrySynced } from '../telemetry.js';
+import { platformName } from '../platform.js';
 
 const MIN_GAP = 90000;
 let lastAt = 0, busy = false, pulled = false;
 
 export function progressSnapshot() {
+  const T = telemetrySnapshot();   // LiveOps: tiempo de juego, días activos y recibos (telemetry.js)
   return {
     pradera: { grietas: [...save.purified], fragmentos: save.fragments.length, tintero: !!save.boss },
     jardin: { reina: !!save.reina, probar: !!save.tryW2 },
@@ -37,7 +40,9 @@ export function progressSnapshot() {
     pesadilla: { ...save.nightmare },
     logros: achSnapshot(),
     // v1.0 FASE 3: VIP Sin Anuncios y compras no consumibles (se suman en cualquier equipo de la cuenta)
-    compras: purchasesSnapshot(),
+    compras: { ...purchasesSnapshot(), ...(T && { ordenes: T.ordenes, vipRegalo: T.vipRegalo }) },
+    ...(T && { playTimeSec: T.playTimeSec, actividad: T.actividad }),
+    plataforma: platformName,
     // Beta · Perfil de Pintor: espejo compacto (el documento completo va a users/{uid}/publicProfile/card)
     perfil: (({ title, banner, level, rank, founder, skin, trail }) => ({ titulo: title, estandarte: banner, nivel: level, rango: rank.n, fundador: founder, aspecto: skin, estela: trail }))(publicProfile()),
     clientVersion: APP_VERSION,
@@ -60,9 +65,11 @@ export async function queueProgressSync(force = false) {
     if (!pulled) {
       pulled = true;
       const cloud = await api.loadPlayerProgress?.().catch(() => null);
+      mergeCloudTelemetry(cloud);
       if (mergeCloudPurchases(cloud?.compras)) onPurchasesPulled?.();
     }
-    await api.savePlayerProgress(progressSnapshot());
+    const snap = progressSnapshot();
+    if (await api.savePlayerProgress(snap)) telemetrySynced(snap.playTimeSec);
     await api.savePublicProfile(publicProfile());
   } catch { /* sin red: se reintenta en la próxima visita */ }
   busy = false;
