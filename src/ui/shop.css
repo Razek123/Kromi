@@ -23,7 +23,9 @@
 #gemshop .gs-x svg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
 #gemshop .gs-x:active { transform: scale(.9); }
 
-#gemshop .gs-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 4); touch-action: pan-y; }
+#gemshop .gs-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: calc(var(--u) * 8); padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 6); }
+#gemshop .gs-scroll > * { flex: none; }
+#gemshop .gs-scroll button { touch-action: pan-y; }
 #gemshop .gs-k { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; color: #FF8FA8; letter-spacing: .08em; padding-top: calc(var(--u) * 4); }
 #gemshop .gs-k small { font-weight: 800; color: #9E95C4; letter-spacing: 0; }
 #gemshop .gs-k i { flex: 1; height: calc(var(--u) * 2); background: #3C355C; border-radius: 9px; }
@@ -57,15 +59,15 @@
 #gemshop .gs-tag.gold { background: #C98A1E; }
 
 /* Botones mate (bisel inferior, sin brillo) */
-#gemshop .gs-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4); min-width: calc(var(--u) * 76); border: calc(var(--u) * 2.5) solid #232136; border-radius: 999px; background: #7B5CFF; color: #fff; font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; letter-spacing: .03em; padding: calc(var(--u) * 6) calc(var(--u) * 10); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; white-space: nowrap; }
+#gemshop .gs-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4); min-width: calc(var(--u) * 72); max-width: 100%; box-sizing: border-box; border: calc(var(--u) * 2.5) solid #232136; border-radius: calc(var(--u) * 11); background: #7B5CFF; color: #fff; font: 900 calc(var(--u) * 10) / 1 system-ui, sans-serif; letter-spacing: .04em; padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 7); box-shadow: inset 0 calc(var(--u) * -3) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 4) 0 #232136; white-space: nowrap; -webkit-text-stroke: calc(var(--u) * 2.4) #232136; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * 1.5) 0 #232136; transition: transform .06s, box-shadow .06s; }
 #gemshop .gs-btn svg { width: calc(var(--u) * 12); height: calc(var(--u) * 12); flex: none; }
-#gemshop .gs-btn.green { background: #57D9A3; color: #232136; }
-#gemshop .gs-btn.gold { background: #FFD23F; color: #232136; }
-#gemshop .gs-btn.ghost { background: #2A2442; color: #CFC6F2; border-color: #3C355C; }
+#gemshop .gs-btn.green { background: #3FCB8C; }
+#gemshop .gs-btn.gold { background: #F5B921; }
+#gemshop .gs-btn.ghost { background: #2A2442; color: #CFC6F2; }
 #gemshop .gs-pack .gs-btn { width: 100%; }
-#gemshop .gs-btn:active { transform: translateY(calc(var(--u) * 2)); box-shadow: 0 calc(var(--u) * 1) 0 #0E0C18; }
-#gemshop .gs-btn:disabled { background: #3A3554; color: #B9B0DA; box-shadow: none; }
-#gemshop .gs-btn.own { background: #1F3B33; color: #7FE3D1; border-color: #2E6B61; }
+#gemshop .gs-btn:active { transform: translateY(calc(var(--u) * 3)); box-shadow: inset 0 calc(var(--u) * -2) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 1) 0 #232136; }
+#gemshop .gs-btn:disabled { background: #3A3554; color: #B9B0DA; -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 calc(var(--u) * 2) 0 #232136; transform: none; }
+#gemshop .gs-btn.own { background: #1F3B33; color: #7FE3D1; -webkit-text-stroke: 0; text-shadow: none; }
 #gemshop .gs-btn.own svg path { stroke: #7FE3D1; }
 #gemshop.no-pay [data-buy]:not(.own) { display: none; }
 #gemshop .gs-note { display: flex; align-items: center; gap: calc(var(--u) * 6); font: 700 calc(var(--u) * 8.5) / 1.3 system-ui, sans-serif; color: #9E95C4; background: #211D33; border: calc(var(--u) * 1.5) dashed #3C355C; border-radius: calc(var(--u) * 10); padding: calc(var(--u) * 5) calc(var(--u) * 10); }
@@ -105,3 +107,6 @@
 #gemshop .gc-d b { color: #fff; }
 #gemshop .two { display: flex; gap: calc(var(--u) * 8); }
 #gemshop .two .gs-btn { flex: 1; font-size: calc(var(--u) * 11); padding: calc(var(--u) * 8) 0; }
+/* Pulido pro: el botón de las tarjetas superiores (Cofre Diario / VIP) nunca aprieta el texto: máx. 44 % y hasta 2 líneas */
+#gemshop .gs-card .gs-btn { min-width: calc(var(--u) * 64); max-width: 44%; white-space: normal; text-align: center; line-height: 1.12; }
+#gemshop .gs-card .gs-btn span { min-width: 0; }

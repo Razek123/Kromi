@@ -135,7 +135,7 @@
 #logro-toast .r { font: 700 calc(var(--u) * 8.5) / 1.1 system-ui, sans-serif; color: #B9B0DA; }
 
 /* ---------- FASE 2.5 · Códice › LOGROS: barra lateral (contador, filtros, RECLAMAR TODO) + emblemas reales ---------- */
-#codex .body .ach-wrap { grid-column: 1 / -1; display: grid; grid-template-columns: calc(var(--u) * 150) 1fr; gap: calc(var(--u) * 12); align-items: start; }
+#codex .body .ach-wrap { grid-column: 1 / -1; display: grid; grid-template-columns: calc(var(--u) * 150) minmax(0, 1fr); box-sizing: border-box; max-width: 100%; min-width: 0; gap: calc(var(--u) * 12); align-items: start; }
 .ach-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 9); background: #1F1C33; color: #fff; border: calc(var(--u) * 3) solid #232136; border-radius: calc(var(--u) * 16); padding: calc(var(--u) * 10); box-shadow: 0 calc(var(--u) * 4) 0 #232136; }
 .ach-total small { display: block; font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; letter-spacing: .14em; color: #FFD23F; }
 .ach-total b { display: block; font: 900 calc(var(--u) * 30) / 1.05 system-ui, sans-serif; margin-top: calc(var(--u) * 3); }
@@ -145,12 +145,12 @@
 .ach-filters { display: flex; flex-direction: column; gap: calc(var(--u) * 5); }
 .ach-f { text-align: left; border: calc(var(--u) * 2.5) solid #232136; border-radius: calc(var(--u) * 10); background: #2A2541; color: #CFC6F2; font: 800 calc(var(--u) * 10.5) / 1 system-ui, sans-serif; padding: calc(var(--u) * 6) calc(var(--u) * 10); }
 .ach-f.on { background: #9B5DE5; color: #fff; }
-.ach-all { border: calc(var(--u) * 3) solid #232136; border-radius: calc(var(--u) * 12); background: #57D9A3; color: #232136; font: 900 calc(var(--u) * 10.5) / 1.1 system-ui, sans-serif; padding: calc(var(--u) * 8) calc(var(--u) * 6); box-shadow: 0 calc(var(--u) * 4) 0 #0E0C18; }
-.ach-all:active { transform: translateY(calc(var(--u) * 3)); box-shadow: 0 calc(var(--u) * 1) 0 #0E0C18; }
-.ach-all.off { background: #4A4562; color: #9E95C4; box-shadow: none; }
-.ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); }
+.ach-all { border-radius: calc(var(--u) * 11); background: #3FCB8C; font: 900 calc(var(--u) * 10.5) / 1.1 system-ui, sans-serif; letter-spacing: .04em; padding: calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 9); border: calc(var(--u) * 2.5) solid #232136; color: #fff; font-weight: 900; -webkit-text-stroke: calc(var(--u) * 2.4) #232136; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * 1.5) 0 #232136; box-shadow: inset 0 calc(var(--u) * -3) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 4) 0 #232136; transition: transform .06s, box-shadow .06s; }
+.ach-all:active { transform: translateY(calc(var(--u) * 3)); box-shadow: inset 0 calc(var(--u) * -2) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 1) 0 #232136; }
+.ach-all.off { background: #3A3554; color: #9E95C4; -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 calc(var(--u) * 2) 0 #232136; transform: none; }
+.ach-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; max-width: 100%; box-sizing: border-box; padding-bottom: calc(var(--u) * 4); gap: calc(var(--u) * 8); }
 .ach-empty { grid-column: 1 / -1; font: 800 calc(var(--u) * 11) / 1.3 system-ui, sans-serif; color: #4A4562; padding: calc(var(--u) * 10); }
-.ach { display: flex; align-items: center; gap: calc(var(--u) * 8); border-radius: calc(var(--u) * 14); background: #2A2541; color: #fff; padding: calc(var(--u) * 6) calc(var(--u) * 9) calc(var(--u) * 6) calc(var(--u) * 6); border: calc(var(--u) * 3) solid #232136; box-shadow: 0 calc(var(--u) * 4) 0 #232136; }
+.ach { box-sizing: border-box; min-width: 0; max-width: 100%; overflow: hidden; display: flex; align-items: center; gap: calc(var(--u) * 8); border-radius: calc(var(--u) * 14); background: #2A2541; color: #fff; padding: calc(var(--u) * 6) calc(var(--u) * 9) calc(var(--u) * 6) calc(var(--u) * 6); border: calc(var(--u) * 3) solid #232136; box-shadow: 0 calc(var(--u) * 4) 0 #232136; }
 .ach.got { box-shadow: 0 calc(var(--u) * 4) 0 #232136, inset 0 0 0 calc(var(--u) * 2) #C9A13B; }
 .ach.pend { background: #36314F; }
 .ach.done { background: #22302F; }
@@ -168,9 +168,9 @@
 .ach .bar i { display: block; height: 100%; border-radius: 999px; background: #FFD23F; }
 .ach.done .bar i { background: #57D9A3; }
 .ach .prog em { flex: none; font: 900 calc(var(--u) * 8.5) / 1 system-ui, sans-serif; font-style: normal; color: #CFC6F2; }
-.ach .claim { flex: none; border: calc(var(--u) * 2.5) solid #232136; border-radius: 999px; background: #57D9A3; color: #232136; font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; padding: calc(var(--u) * 6) calc(var(--u) * 9); box-shadow: 0 calc(var(--u) * 3) 0 #0E0C18; }
-.ach .claim:active { transform: translateY(calc(var(--u) * 2)); box-shadow: none; }
-.ach .claim:disabled { background: #4A4562; color: #9E95C4; box-shadow: none; }
+.ach .claim { flex: none; border-radius: calc(var(--u) * 10); background: #3FCB8C; font: 900 calc(var(--u) * 9.5) / 1 system-ui, sans-serif; letter-spacing: .04em; padding: calc(var(--u) * 6) calc(var(--u) * 9) calc(var(--u) * 7); border: calc(var(--u) * 2.5) solid #232136; color: #fff; font-weight: 900; -webkit-text-stroke: calc(var(--u) * 2.4) #232136; paint-order: stroke fill; text-shadow: 0 calc(var(--u) * 1.5) 0 #232136; box-shadow: inset 0 calc(var(--u) * -3) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 4) 0 #232136; transition: transform .06s, box-shadow .06s; }
+.ach .claim:active { transform: translateY(calc(var(--u) * 3)); box-shadow: inset 0 calc(var(--u) * -2) 0 rgba(14, 12, 24, .22), 0 calc(var(--u) * 1) 0 #232136; }
+.ach .claim:disabled { background: #3A3554; color: #9E95C4; -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 calc(var(--u) * 2) 0 #232136; transform: none; }
 .ach .ok { flex: none; width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; display: grid; place-items: center; background: #57D9A3; border: calc(var(--u) * 2.5) solid #232136; color: #232136; }
 .ach .ok svg { width: 60%; height: 60%; }
 /* Barra lateral compacta: cabe entera en alto 390 (filtros en 2 columnas) */

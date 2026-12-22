@@ -6,7 +6,7 @@
 import { save, writeSave } from './storage.js';
 import { beta, betaReady, MOCK } from './firebase/betaShared.js';
 import { LOCAL_DEV } from './firebase/localDev.js';
-import { PROP_IMG, imgOr, aspectSrc } from './assets.js';
+import { PROP_IMG, imgOr, aspectSrc, spriteUrl } from './assets.js';
 import { svgIcon } from './ui/icons.js';
 import { sfxTap } from './audio.js';
 import { isFounder } from './founders.js';
@@ -73,7 +73,7 @@ function build() {
   root.id = 'lboard';
   root.className = 'lb-modal hidden';
   root.innerHTML = `<div class="panel candy"><div class="head"><span class="lbt">${imgOr(PROP_IMG.trophy, svgIcon('trophy'))}</span>
-    <div class="ttl toon-text">RANKING DEL ABISMO</div><small class="wk"></small><button class="x candy" type="button" aria-label="Cerrar">${svgIcon('close')}</button></div>
+    <div class="ttl toon-text">RANKING DEL ABISMO</div><small class="wk"></small><button class="x candy" type="button" aria-label="Cerrar">${X_SVG}</button></div>
     <div class="body scroll"></div><div class="mine"></div></div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -86,29 +86,46 @@ function build() {
 }
 // Insignias de la fila: las fijadas en el Perfil; filas antiguas (sin pinnedBadges) usan founder/challenger
 const rowBadges = (x) => (Array.isArray(x.pinnedBadges) ? x.pinnedBadges : [x.founder && 'fundador', x.challenger && 'retador'].filter(Boolean)).slice(0, 3);
-const thumb = (x) => { const src = x.favoriteSkinId && x.favoriteSkinId !== 'none' ? aspectSrc(x.favoriteSkinId) : ''; return src ? `<img src="${src}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'mint'}))">` : '<i class="mint"></i>'; };
+// Retrato: aspecto favorito o, por defecto, el sprite real de Kromi Clásico (nunca un aro vacío)
+export const CLASSIC_KROMI = () => spriteUrl('kromi-idle.webp');
+const thumb = (x) => { const src = (x.favoriteSkinId && x.favoriteSkinId !== 'none' && aspectSrc(x.favoriteSkinId)) || CLASSIC_KROMI(); return `<img src="${src}" alt="" draggable="false" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='${CLASSIC_KROMI()}'}">`; };
+// Medallas SVG cel-shaded del podio: #1 con corona de oro, #2 plata y #3 bronce con listón
+const MEDAL = [['#FFD23F', '#D99A00', '#FFE98F'], ['#D6DEEB', '#8E99B3', '#F1F4FA'], ['#E08E52', '#A55A28', '#F4B888']];
+export function medalSvg(n) {
+  const [c, d, l] = MEDAL[n - 1];
+  const top = n === 1
+    ? '<path d="M6 13 8 3l5 5 3-7 3 7 5-5 2 10z" fill="#FFD23F" stroke="#232136" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 11h14" stroke="#D99A00" stroke-width="2" stroke-linecap="round"/>'
+    : `<path d="M8 1h7l3 13h-7z" fill="${n === 2 ? '#5B8CFF' : '#E84A5F'}" stroke="#232136" stroke-width="2" stroke-linejoin="round"/><path d="M17 1h7l-3 13h-7z" fill="${n === 2 ? '#3E63C9' : '#B8324A'}" stroke="#232136" stroke-width="2" stroke-linejoin="round"/>`;
+  return `<svg class="medal m${n}" viewBox="0 0 32 38" aria-label="Puesto ${n}">${top}<circle cx="16" cy="25" r="11" fill="${c}" stroke="#232136" stroke-width="2.5"/><circle cx="16" cy="25" r="7.4" fill="${d}"/><path d="M10.4 22.5a6.4 6.4 0 0 1 5.6-4" stroke="${l}" stroke-width="2" fill="none" stroke-linecap="round"/><text x="16" y="29.2" text-anchor="middle" font-size="11" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#232136" stroke-width="2.4" paint-order="stroke">${n}</text></svg>`;
+}
+// Color del Título por rareza: oro (Fundador/Retador), violeta (rangos), cian (logros)
+const titleColor = (t) => (/fundador|retador/i.test(t) ? '#FFD23F' : /aprendiz|alquimista|maestro|leyenda|pintor/i.test(t) || !t ? '#B9A6FF' : '#6FE3F0');
 let rows = [];
-const row = (x, i, mine) => { rows.push({ x, i }); return `<button type="button" class="lrow ${mine ? 'me' : ''} ${i < 3 ? 'p' + (i + 1) : ''}" data-r="${rows.length - 1}"><b class="pos">${i + 1}</b><span class="kt">${thumb(x)}</span>
-  <span class="who"><b class="un">@${esc(x.username)}</b><small class="tt">${esc(x.equippedTitleId || '')}</small><span class="bds">${badgeChips(rowBadges(x))}</span></span>
-  <span class="wv">Oleada <b>${x.wave | 0}</b></span><span class="sc">${(x.score | 0).toLocaleString('es')}</span></button>`; };
+const row = (x, i, mine) => { rows.push({ x, i }); const t = x.equippedTitleId || ''; return `<button type="button" class="lrow ${mine ? 'me' : ''} ${i < 3 ? 'p' + (i + 1) : ''}" data-r="${rows.length - 1}"><span class="pos">${i < 3 ? medalSvg(i + 1) : `<b>${i + 1}</b>`}</span><span class="kt">${thumb(x)}</span>
+  <span class="who"><span class="nm"><b class="un">@${esc(x.username)}</b>${mine ? '<em class="you">TÚ</em>' : ''}</span><small class="tt" style="color:${titleColor(t)}">${esc(t)}</small><span class="bds">${badgeChips(rowBadges(x))}</span></span>
+  <span class="wv"><small>OLEADA</small><b>${x.wave | 0}</b></span><span class="sc"><small>PUNTAJE</small><b>${(x.score | 0).toLocaleString('es')}</b></span></button>`; };
 
 // Tarjeta pública rápida (tocar una fila): solo datos de la propia fila del Ranking
 function quickCard(x, i) {
   const B = BANNERS[x.banner] || BANNERS.mint, skin = costumeById(x.favoriteSkinId);
   const q = document.createElement('div');
   q.className = 'lb-card';
-  q.innerHTML = `<div class="qc" style="--bn:${B.c}"><button class="x candy" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
+  const bd = rowBadges(x), t = x.equippedTitleId || 'Pintor de Cromalia';
+  const slots = [0, 1, 2].map((k) => (bd[k] ? `<span class="slot">${badgeChips([bd[k]])}</span>` : '<span class="slot empty"></span>')).join('');
+  q.innerHTML = `<div class="qc" style="--bn:${B.c}"><button class="x candy" type="button" aria-label="Cerrar">${X_SVG}</button>
+    <div class="qhead"><span class="qrank">${i < 3 ? medalSvg(i + 1) : `<b>#${i + 1}</b>`}</span><span class="qid"><b class="un">@${esc(x.username)}</b><span class="tt" style="color:${titleColor(t)}">${esc(t)}</span></span></div>
     <div class="qb"><span class="qk">${thumb(x)}</span>${x.level ? `<span class="qlv"><small>NV</small><b>${x.level | 0}</b></span>` : ''}</div>
-    <div class="qi"><b class="un">@${esc(x.username)}</b><span class="tt">${esc(x.equippedTitleId || 'Pintor de Cromalia')}</span>
-      <span class="bds">${badgeChips(rowBadges(x)) || '<em>Sin insignias fijadas</em>'}</span>
+    <div class="qi">
       <div class="qs"><span><small>PUESTO</small><b>#${i + 1}</b></span><span><small>OLEADA</small><b>${x.wave | 0}</b></span><span><small>PUNTAJE</small><b>${(x.score | 0).toLocaleString('es')}</b></span></div>
-      <span class="qa">Aspecto: <b>${esc(skin?.name || 'Kromi Clásico')}</b></span></div></div>`;
+      <div class="qv"><small>INSIGNIAS</small><div class="slots">${slots}</div></div>
+      <span class="qa">Aspecto <b>${esc(skin?.name || 'Kromi Clásico')}</b></span></div></div>`;
   const close = () => { q.remove(); };
   q.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === q) close(); });
   q.querySelector('.x').onclick = () => { sfxTap(); close(); };
   root.appendChild(q);
 }
 
+const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>';
 const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 
 export async function openLeaderboard() {

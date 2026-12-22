@@ -9,6 +9,7 @@ import { levelInfo } from '../progress.js';
 import { rankInfo } from '../ranks.js';
 import { beta } from '../firebase/betaShared.js';
 import { aspectSrc, spriteUrl, imgOr } from '../assets.js';
+const CLASSIC = () => spriteUrl('kromi-idle.webp');
 import { costumeById, trailById } from '../customization.js';
 import { BOSS_DROPS } from '../data/bossDrops.js';
 import { BANNERS, BADGES, MAX_BADGES, publicProfile, profileTitles, earnedBadges, toggleBadge } from '../profile.js';
@@ -20,15 +21,16 @@ import { sfxTap } from '../audio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // v1.0 · chips de insignia (los usa también el Ranking)
-export const badgeChips = (list) => (list || []).filter((k) => BADGES[k]).map((k) => `<i class="bdg b-${k}" style="--bc:${BADGES[k].c}">${svgIcon(BADGES[k].icon)}${BADGES[k].name}</i>`).join('');
+// Placa metálica compacta (escudo) con degradado por rareza: el color base viene de BADGES[k].c
+export const badgeChips = (list) => (list || []).filter((k) => BADGES[k]).map((k) => `<i class="bdg b-${k}" style="--bc:${BADGES[k].c}"><span class="bi">${svgIcon(BADGES[k].icon)}</span><span class="bn">${BADGES[k].name}</span></i>`).join('');
 const stars = (n) => '★'.repeat(Math.min(3, n)) + (n > 3 ? '+' : '') || '—';
 
 // Tarjeta pública: solo usa los campos de publicProfile() (sirve igual para otro jugador del Ranking)
 export function renderProfileCard(p) {
   const B = BANNERS[p.banner] || BANNERS.mint;
   const R = rankInfo(p.rank?.pts || 0);
-  const skin = p.skin && p.skin !== 'none' ? aspectSrc(p.skin) : '';
-  const pic = skin ? `<img src="${skin}" alt="" draggable="false">` : '<i class="pf-mint"></i>';
+  const skin = (p.skin && p.skin !== 'none' && aspectSrc(p.skin)) || CLASSIC();
+  const pic = `<img src="${skin}" alt="" draggable="false" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='${CLASSIC()}'}">`;
   return `<div class="pf-card" style="--bn:${B.c}">
     <div class="pf-banner"><span class="pf-por">${pic}</span><span class="pf-lv"><small>NV</small><b>${p.level | 0}</b></span></div>
     <div class="pf-id">
@@ -90,7 +92,7 @@ export function openProfile(o = {}) {
         <div class="pf-left">
           ${renderProfileCard(p)}
           <div class="pf-pick"><small>TÍTULO</small><div class="pf-titles">${titles.map((t) => `<button type="button" class="pf-chip ${t === p.title ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
-          ${earned.length ? `<div class="pf-pick"><small>INSIGNIAS DEL RANKING · hasta ${MAX_BADGES}</small><div class="pf-titles">${earned.map((k) => `<button type="button" class="pf-chip bd ${p.badges.includes(k) ? 'on' : ''}" data-bd="${k}">${svgIcon(BADGES[k].icon)}${BADGES[k].name}</button>`).join('')}</div></div>` : ''}
+          ${earned.length ? `<div class="pf-pick"><small>INSIGNIAS DEL RANKING · hasta ${MAX_BADGES}</small><div class="pf-titles">${earned.map((k) => `<button type="button" class="pf-chip bd ${p.badges.includes(k) ? 'on' : ''}" data-bd="${k}">${badgeChips([k])}</button>`).join('')}</div></div>` : ''}
           <div class="pf-pick"><small>ESTANDARTE</small><div class="pf-banners">${Object.entries(BANNERS).map(([k, B]) => `<button type="button" class="pf-sw ${k === p.banner ? 'on' : ''}" data-b="${k}" style="--c:${B.c}" aria-label="${B.name}"></button>`).join('')}</div></div>
         </div>
         <div class="pf-right">

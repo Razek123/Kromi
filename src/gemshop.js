@@ -69,7 +69,7 @@ function build() {
         <span class="gs-bal">${GEM_ICON()}<b>0</b></span>
         <button class="gs-x" type="button" aria-label="Cerrar">${X_SVG}</button>
       </div>
-      <div class="gs-scroll">
+      <div class="gs-scroll scroll">
         <div class="gs-top">
           <div class="gs-card daily">
             <span class="pic">${propImg('daily', 'trophy')}</span>

@@ -157,7 +157,6 @@ function build() {
       <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
       <div class="ess candy">${ESS_IMG}<b>0</b></div>
       <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, svgIcon('gem'))}<b>0</b><i class="plus">+</i></button>
-      <button class="fbk candy" type="button" aria-label="Reportar Bug / Opinión">${svgIcon('bug')}</button>
       <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
     </div>
     <nav class="lb-nav lb-side">
@@ -275,7 +274,6 @@ function build() {
   root.querySelector('.gear').onclick = () => { sfxTap(); openSettings(); };
   // Beta · Perfil de Pintor: @usuario, Bóveda de Fundadores y vinculación viven ahí (el pedestal queda libre)
   root.querySelector('.lv').onclick = () => { sfxTap(); openProfile({ onClose: refreshLobby }); };
-  root.querySelector('.fbk').onclick = () => { sfxTap(); openFeedback({ contexto: 'Otro' }); };
   root.querySelector('.streak').onclick = () => {
     sfxTap();
     const n = save.streak.count;
@@ -727,7 +725,7 @@ function buildSettings() {
   set.id = 'settings';
   set.className = 'lb-modal hidden';
   set.innerHTML = `
-    <div class="panel candy">
+    <div class="panel candy scroll">
       <div class="head"><div class="ttl toon-text">AJUSTES</div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="set-col set-l">
         <div class="set-h">SONIDO Y CONTROLES</div>
@@ -735,6 +733,8 @@ function buildSettings() {
         <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
         <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
         <div class="tog pad mvrow candy" data-k="pad"><span class="l">Control de movimiento</span>${moveSegHtml()}</div>
+        <div class="set-h">COMUNIDAD</div>
+        <button class="set-fbk" type="button"><span class="fi">${svgIcon('bug')}</span><span>REPORTAR BUG / OPINIÓN</span></button>
       </div>
       <div class="set-col set-r">
         <div class="acct beta-acct">
@@ -787,6 +787,8 @@ function buildSettings() {
   bindMoveSeg(set.querySelector('[data-k="pad"]'), () => sfxTap());
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
   set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
+  // Reporte de bugs: vive en Ajustes (ya no flota en la barra superior del Santuario)
+  set.querySelector('.set-fbk').onclick = () => { sfxTap(); close(); openFeedback({ contexto: 'Otro' }); };
   // Panel DEV v1.0 (solo Sandbox Local)
   devSlot(set, {
     play: (mode, extra) => {

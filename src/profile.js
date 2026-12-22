@@ -62,13 +62,13 @@ export function profileTitle() {
 // v1.0 · Insignias del Ranking: el jugador fija hasta 3 de las que ya ganó (save.profile.badges)
 export const BADGES = {
   fundador: { name: 'FUNDADOR', c: '#FFB82E', icon: 'medal' },
-  retador: { name: 'RETADOR', c: '#C9A13B', icon: 'trophy' },
+  retador: { name: 'RETADOR', c: '#8E5CFF', icon: 'trophy' },     // morado prisma
   anomalia: { name: 'ANOMALÍA', c: '#B9A6FF', icon: 'star' },
-  arquitecto: { name: 'ARQUITECTO', c: '#29C5F6', icon: 'crown' },
+  arquitecto: { name: 'ARQUITECTO', c: '#3FCB8C', icon: 'crown' },
   domador: { name: 'TINTERO', c: '#5B4BA8', icon: 'medal' },
-  cristalero: { name: 'CRISTAL', c: '#FF6FB5', icon: 'medal' },
+  cristalero: { name: 'CRISTAL', c: '#29C5F6', icon: 'medal' },    // cian
   rompeobsidiana: { name: 'OBSIDIANA', c: '#3B3552', icon: 'medal' },
-  pesadilla: { name: 'PESADILLA', c: '#C0233F', icon: 'crown' },   // corona carmesí (Modo Pesadilla)
+  pesadilla: { name: 'PESADILLA', c: '#D0263F', icon: 'crown' },   // corona carmesí (Modo Pesadilla)
 };
 export const MAX_BADGES = 3;
 export function earnedBadges() {

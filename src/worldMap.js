@@ -104,10 +104,10 @@ function build() {
     </div></div>
     <canvas class="wm-kromi"></canvas>
     <div class="wm-top">
-      <button class="wm-btn home" type="button"><span class="wb-ic">${PORTAL_BACK}</span><b>SANTUARIO</b></button>
+      <button class="wm-btn home" type="button"><span class="wb-pic">${imgOr(PROP_IMG.waystone, PORTAL_BACK)}</span><b>SANTUARIO</b></button>
       <b class="wm-title toon-text">MAPA DE CROMALIA</b>
       <span class="wm-right">${rushButtonHtml('wm-btn')}<button class="wm-btn lbk" type="button" aria-label="Ranking semanal del Abismo">${imgOr(PROP_IMG.trophy, svgIcon('trophy'))}</button>
-      <button class="wm-btn abyss" type="button"><span class="wb-vx">${VORTEX}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button></span>
+      <button class="wm-btn abyss" type="button"><span class="wb-vx wb-pic">${imgOr(PROP_IMG.portal, VORTEX)}</span><span class="wb-t"><b>ABISMO INFINITO</b><small class="wb-rec"></small></span></button></span>
     </div>
     <div class="wm-modal hidden"><div class="wm-card" role="dialog" aria-modal="true">
       <button class="wc-x" type="button" aria-label="Cerrar">${svgIcon('close')}</button>
