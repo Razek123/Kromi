@@ -6,6 +6,7 @@ import { initializeApp, getApps } from 'firebase/app';
 import { initializeAuth, getAuth, indexedDBLocalPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore/lite';
 import { firebaseConfigured } from './betaShared.js';
+import { LOCAL_DEV } from './localDev.js';
 
 export { APP_VERSION, IS_OFFICIAL_LAUNCH, FOUNDER_REWARDS } from './betaShared.js';
 
@@ -26,6 +27,8 @@ let app = null, auth = null, db = null;
 // sobrevive al cierre de la PWA, a recargas y a reinicios del celular hasta que el tester pulse «Salir».
 function init() {
   if (app) return;
+  // Sandbox Local v1.0: el proyecto Firebase de la Beta Cerrada no se toca NUNCA desde aquí
+  if (LOCAL_DEV) throw Object.assign(new Error('Sandbox local v1.0: Firebase desactivado'), { code: 'kromi/local-dev' });
   if (!isFirebaseConfigured()) throw Object.assign(new Error('Firebase sin configurar (.env.local)'), { code: 'kromi/not-configured' });
   app = getApps()[0] || initializeApp(firebaseConfig);
   try { auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }); } catch { auth = getAuth(app); }   // ya inicializado (HMR)

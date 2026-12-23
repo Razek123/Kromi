@@ -1,11 +1,14 @@
-// Máquina de estados de animación frame-by-frame de Kromi (atlas kromi-atlas.webp/json).
+// Máquina de estados de animación frame-by-frame de Kromi (atlas kromi-atlas.webp/json y los 14 aspectos).
 // Prioridad: hurt > rainbow > dash > attack > move > idle.
+// v1.0 · Opción A — de vuelta al ciclo clásico ágil (idle ×3 · move ×3 · dash ×2 · attack · hurt · rainbow):
 //  - hurt:    al recibir daño, 12 FPS, una vez.
-//  - rainbow: durante el Rayo Arcoíris, 12 FPS: entra (1–2), mantiene el frame 3 en bucle mientras dura
-//             el chorro y al terminar cierra con 4–5.
+//  - rainbow: Ulti. Con el atlas de boca limpia (kromi-fluid-atlas → inhale/mouth): inhala 140 ms y mantiene
+//             la boca abierta sin rayo mientras dura el chorro (el rayo es solo el VFX). Sin él, los cuadros
+//             antiguos (entra 1–2, mantiene el 3 y cierra con 4–5).
 //  - dash:    Dash Cromático, 16 FPS, una vez completa.
-//  - attack:  al disparar, 14 FPS; disparos seguidos vuelven al frame de escupir sin reiniciar la carga.
-//  - move:    caminando, 11 FPS (más rápido en Deslizamiento y según la velocidad real).
+//  - attack:  disparo: el cuadro limpio de cachetes inflados (kromi-shoot-puff / columna 8 de las Formas
+//             Míticas) se sostiene PUFF s; cada disparo nuevo lo reinicia (micro-squash en render/kromi.js).
+//  - move:    caminando, 11 FPS escalados con la velocidad real (y Deslizamiento).
 //  - idle:    6 FPS con pausa natural (frame 1 quieto) entre ciclos de parpadeo.
 // Sin asignaciones por frame: cada personaje guarda su propio objeto de estado.
 
@@ -17,35 +20,47 @@ export const ANIM = {
   hurt: { fps: 12, n: 5 },
   rainbow: { fps: 12, n: 5, hold: 2 },   // índice del frame que se repite mientras dura el chorro
 };
-const ATTACK_REFIRE = 1;   // un disparo nuevo durante el ataque vuelve a este frame (boca lista)
-const SPIT_FROM = 2;       // …si ya había pasado el escupitajo
+export const FLUID = { inhale: 0.14 };   // anticipación de la Ulti (el rayo sale al terminar: player.js)
+export const PUFF = 0.17;                // cuadro de disparo sostenido (s)
+export const PUFF_SQUASH = 0.08;         // micro-squash al escupir (s)
 
 export function makeAnim() {
   return { state: 'idle', f: 0, t: 0, st: 0, mc: 0, wait: 1, rbOut: false, hurtQ: false, dashQ: false, atkQ: false, moveBoost: 0 };
 }
 
-// st: segundos en el estado actual · mc: reloj del ciclo de caminar (ya escalado por Deslizamiento y
-// velocidad). Ambos los usan los disfraces integrales (render/kromi.js), que tienen menos cuadros.
+// st: segundos en el estado actual · mc: reloj del ciclo de caminar (escalado por Deslizamiento y velocidad).
+// Ambos los usan los disfraces integrales (render/kromi.js).
 const set = (a, state, f = 0) => { a.st = 0; a.state = state; a.f = f; a.t = 0; a.rbOut = false; };
 
-// in: { beam, moving, slide, speedK } — eventos: a.hurtQ / a.dashQ / a.atkQ (los consume)
+// in: { beam, moving, slide, speedK, fluid } — eventos: a.hurtQ / a.dashQ / a.atkQ (los consume)
+// beam = Ulti en curso (inhalar + chorro). fluid = hay cuadros limpios de boca abierta para la Ulti.
 export function animate(a, dt, inp) {
   // 1) Eventos (cada uno respeta la prioridad del estado actual)
   if (a.hurtQ) { a.hurtQ = false; set(a, 'hurt'); }
   if (a.dashQ) { a.dashQ = false; if (a.state !== 'hurt') set(a, 'dash'); }
   if (a.atkQ) {
     a.atkQ = false;
-    if (a.state === 'attack') { if (a.f >= SPIT_FROM) { a.f = ATTACK_REFIRE; a.t = 0; } }
+    if (a.state === 'attack') { a.st = 0; a.t = 0; }                  // disparo continuo: cachetes inflados
     else if (a.state === 'idle' || a.state === 'move') set(a, 'attack');
   }
   if (inp.beam && a.state !== 'hurt' && (a.state !== 'rainbow' || a.rbOut)) set(a, 'rainbow');
 
-  // 2) Avance del estado actual
+  a.st += dt;
+  const mk = (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
+  // 2a) Estados por tiempo
+  if (a.state === 'attack') {
+    if (inp.moving) a.mc += dt * mk;
+    if (a.st >= PUFF) fallback(a, inp);
+    return;
+  }
+  if (a.state === 'rainbow' && inp.fluid) {
+    if (!inp.beam) { if (!a.rbOut) { a.rbOut = true; a.t = 0; } a.t += dt; if (a.t >= 0.08) fallback(a, inp); }
+    return;
+  }
+  // 2b) Avance del estado actual
   const S = ANIM[a.state];
   let fps = S.fps;
-  const mk = (inp.slide ? 1.35 : 1) * (inp.speedK || 1);
   if (a.state === 'move') { fps *= mk; a.mc += dt * mk; }
-  a.st += dt;
   a.t += dt;
   const step = 1 / fps;
   while (a.t >= step) {
@@ -63,7 +78,7 @@ export function animate(a, dt, inp) {
         if (a.rbOut) { if (a.f < S.hold) a.f = S.hold; if (++a.f >= S.n) fallback(a, inp); }
         else if (a.f < S.hold) a.f++;                              // entrada; luego se queda en el 3
         break;
-      default:                                                     // hurt, dash, attack: una vez
+      default:                                                     // hurt, dash: una vez
         if (++a.f >= S.n) fallback(a, inp);
     }
   }
@@ -74,7 +89,7 @@ export function animate(a, dt, inp) {
 
 // Al acabar una animación de una vez: vuelve al Rayo si sigue activo, si no a move/idle
 function fallback(a, inp) {
-  if (inp.beam) { set(a, 'rainbow', ANIM.rainbow.hold); return; }
+  if (inp.beam) { set(a, 'rainbow', ANIM.rainbow.hold); a.st = FLUID.inhale; return; }
   if (inp.moving) set(a, 'move', 0);
   else { set(a, 'idle', 0); a.wait = 0.5; }
 }
@@ -91,7 +106,8 @@ export const EANIM = {
   defeat: 0.45, fade: 0.2,    // salpicadura + charco, y luego se desvanece
   boss: { melt: 0.35, hold: 1.5, fade: 0.3 },   // Tintero: se derrite y deja el charquito con corona
 };
-export const enemyDieTime = (type) => (type === 'tintero' || type === 'reina' ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
+const BOSSY = new Set(['tintero', 'reina', 'lord_monocromo', 'centinela', 'lienzo_cero', 'espectro_espejismo']);
+export const enemyDieTime = (type) => (BOSSY.has(type) ? EANIM.boss.melt + EANIM.boss.hold + EANIM.boss.fade : EANIM.defeat + EANIM.fade);
 
 export function makeEnemyAnim(a = {}) {
   return Object.assign(a, { state: 'move', f: 0, mt: Math.random() * 4, hurtT: 0, alpha: 1 });
@@ -112,14 +128,17 @@ export function animateEnemy(e, dt, kingTell = 1) {
 
   if (!e.alive) {                                    // defeat: últimos 2 cuadros y desvanecido
     const total = enemyDieTime(e.type), el = total - e.dieT;
-    if (e.type === 'tintero' || e.type === 'reina') {
+    if (BOSSY.has(e.type)) {
       const B = EANIM.boss;
       pose(a, 'defeat', el < B.melt ? 0 : 1, el > B.melt + B.hold ? Math.max(0, 1 - (el - B.melt - B.hold) / B.fade) : 1);
     } else pose(a, 'defeat', el < EANIM.defeat / 2 ? 0 : 1, el > EANIM.defeat ? Math.max(0, 1 - (el - EANIM.defeat) / EANIM.fade) : 1);
     return;
   }
+  if (e.lz) return;   // Lienzo Cero elige su cuadro en bosses/lienzoCero.js
   if (e.type === 'tintero') { bossPose(e, a, loop); return; }
   if (e.type === 'reina') { queenPose(e, a, loop); return; }
+  if (e.type === 'lord_monocromo') { lordPose(e, a, loop); return; }
+  if (e.T.w3) { w3Pose(e, a, loop); return; }
   if (e.stun > 0) return pose(a, 'hurt', 1);
   if (e.tell > 0) return pose(a, 'attack', tellFrame(e.tell, e.tellDur));
   if (e.kingTell > 0) return pose(a, 'attack', tellFrame(e.kingTell, kingTell));
@@ -137,6 +156,9 @@ function bossPose(e, a, loop) {
     case 'slamAir': return pose(a, 'slam', 1);                               // salto con los brazos arriba
     case 'dashTell': return pose(a, 'slam', 0);
     case 'dash': return pose(a, 'move', loop);                               // carrera a 16 FPS
+    case 'stunned': return pose(a, 'hurt', 1);                               // Postura rota: mareado
+    case 'vacuum': return pose(a, 'barrage', 2);                             // Aspiradora de Tinta (boca abierta)
+    case 'rainTell': return pose(a, 'barrage', 1);
     case 'burstTell': return pose(a, 'barrage', tellFrame(e.bt, e.burstTellDur));
     case 'burst': case 'spiral': return pose(a, 'barrage', 2);              // escupe (ráfaga / espiral)
     case 'recover':
@@ -160,7 +182,45 @@ function queenPose(e, a, loop) {
     case 'nova': return pose(a, 'nova', 1);
     case 'fanTell': return pose(a, 'beam', 1);
     case 'recover': return pose(a, e.rec === 'nova' ? 'nova' : 'beam', 3);
+    case 'stunned': return pose(a, 'hurt', 0);                               // Postura rota
+    case 'bounceTell': case 'sweepTell': case 'wallTell': return pose(a, 'beam', 1);
+    case 'bounce': case 'sweep': return pose(a, 'beam', 2);
+    case 'mirrorTell': return pose(a, 'nova', 0);
   }
   if (a.hurtT > 0) return pose(a, 'hurt', 0);
   pose(a, 'move', loop);
+}
+
+// Mundo 3 (world3-atlas): Escudero, Tejedor, Cazador y Centinela (estados de fortressFoes.js)
+// filas: move (2) · telegraph · attack · special · hurt · defeat
+function w3Pose(e, a, loop) {
+  if (e.stun > 0) return pose(a, 'hurt', 0);
+  switch (e.bs) {
+    case 'tell': case 'mark': return pose(a, 'telegraph', 0);
+    case 'quakeTell': case 'retreat': return pose(a, 'special', 0);
+    case 'charge': case 'fire': case 'shot': return pose(a, 'attack', 0);
+    case 'rec': return pose(a, e.T.charge && !e.guardUp ? 'hurt' : 'special', 0);
+  }
+  if (a.hurtT > 0) return pose(a, 'hurt', 0);
+  pose(a, 'move', loop & 1);
+}
+
+// Lord Monocromo (estados de monocromo.js): hover (2) · hammer_windup · hammer_slam · dash · barrier ·
+// stunned · spear_summon · golden_forge · phase3_cracked · defeat
+function lordPose(e, a, loop) {
+  switch (e.bs) {
+    case 'intro': case 'roar': return pose(a, 'golden_forge', 0);
+    case 'hammerTell': return pose(a, 'hammer_windup', 0);
+    case 'hammerAir': return pose(a, e.zv > 0 ? 'hammer_windup' : 'hammer_slam', 0);
+    case 'hammerSlam': return pose(a, 'hammer_slam', 0);
+    case 'spearTell': case 'spears': case 'summon': return pose(a, 'spear_summon', 0);
+    case 'forge': case 'collapse': case 'spiral': return pose(a, 'golden_forge', 0);
+    case 'theftTell': return pose(a, 'barrier', 0);
+    case 'dashTell': case 'dash': return pose(a, 'dash', 0);
+    case 'stunned': return pose(a, 'stunned', 0);
+  }
+  if (e.theft && e.tshieldHit > 0.2) return pose(a, 'barrier', 0);
+  if (a.hurtT > 0 && e.phase < 3) return pose(a, 'hurt', 0);
+  if (e.phase === 3) return pose(a, 'phase3_cracked', 0);
+  pose(a, 'move', loop & 1);
 }

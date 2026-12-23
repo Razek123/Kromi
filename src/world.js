@@ -6,8 +6,8 @@ import { WORLD, ARENA, COLORS, OUTLINE_W } from './config.js';
 import { mulberry32, hash2, clamp, shade, distToSegment, TAU } from './utils/math.js';
 import { smoothClosed } from './render/shapes.js';
 import { sparklePath } from './render/toon.js';
-import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites } from './assets.js';
-import { BIOME, fromEdge, mapPt } from './data/biomes.js';
+import { grassTile, crystalTile, GRASS_TILE_SIZE, stoneTile, STONE_TILE_SIZE, sprites, arenaFloor } from './assets.js';
+import { BIOME, fromEdge, mapPt, FLOOR_FRAME } from './data/biomes.js';
 
 const CH = 256;
 const MAX_CACHE = 48, MAX_REC = 160;
@@ -26,13 +26,61 @@ function makeMap(id, dims) {
     // Pintura reciente de Kromi (Deslizamiento): instante de la última salpicadura propia por celda
     fresh: new Float32Array(Math.ceil(dims.w / FRESH_CELL) * Math.ceil(dims.h / FRESH_CELL)).fill(-99),
     fcols: Math.ceil(dims.w / FRESH_CELL), frows: Math.ceil(dims.h / FRESH_CELL),
+    // Lienzo Iluminado: celdas (40 px) que Kromi ya pintó en esta sala + cuántas van (sin recorrer la rejilla)
+    cover: new Uint8Array(Math.ceil(dims.w / FRESH_CELL) * Math.ceil(dims.h / FRESH_CELL)), covered: 0,
   };
 }
 // Guerra de Pintura: la salpicadura propia cuenta como "fresca" durante FRESH_T segundos
 const FRESH_CELL = 40;
 export const FRESH_T = 6;
 let paintNow = 0;            // reloj del juego (lo avanza main.js)
-export function tickPaint(dt) { paintNow += dt; }
+export function tickPaint(dt) { paintNow += dt; fadeTick(dt); }
+
+// Desvanecimiento de la pintura propia en la arena: cada mancha vive PAINT_LIFE s y se apaga en los últimos
+// PAINT_FADE s (en 5 escalones de opacidad) → en combates largos el suelo no se satura y los proyectiles
+// enemigos siempre se leen. La pintura está horneada en los chunks: solo se rehornean los chunks que tienen
+// manchas cruzando un escalón (comprobación cada 0,25 s y como mucho 2 chunks por cuadro → 60 FPS).
+// El deslizamiento usa FRESH_T (6 s < vida visible) y Lienzo Iluminado usa la cobertura ACUMULADA de la
+// pelea (M.cover), que el desvanecimiento no borra.
+export const PAINT_LIFE = 13.5, PAINT_FADE = 2.5;
+const FADE_STEPS = 5;
+const fadeQ = [];
+let fadeAcc = 0;
+function paintAlpha(rec) {
+  if (!rec.fade) return 1;
+  const left = PAINT_LIFE - (paintNow - rec.t);
+  return left >= PAINT_FADE ? 1 : left <= 0 ? 0 : Math.ceil((left / PAINT_FADE) * FADE_STEPS) / FADE_STEPS;
+}
+function fadeTick(dt) {
+  const m = maps.arena;
+  if (fadeQ.length) {   // rehorneo repartido entre cuadros
+    for (let n = 0; n < 2 && fadeQ.length; n++) {
+      const key = fadeQ.shift(), ch = m.cache.get(key);
+      if (!ch) continue;
+      m.cache.delete(key); freeCanvases.push(ch.cv);   // se reconstruye al dibujarse (getChunk)
+    }
+  }
+  fadeAcc += dt;
+  if (fadeAcc < 0.25 || M !== m) return;
+  fadeAcc = 0;
+  for (const key of m.cache.keys()) {
+    const list = m.bins[key].paint;
+    let dirty = false, dead = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (!r.fade) continue;
+      const age = paintNow - r.t;
+      if (age >= PAINT_LIFE) dead++;
+      if (age >= PAINT_LIFE - PAINT_FADE && paintAlpha(r) !== r.a) dirty = true;
+    }
+    if (dead) {   // compactación en el sitio (sin splice ni arreglos nuevos)
+      let w = 0;
+      for (let i = 0; i < list.length; i++) { const r = list[i]; if (!(r.fade && paintNow - r.t >= PAINT_LIFE)) list[w++] = r; }
+      list.length = w;
+    }
+    if (dirty && !fadeQ.includes(key)) fadeQ.push(key);
+  }
+}
 export function freshPaintAt(x, y) {
   const i = (x / FRESH_CELL) | 0, j = (y / FRESH_CELL) | 0;
   if (i < 0 || j < 0 || i >= M.fcols || j >= M.frows) return false;
@@ -352,6 +400,12 @@ function drawBorder(c, x0, y0) {
 const sx = new Float32Array(12), sy = new Float32Array(12);
 
 function drawSplat(c, rec) {
+  const a = paintAlpha(rec);
+  rec.a = a;
+  if (a <= 0) return;
+  if (a < 1) { c.globalAlpha = a; drawSplatRaw(c, rec); c.globalAlpha = 1; } else drawSplatRaw(c, rec);
+}
+function drawSplatRaw(c, rec) {
   const { x, y, r, color } = rec;
   const dark = shade(color, -0.2), light = shade(color, 0.5);
   if (rec.type === 1) { // gota del rastro
@@ -392,12 +446,17 @@ export function setPaintHook(fn) { paintHook = fn; }
 export function paintSplat(x, y, r, color, type = 0) {
   if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark) r *= cosPerk.paintMul();   // + Pintor Maestro
   if (paintHook && type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && zoneAt(x, y)) paintHook();
-  const rec = { x, y, r, color, type, seed: (Math.random() * 2147483647) | 0, t: paintNow };
+  const own = color !== COLORS.ink && color !== COLORS.inkDark;
+  const rec = { x, y, r, color, type, seed: (Math.random() * 2147483647) | 0, t: paintNow, fade: own && M.id === 'arena', a: 1 };
   // Charcos propios (no gotas de rastro ni tinta enemiga) → pintura fresca para deslizarse
   if (type === 0 && color !== COLORS.ink && color !== COLORS.inkDark && r >= 8) {
     const R = r * 1.1, c0 = Math.max(0, ((x - R) / FRESH_CELL) | 0), c1 = Math.min(M.fcols - 1, ((x + R) / FRESH_CELL) | 0);
     const r0 = Math.max(0, ((y - R) / FRESH_CELL) | 0), r1 = Math.min(M.frows - 1, ((y + R) / FRESH_CELL) | 0);
-    for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) M.fresh[j * M.fcols + i] = paintNow;
+    for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) {
+      const k = j * M.fcols + i;
+      M.fresh[k] = paintNow;
+      if (!M.cover[k]) { M.cover[k] = 1; M.covered++; }
+    }
   }
   const ext = type ? r + 2 : r * 2;
   const i0 = clamp(Math.floor((x - ext) / CH), 0, M.cols - 1), i1 = clamp(Math.floor((x + ext) / CH), 0, M.cols - 1);
@@ -421,11 +480,17 @@ function buildChunk(i, j) {
   const b = M.bins[j * M.cols + i];
   const deco = b.deco;
   const ground = groundTile();
-  if (ground) {
+  const floor = curFloor();
+  if (floor) {
+    // Arenas de los 3 Mundos: suelo ilustrado con su muro perimetral, calibrado al muro de colisión
+    const R = floorRect();
+    c.fillStyle = FLOOR_BG[arenaSkin]; c.fillRect(x0, y0, CH, CH);
+    c.drawImage(floor, R.x, R.y, R.w, R.h);
+  } else if (ground) {
     // Suelo pintado: patrón anclado al origen del mundo (sin costuras entre chunks)
-    c.fillStyle = tilePattern(c, ground, GRASS_TILE_SIZE);
+    c.fillStyle = tilePattern(c, ground, groundSize());
     c.fillRect(x0, y0, CH, CH);
-    drawPaths(c, x0, y0);
+    if (!obsidianSkin()) drawPaths(c, x0, y0);   // la Fortaleza no tiene caminos de piedra con musgo
     // Capa corrupta ENCIMA del pasto y la piedra: la textura se sigue viendo
     for (const d of deco) if (d.type === 'zone' && !d.purified) drawZoneOverlay(c, d);
   } else {
@@ -442,7 +507,7 @@ function buildChunk(i, j) {
     }
   }
   for (const rec of b.paint) drawSplat(c, rec);
-  drawBorder(c, x0, y0);
+  if (!floor) drawBorder(c, x0, y0);   // el suelo ilustrado ya trae su muro
   return { cv, ctx: c, last: frameNo };
 }
 
@@ -478,15 +543,61 @@ export function setWorldResolution(k) {
 
 // ---------- Piel de la arena (Mundo 2: Jardín de Cristal) ----------
 // La arena es una sola: el Jardín la "viste" con suelo de cristal y cristales en lugar de arbustos.
+// Mundo 3 (Fortaleza de Obsidiana): baldosas hexagonales de pizarra/obsidiana (#161426, #232136,
+// #4A496A) con canales de ámbar-oro (#FFB82E) entre ellas. Tile procedural sin costuras, se genera una vez.
 let arenaSkin = 'pradera';
 const CRYSTAL_FLOOR = '#B9AEE0';
 const crystalSkin = () => M.id === 'arena' && arenaSkin === 'crystal';
-const groundTile = () => (crystalSkin() ? crystalTile : grassTile);
+const obsidianSkin = () => M.id === 'arena' && arenaSkin === 'obsidian';
+const groundTile = () => (obsidianSkin() ? obsidianTile() : crystalSkin() ? crystalTile : grassTile);
+const groundSize = () => (obsidianSkin() ? HEX.s * 3 : GRASS_TILE_SIZE);
+const HEX = { s: 36, px: 2 };   // lado del hexágono (unidades del mundo) y resolución del tile
+let obsTile = null;
+function obsidianTile() {
+  if (obsTile) return obsTile;
+  const s = HEX.s * HEX.px, W = s * 3, H = Math.round(Math.sqrt(3) * s), h = H / 2;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#C27A10'; c.fillRect(0, 0, W, H);   // canal de ámbar (fondo entre baldosas)
+  const hex = (cx, cy, r) => { c.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } c.closePath(); };
+  // Hexágonos de lado plano: columnas cada 1,5 s, las impares desplazadas media altura
+  const cells = [];
+  for (let col = -1; col <= 2; col++) for (let row = -1; row <= 1; row++) cells.push([col * 1.5 * s, row * H + (col & 1 ? h : 0), col & 1]);   // 2 tonos: el tile repite cada 2 columnas
+  for (const [x, y] of cells) { hex(x, y, s - 2 * HEX.px); c.fillStyle = '#FFB82E'; c.fill(); }   // brillo del canal
+  for (const [x, y, k] of cells) {
+    hex(x, y, s - 5 * HEX.px);
+    c.fillStyle = k === 0 ? '#232136' : '#161426'; c.fill();
+    c.lineWidth = 3 * HEX.px; c.strokeStyle = '#0E0C1A'; c.stroke();
+    // bisel claro arriba a la izquierda y faceta
+    c.beginPath();
+    for (let i = 3; i <= 5; i++) { const a = (i / 6) * TAU; c.lineTo(x + Math.cos(a) * (s - 9 * HEX.px), y + Math.sin(a) * (s - 9 * HEX.px)); }
+    c.lineWidth = 2.5 * HEX.px; c.strokeStyle = '#4A496A'; c.stroke();
+    if (k === 1) { c.fillStyle = 'rgba(74,73,106,0.35)'; c.beginPath(); c.moveTo(x - s * 0.35, y - s * 0.1); c.lineTo(x, y - s * 0.45); c.lineTo(x + s * 0.12, y - s * 0.3); c.closePath(); c.fill(); }
+  }
+  obsTile = cv;
+  return cv;
+}
 export function setArenaSkin(id) {
   if (arenaSkin === id) return;
   arenaSkin = id;
   flushCache(maps.arena);
+  arenaFloor(id, () => flushCache(maps.arena));   // empieza a cargar el suelo ilustrado del mundo
 }
+// ---------- Suelo ilustrado (world1/2/3-floor.webp) ----------
+const FLOOR_BG = { pradera: '#2E3B2C', crystal: '#2B2A44', obsidian: '#161426' };
+const curFloor = () => (M.id === 'arena' ? arenaFloor(arenaSkin, () => flushCache(maps.arena)) : null);
+// Rectángulo (en el mundo) donde se estira el fondo: su borde interior ilustrado cae justo en area.wall
+const FR = { x: 0, y: 0, w: 0, h: 0 };
+export function floorRect(m = maps.arena) {
+  const F = FLOOR_FRAME, wl = m.wall;
+  FR.w = (m.w - 2 * wl) / (1 - F.l - F.r); FR.h = (m.h - 2 * wl) / (1 - F.t - F.b);
+  FR.x = wl - F.l * FR.w; FR.y = wl - F.t * FR.h;
+  return FR;
+}
+// Punto de la imagen del panorama (fracción 0..1) → coordenadas del mundo de la arena (balcones de portales)
+export function floorPt(fx, fy) { const R = floorRect(); return { x: R.x + fx * R.w, y: R.y + fy * R.h }; }
+export const hasArenaFloor = () => !!curFloor();
 export const arenaSkinId = () => arenaSkin;
 
 // ---------- Fuera de los muros (la cámara ya no se detiene en el borde) ----------
@@ -494,12 +605,23 @@ export const arenaSkinId = () => arenaSkin;
 const OUT_CELL = 150;
 let outPat = null, outPatSrc = null;
 function drawOutside(ctx, x0, y0, x1, y1) {
+  const floor = curFloor();
+  if (floor) {   // fuera de la arena ilustrada: el resto de su muro perimetral y luego penumbra lisa
+    const R = floorRect();
+    ctx.fillStyle = FLOOR_BG[arenaSkin]; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.drawImage(floor, R.x, R.y, R.w, R.h);
+    ctx.fillStyle = 'rgba(10,8,20,0.35)';
+    ctx.fillRect(x0, y0, x1 - x0, R.y - y0); ctx.fillRect(x0, R.y + R.h, x1 - x0, y1 - R.y - R.h);
+    ctx.fillRect(x0, R.y, R.x - x0, R.h); ctx.fillRect(R.x + R.w, R.y, x1 - R.x - R.w, R.h);
+    return;
+  }
   const ground = groundTile();
-  if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, GRASS_TILE_SIZE); }
+  if (ground && outPatSrc !== ground) { outPatSrc = ground; outPat = tilePattern(ctx, ground, groundSize()); }
   ctx.fillStyle = (ground && outPat) || (crystalSkin() ? CRYSTAL_FLOOR : COLORS.hedge);
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.fillStyle = 'rgba(35,33,54,0.34)';
+  ctx.fillStyle = obsidianSkin() ? 'rgba(10,8,20,0.55)' : 'rgba(35,33,54,0.34)';
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (obsidianSkin()) return;   // la Fortaleza: solo obsidiana apagada fuera de los muros
   const bush = sprites[crystalSkin() ? 'crystalProp' : BIOME.props.cover];
   const i0 = Math.floor((x0 - 80) / OUT_CELL), i1 = Math.floor((x1 + 80) / OUT_CELL);
   const j0 = Math.floor((y0 - 40) / OUT_CELL), j1 = Math.floor((y1 + 140) / OUT_CELL);
@@ -520,6 +642,15 @@ function drawOutside(ctx, x0, y0, x1, y1) {
   }
 }
 
+// Lienzo Iluminado: fracción aproximada (0..1) del suelo caminable de la arena que Kromi ha pintado.
+// Cuenta celdas de 40 px (contador incremental: O(1) por consulta); el total es el interior entre muros.
+// Lienzo Iluminado cuenta solo las celdas pintadas en la pelea actual (dungeon.roomStart)
+export function resetCoverage() { const m = maps.arena; m.cover.fill(0); m.covered = 0; }
+export function paintCoverage() {
+  const m = maps.arena, inner = Math.max(1, Math.floor((m.w - 2 * m.wall) / FRESH_CELL) * Math.floor((m.h - 2 * m.wall) / FRESH_CELL));
+  return Math.min(1, m.covered / inner);
+}
+
 // Cambia de mapa ('world' | 'arena'). Los canvases del mapa anterior se reciclan.
 export function setArea(id) {
   if (M.id === id) return;
@@ -533,7 +664,9 @@ export function resetArena() {
   const m = maps.arena;
   for (const b of m.bins) b.paint.length = 0;
   m.fresh.fill(-99);
+  m.cover.fill(0); m.covered = 0;
   for (const z of m.zones) z.purified = false;
+  fadeQ.length = 0;
   flushCache(m);
 }
 

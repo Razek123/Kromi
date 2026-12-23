@@ -17,5 +17,6 @@ scripts/serviceAccountKey.json
 scripts/beta-credentials-private*.csv
 dist-preview
 scripts/testers-private.json
+scripts/v1-migration-backup-private-*.json
 # Credenciales en imagen para los testers (llevan contraseñas)
 credenciales-beta/

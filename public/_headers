@@ -5,6 +5,12 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/jugar.html
+  Cache-Control: no-cache
+/privacidad.html
+  Cache-Control: no-cache
+/terminos.html
+  Cache-Control: no-cache
 # Los archivos con hash de Vite son inmutables.
 /assets/*.js
   Cache-Control: public, max-age=31536000, immutable

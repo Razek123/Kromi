@@ -1,6 +1,9 @@
 // Controles twin-stick a dos manos (horizontal), multitáctil real por pointerId:
-//  - Mitad izquierda: joystick flotante solo para moverse, o cruceta fija (D-Pad, 8 direcciones
-//    deslizando) abajo a la izquierda, según Ajustes (setMovePad).
+//  - Mitad izquierda: control de movimiento según Ajustes (setMoveControl):
+//      'floating' Semi-flotante: el joystick nace bajo el pulgar (cuadrante inferior izquierdo) y al soltar
+//                 regresa suave a su esquina, tenue. (por defecto)
+//      'fixed'    Fijo: el joystick siempre anclado abajo a la izquierda; cualquier toque se mide desde ahí.
+//      'dpad'     Cruceta: 8 direcciones a velocidad plena, al tocar y al deslizar el pulgar.
 //  - Abajo a la derecha: stick de disparo. Toque rápido = disparo con auto-apuntado;
 //    mantener y arrastrar = apuntado manual con línea guía y disparo continuo.
 //    Tocar en cualquier otro punto de la mitad derecha también sirve (el stick nace ahí).
@@ -25,17 +28,26 @@ export const input = {
   usingTouch: false,
   enabled: false,
   pad: 'joy',      // 'joy' | 'dpad'
+  moveMode: 'floating',   // 'floating' | 'fixed' | 'dpad'
   dir8: -1,        // cruceta: dirección activa 0..7 (0 = derecha, sentido horario) o -1
 };
 
 // Cruceta fija: su centro (px CSS) lo fija el HUD; cualquier toque en la mitad izquierda la maneja
 const dpadHome = { x: 0, y: 0, r: 1 };
 export function setDpadHome(x, y, r) { dpadHome.x = x; dpadHome.y = y; dpadHome.r = r; }
-export function setMovePad(mode) {
-  input.pad = mode === 'dpad' ? 'dpad' : 'joy';
+// Joystick fijo: su centro de reposo (px CSS) lo fija el HUD; la base nunca sigue al dedo
+const joyHome = { x: 0, y: 0 };
+export function setJoyHome(x, y) { joyHome.x = x; joyHome.y = y; }
+export const MOVE_MODES = ['floating', 'fixed', 'dpad'];
+export function setMoveControl(mode) {
+  input.moveMode = MOVE_MODES.includes(mode) ? mode : 'floating';
+  input.pad = input.moveMode === 'dpad' ? 'dpad' : 'joy';
   input.joy.active = false; input.joy.id = -1; input.dir8 = -1;
   document.body.classList.toggle('pad-dpad', input.pad === 'dpad');
+  document.body.classList.toggle('mv-floating', input.moveMode === 'floating');
 }
+// (legado) 'joy' | 'dpad'
+export const setMovePad = (m) => setMoveControl(m === 'dpad' ? 'dpad' : m === 'joy' ? 'fixed' : m);
 
 // PC (mouse/teclado) vs táctil: con mouse se ocultan los sticks en pantalla (clase body.kbm)
 let kbm = null;
@@ -50,7 +62,10 @@ const aimHome = { x: 0, y: 0, r: 0 };
 export function setAimHome(x, y, r) { aimHome.x = x; aimHome.y = y; aimHome.r = r; }
 
 // Botón del HUD (elemento DOM). Teclado y toque comparten el mismo estado.
-export function addButton(id, el) {
+// o.circle: solo cuenta un pointerdown que NACE dentro del círculo del botón (no en las esquinas de su caja)
+// y con un pointerId libre (ni el del joystick, ni el del stick de disparo, ni el de otro botón).
+const ptrBusy = (id) => input.joy.id === id || (input.aim.active && input.aim.id === id) || [...input.buttons.values()].some((q) => q.ptr === id);
+export function addButton(id, el, o = {}) {
   const b = { el, ptr: -1, held: false, pressed: false };
   input.buttons.set(id, b);
   el.dataset.hold = '1';   // tap.js no lo trata como botón de menú
@@ -58,12 +73,49 @@ export function addButton(id, el) {
     e.preventDefault();
     e.stopPropagation();
     if (!input.enabled || b.ptr !== -1) return;
+    if (o.circle) {
+      if (ptrBusy(e.pointerId)) return;
+      const r = el.getBoundingClientRect(), R = r.width / 2;
+      if (Math.hypot(e.clientX - (r.left + R), e.clientY - (r.top + r.height / 2)) > R) return;
+    }
     input.usingTouch = e.pointerType !== 'mouse';
     setKbm(!input.usingTouch);
-    el.setPointerCapture?.(e.pointerId);
+    try { el.setPointerCapture?.(e.pointerId); } catch { /* puntero ya liberado: igual cuenta el toque */ }
     b.ptr = e.pointerId; b.held = true; b.pressed = true;
     el.classList.add('pressed');
   });
+}
+// Paleta de colores (contenedor con hijos [data-pig]): el color cambia en el mismo pointerdown (sin esperar a
+// click/touchend: cero retraso de 300 ms) y, sin despegar el dedo, al deslizar el pulgar sobre otro orbe
+// (document.elementFromPoint). Cada orbe es un botón virtual 'pig-<color>' que player.js consume.
+export function addPalette(root) {
+  let ptr = -1, cur = '', cap = null;
+  const pick = (x, y) => {
+    const h = document.elementFromPoint(x, y)?.closest?.('[data-pig]');
+    if (!h || !root.contains(h)) return;
+    const id = 'pig-' + h.dataset.pig;
+    if (id === cur) return;
+    cur = id;
+    const b = input.buttons.get(id);
+    if (b) b.pressed = true;
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest?.('[data-pig]');
+    if (!h) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!input.enabled || ptr !== -1) return;
+    input.usingTouch = e.pointerType !== 'mouse';
+    setKbm(!input.usingTouch);
+    ptr = e.pointerId; cur = ''; cap = h;
+    try { h.setPointerCapture?.(e.pointerId); } catch { /* sin captura: igual llegan los move al contenedor */ }
+    pick(e.clientX, e.clientY);
+  });
+  root.addEventListener('pointermove', (e) => { if (e.pointerId === ptr) { e.preventDefault(); pick(e.clientX, e.clientY); } });
+  const end = (e) => { if (e.pointerId !== ptr) return; ptr = -1; cur = ''; try { cap?.releasePointerCapture?.(e.pointerId); } catch { /* ya liberado */ } cap = null; };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+  root.addEventListener('lostpointercapture', end);
 }
 // Botón sin toque propio (p.ej. 'fire', que lo dispara el stick derecho o el teclado)
 export function addVirtualButton(id, el) {
@@ -168,12 +220,18 @@ function onDown(e) {
   const left = e.clientX < view.cssW * 0.5;
   const j = input.joy;
   if (left) {
-    // Joystick flotante: nace donde toca el pulgar izquierdo
+    // Joystick fijo (y cruceta): la base se queda en su sitio; el toque se mide desde ahí
     if (j.active) return;
     e.target.setPointerCapture?.(e.pointerId);
     j.active = true; j.id = e.pointerId;
-    if (input.pad === 'dpad') { j.bx = dpadHome.x; j.by = dpadHome.y; j.kx = e.clientX; j.ky = e.clientY; return; }
-    j.bx = j.kx = e.clientX; j.by = j.ky = e.clientY;
+    const home = input.pad === 'dpad' ? dpadHome : joyHome;
+    j.bx = home.x; j.by = home.y; j.kx = e.clientX; j.ky = e.clientY;
+    if (input.moveMode === 'floating') {
+      // Semi-flotante: la base nace bajo el pulgar, sin salirse del cuadrante inferior izquierdo
+      const R = TUNING.joyRadius * view.ui * 1.05, sl = view.safe.l * view.scale, sb = view.safe.b * view.scale;
+      j.bx = Math.min(Math.max(e.clientX, sl + R + 6), view.cssW * 0.5 - R);
+      j.by = Math.min(Math.max(e.clientY, view.cssH * 0.42), view.cssH - sb - R - 6);
+    }
   } else {
     startAim(e, false);
   }
@@ -182,14 +240,7 @@ function onDown(e) {
 function onMove(e) {
   if (e.pointerType === 'mouse') { input.mouse.x = e.clientX; input.mouse.y = e.clientY; input.mouse.on = true; }
   const j = input.joy;
-  if (j.active && e.pointerId === j.id) {
-    const R = TUNING.joyRadius * view.ui;
-    const dx = e.clientX - j.bx, dy = e.clientY - j.by;
-    const d = Math.hypot(dx, dy);
-    if (input.pad !== 'dpad' && d > R) { // la base sigue al dedo (la cruceta es fija)
-      j.bx += (dx / d) * (d - R);
-      j.by += (dy / d) * (d - R);
-    }
+  if (j.active && e.pointerId === j.id) {   // la base no se mueve: solo la perilla sigue al dedo
     j.kx = e.clientX; j.ky = e.clientY;
     return;
   }

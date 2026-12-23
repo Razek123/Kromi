@@ -1,18 +1,28 @@
 rules_version = '2';
 
-// KROMI · Beta Cerrada (ARKADEN Studio) — reglas de Firestore.
-// Todo está bloqueado por defecto; solo se abre lo mínimo que usa el cliente:
-//   beta_testers/{email}       whitelist (la crea scripts/seed-beta-testers.mjs con firebase-admin)
-//   usernames/{usernameLower}  @usuario único (se reserva una vez, nunca se cambia ni se borra)
-//   founder_rewards/{uid}      recompensas de Fundador (inmutables durante la Beta)
-//   player_progress/{uid}      progreso de la Beta (se reinicia en la v1.0)
-//   beta_feedback/{id}         opiniones y bugs (solo escritura)
+// KROMI · Beta Final (ARKADEN Studio) — reglas de Firestore.
+// Todo está bloqueado por defecto; solo se abre lo mínimo que usa el cliente. Nadie puede leer ni editar
+// la cuenta de otro jugador: cada documento propio se ata a request.auth.uid.
+//   beta_testers/{email}         whitelist (la crea scripts/seed-beta-testers.mjs con firebase-admin)
+//   usernames/{usernameLower}    @usuario único (se reserva una vez, nunca se cambia ni se borra)
+//   users/{uid}                  perfil de Fundador (vinculación de correo de la Beta Final)
+//   founder_rewards/{uid}        recompensas de la Beta Cerrada (inmutables)
+//   founder_rewards/{handle}     Bóveda de Fundadores (clave = @usuario en minúsculas)
+//   player_progress/{uid}        progreso de la Beta (se reinicia en la v1.0)
+//   beta_feedback/{id}           opiniones y bugs (cada uno crea y lee solo los suyos; el estudio cambia su estado)
+//   player_gifts/{uid}/pending/{giftId}  regalos de ARKADEN (los crea el estudio; el dueño solo los reclama)
 // El onboarding escribe usernames + beta_testers + founder_rewards en UNA transacción: cada regla
 // comprueba con getAfter() que las otras dos escrituras llegan juntas y con los mismos datos.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // ---------- Ayudantes ----------
+    // authed(): cualquier sesión (también cuentas nuevas aún sin verificar) · signedIn(): correo verificado
+    function authed() { return request.auth != null; }
+    function isOwner(uid) { return authed() && request.auth.uid == uid; }
+    // isAdmin(): cuenta del estudio; lee los datos del Panel Maestro (/admin), crea regalos y cambia el estado del feedback
+    function isAdmin() { return signedIn() && request.auth.uid == 'R1jYBiiCtlSfNetMT9rMkDmsd9N2'; }
+    function usersPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function signedIn() {
       return request.auth != null && request.auth.token.email is string && request.auth.token.email_verified == true;
     }
@@ -38,6 +48,7 @@ service cloud.firestore {
 
     // ---------- Whitelist ----------
     match /beta_testers/{email} {
+      allow get, list: if isAdmin();                  // panel de la Beta
       allow get: if signedIn() && myEmail() == email;
       allow list, create, delete: if false;
       // Una sola vez: el onboarding (activo, sin usuario) fija uid + @usuario + recompensas exactas
@@ -59,9 +70,21 @@ service cloud.firestore {
 
     // ---------- @usuario único ----------
     match /usernames/{usernameLower} {
-      allow get: if isActiveTester();                 // comprobar disponibilidad en vivo
-      allow list, update, delete: if false;           // nadie puede listar, robar ni liberar nombres
+      allow get: if authed();                         // comprobar disponibilidad en vivo
+      allow list, update: if false;                   // nadie puede listar ni robar nombres
+      allow delete: if authed() && resource.data.uid == request.auth.uid;   // Eliminar cuenta: libera el propio
       // create falla si el documento ya existe (sería update): reserva atómica y única
+      // a) Vincular correo (Beta Final): junto con users/{uid}, que fija ese mismo @usuario para siempre
+      allow create: if authed()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && validUsername(request.resource.data.username)
+        && request.resource.data.username.lower() == usernameLower
+        && request.resource.data.createdAt == request.time
+        && getAfter(usersPath(request.auth.uid)).data.username.lower() == usernameLower;
+      // b) Onboarding de la Beta Cerrada (whitelist)
       allow create: if isActiveTester()
         && noUsernameYet(tester())
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'createdAt'])
@@ -76,14 +99,38 @@ service cloud.firestore {
     }
 
     // ---------- Recompensas de Fundador ----------
-    match /founder_rewards/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list, update, delete: if false;           // inmutables durante la Beta
-      allow create: if isActiveTester() && request.auth.uid == uid
+    // Dos claves en la misma colección:
+    //   {uid}            recompensas de la Beta Cerrada (onboarding, inmutables)
+    //   {usernameLower}  Bóveda de Fundadores de la Beta Final (vinculación de correo + skinsEarned)
+    match /founder_rewards/{key} {
+      allow get: if authed() && (request.auth.uid == key || resource == null || resource.data.uid == request.auth.uid);
+      allow list: if false;
+      allow delete: if authed() && resource.data.uid == request.auth.uid;   // Eliminar cuenta
+      // Bóveda: crear con la vinculación (solo skin_proto/skin_prisma01, sin canjear) y solo sumar aspectos después
+      allow create: if authed() && key != request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'claimedInV1', 'skinsEarned', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && validUsername(request.resource.data.username)
+        && request.resource.data.username.lower() == key
+        && request.resource.data.isFounder == true
+        && request.resource.data.claimedInV1 == false
+        && request.resource.data.skinsEarned is list
+        && request.resource.data.skinsEarned.hasOnly(['skin_proto', 'skin_prisma01'])
+        && request.resource.data.updatedAt == request.time
+        && getAfter(usernamePath(key)).data.uid == request.auth.uid;
+      allow update: if authed() && key != request.auth.uid
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'email', 'skinsEarned', 'updatedAt'])
+        && request.resource.data.username.lower() == key
+        && request.resource.data.skinsEarned.hasAll(resource.data.skinsEarned)
+        && request.resource.data.skinsEarned.hasOnly(['skin_proto', 'skin_prisma01'])
+        && request.resource.data.updatedAt == request.time;
+      // Recompensas de la Beta Cerrada (clave = uid)
+      allow create: if isActiveTester() && request.auth.uid == key
         && noUsernameYet(tester())
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
         && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'usernameLower', 'betaRewardsEligible', 'rewards', 'claimedInOfficialLaunch', 'unlockedAt'])
-        && request.resource.data.uid == uid
+        && request.resource.data.uid == key
         && request.resource.data.email == myEmail()
         && validUsername(request.resource.data.username)
         && request.resource.data.usernameLower == request.resource.data.username.lower()
@@ -92,25 +139,83 @@ service cloud.firestore {
         && request.resource.data.claimedInOfficialLaunch == false
         && request.resource.data.unlockedAt == request.time
         && getAfter(testerPath()).data.username == request.resource.data.username
-        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == uid;
+        && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == key;
+    }
+
+    // ---------- Perfil de Fundador (Beta Final) ----------
+    function validProfile(uid) {
+      return request.resource.data.keys().hasOnly(['uid', 'username', 'email', 'isFounder', 'createdAt', 'linkedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.isFounder == true
+        && validUsername(request.resource.data.username)
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.linkedAt == request.time
+        && getAfter(usernamePath(request.resource.data.username.lower())).data.uid == uid;
+    }
+    match /users/{uid} {
+      allow get, list: if isAdmin();                  // panel de la Beta
+      allow get, delete: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && validProfile(uid) && request.resource.data.createdAt == request.time;
+      // el @usuario queda fijo: solo se puede renovar correo y fecha de vinculación
+      allow update: if isOwner(uid) && validProfile(uid)
+        && request.resource.data.username.lower() == resource.data.username.lower()
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+    // Beta · Perfil de Pintor: ficha pública para el Ranking (profile.js › publicProfile(), esquema v1).
+    // Cualquier sesión la puede leer; solo su dueño la escribe, siempre en el doc «card» y con ≤ 24 campos.
+    match /users/{uid}/publicProfile/{docId} {
+      allow get, list: if authed();
+      allow create, update: if isOwner(uid) && docId == 'card'
+        && request.resource.data.uid == uid
+        && request.resource.data.schema == 1
+        && request.resource.data.size() <= 24;
+      allow delete: if isOwner(uid);
     }
 
     // ---------- Progreso de la Beta (se reinicia en la v1.0) ----------
     match /player_progress/{uid} {
-      allow get: if isActiveTester() && request.auth.uid == uid;
-      allow create, update: if isActiveTester() && request.auth.uid == uid
-        && request.resource.data.uid == uid;
-      allow list, delete: if false;
+      allow get, list: if isAdmin();                  // panel de la Beta
+      allow get, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.size() <= 40;
+      allow list: if false;
+    }
+
+    // ---------- Kromi v1.0 · Ranking semanal del Abismo ----------
+    // abyss_weekly_leaderboard/{YYYY-Www}/entries/{uid}: cada quien escribe solo su fila y solo para mejorar
+    match /abyss_weekly_leaderboard/{weekId}/entries/{uid} {
+      function lbValid() {
+        let d = request.resource.data;
+        return weekId.matches('^[0-9]{4}-W[0-9]{2}$')
+          && d.keys().hasOnly(['uid', 'username', 'wave', 'score', 'founder', 'challenger', 'favoriteSkinId', 'equippedTitleId', 'pinnedBadges', 'level', 'banner', 'updatedAt'])
+          && d.uid == uid && d.username is string && d.username.size() <= 16
+          && d.wave is int && d.wave >= 0 && d.wave <= 100000
+          && d.score is int && d.score >= 0 && d.score <= 1000000000
+          && d.founder is bool && d.challenger is bool
+          // v1.0 · Perfil de Pintor en la fila (opcionales: las filas viejas no los traen)
+          && (!('favoriteSkinId' in d) || (d.favoriteSkinId is string && d.favoriteSkinId.size() <= 32))
+          && (!('equippedTitleId' in d) || (d.equippedTitleId is string && d.equippedTitleId.size() <= 40))
+          && (!('pinnedBadges' in d) || (d.pinnedBadges is list && d.pinnedBadges.size() <= 3))
+          && (!('level' in d) || (d.level is int && d.level >= 0 && d.level <= 10000))
+          && (!('banner' in d) || (d.banner is string && d.banner.size() <= 12));
+      }
+      allow get, list: if authed();
+      allow create: if isOwner(uid) && lbValid();
+      allow update: if isOwner(uid) && lbValid() && request.resource.data.score > resource.data.score;
+      allow delete: if false;
     }
 
     // ---------- Feedback in-game ----------
     match /beta_feedback/{id} {
-      allow create: if isActiveTester()
+      allow get, list: if isAdmin();                  // panel de la Beta
+      allow create: if authed() && request.auth.token.email is string
         && request.resource.data.keys().hasOnly(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
         && request.resource.data.keys().hasAll(['uid', 'email', 'username', 'categoria', 'contexto', 'rating', 'mensaje', 'appVersion', 'platform', 'timestamp'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == myEmail()
-        && request.resource.data.username == tester().username
+        && request.resource.data.username is string && request.resource.data.username.size() <= 16
         && request.resource.data.categoria in ['bug', 'sugerencia', 'opinion']
         && request.resource.data.contexto in ['Pradera Prisma', 'Jardín de Cristal', 'Jefe: El Tintero Mayor', 'Alquimia / Cartas', 'Otro']
         && request.resource.data.rating is int
@@ -120,7 +225,46 @@ service cloud.firestore {
         && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 32
         && request.resource.data.platform is string && request.resource.data.platform.size() <= 200
         && request.resource.data.timestamp == request.time;
-      allow read, update, delete: if false;
+      // cada jugador lee solo sus propios reportes (consultas con where('uid', '==', miUid))
+      allow get, list: if authed() && resource.data.uid == request.auth.uid;
+      // Panel Maestro: el estudio solo cambia el estado de seguimiento, nunca lo que escribió el jugador
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'estadoAt', 'estadoBy'])
+        && request.resource.data.estado in ['nuevo', 'revision', 'resuelto']
+        && request.resource.data.estadoAt == request.time
+        && request.resource.data.estadoBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // ---------- LiveOps · Regalos de ARKADEN ----------
+    match /player_gifts/{uid}/pending/{giftId} {
+      function amountOk(k, top) { return request.resource.data[k] is int && request.resource.data[k] >= 0 && request.resource.data[k] <= top; }
+      allow get, list: if isAdmin() || isOwner(uid);
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'gems', 'essence', 'echoes', 'vip', 'skin', 'message', 'sentBy', 'createdAt', 'claimed'])
+        && request.resource.data.keys().hasAll(['uid', 'username', 'gems', 'essence', 'echoes', 'vip', 'skin', 'message', 'sentBy', 'createdAt', 'claimed'])
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string && request.resource.data.username.size() <= 16
+        && amountOk('gems', 5000) && amountOk('essence', 100000) && amountOk('echoes', 10000)
+        && request.resource.data.vip is bool
+        && request.resource.data.skin is string && request.resource.data.skin.size() <= 32
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 3 && request.resource.data.message.size() <= 200
+        && request.resource.data.sentBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.claimed == false;
+      // El dueño lo reclama UNA sola vez y no puede tocar nada más
+      allow update: if isOwner(uid)
+        && resource.data.claimed == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed', 'claimedAt', 'claimNonce'])
+        && request.resource.data.claimed == true
+        && request.resource.data.claimedAt == request.time
+        && request.resource.data.claimNonce is string && request.resource.data.claimNonce.size() <= 40;
+      allow delete: if false;
+    }
+    // Historial del Panel Maestro: consulta de grupo sobre todos los regalos
+    match /{path=**}/pending/{giftId} {
+      allow get, list: if isAdmin();
     }
   }
 }

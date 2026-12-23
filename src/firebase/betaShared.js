@@ -2,6 +2,8 @@
 // constantes de versión/recompensas, validación de username y el estado de la sesión activa.
 // firebaseConfig.js re-exporta las constantes; el SDK de Firebase solo se descarga tras el splash.
 
+import { LOCAL_DEV } from './localDev.js';
+
 export const APP_VERSION = '2.0.0-beta.1';
 export const IS_OFFICIAL_LAUNCH = false;
 export const FOUNDER_REWARDS = ['skin_beta_founder', 'power_prisma_founder', 'badge_beta_20'];
@@ -10,16 +12,16 @@ export const DENIED_MSG = 'Este correo no está autorizado en la beta cerrada de
 
 // Recompensas de Fundador tal como se muestran en la bienvenida
 export const FOUNDER_REWARD_INFO = {
-  skin_beta_founder: { name: 'Skin Fundador Beta', icon: '🛡️', desc: 'Atuendo exclusivo de los 20 testers fundadores' },
-  power_prisma_founder: { name: 'Poder / Efecto Prisma Fundador', icon: '🌈', desc: 'Efecto prismático único para tu Kromi' },
-  badge_beta_20: { name: 'Insignia Beta 20', icon: '🏅', desc: 'Insignia visible junto a tu @usuario' },
+  skin_beta_founder: { name: 'Skin Fundador Beta', icon: 'shield', desc: 'Atuendo exclusivo de los 20 testers fundadores' },
+  power_prisma_founder: { name: 'Poder / Efecto Prisma Fundador', icon: 'rainbow', desc: 'Efecto prismático único para tu Kromi' },
+  badge_beta_20: { name: 'Insignia Beta 20', icon: 'medal', desc: 'Insignia visible junto a tu @usuario' },
 };
 
 // Feedback: categorías y contextos permitidos (deben coincidir con firestore.rules)
 export const FEEDBACK_CATEGORIES = [
-  { id: 'bug', label: '🐞 Bug' },
-  { id: 'sugerencia', label: '💡 Sugerencia' },
-  { id: 'opinion', label: '💬 Opinión' },
+  { id: 'bug', label: 'Bug', icon: 'bug' },
+  { id: 'sugerencia', label: 'Sugerencia', icon: 'bulb' },
+  { id: 'opinion', label: 'Opinión', icon: 'chat' },
 ];
 export const FEEDBACK_CONTEXTS = ['Pradera Prisma', 'Jardín de Cristal', 'Jefe: El Tintero Mayor', 'Alquimia / Cartas', 'Otro'];
 export const MSG_MIN = 3, MSG_MAX = 1500;
@@ -54,6 +56,23 @@ export function validateUsername(name) {
   return { ok: true, error: '' };
 }
 
+// ---------- Vinculación de correo (Fundadores · Beta Final) ----------
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const PASS_MIN = 6;
+export const OFFLINE_MSG = 'Sin conexión a internet. Revisa tu red y vuelve a intentar.';
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// Respuesta neutra (no revela si el correo tiene cuenta: protección contra enumeración de correos)
+export const RESET_SENT_MSG = 'Si ese correo tiene una cuenta, te enviamos un enlace para crear una contraseña nueva. Revisa también Spam.';
+// → '' si todo bien, o el motivo
+export function linkError({ username, email, password }) {
+  const v = validateUsername(username);
+  if (!v.ok) return v.error;
+  if (!EMAIL_RE.test(String(email ?? '').trim())) return 'Escribe un correo válido.';
+  if (String(password ?? '').length < PASS_MIN) return `La contraseña necesita al menos ${PASS_MIN} caracteres.`;
+  return '';
+}
+export const FOUNDER_LINK_SKIN = 'skin_proto', FOUNDER_BOSS_SKIN = 'skin_prisma01';
+
 // ---------- Sesión activa (la llena betaGateUI al resolver el acceso) ----------
 // status: 'signed_out' | 'denied' | 'needs_onboarding' | 'ready'
 export const beta = {
@@ -86,8 +105,17 @@ export function forgetAccess() { try { localStorage.removeItem(ACCESS_KEY); } ca
 const MOCK_KEY = 'kromi_beta_mock_on';
 export const PREVIEW = import.meta.env.VITE_BETA_PREVIEW === '1';
 const flag = () => { try { return localStorage.getItem(MOCK_KEY) === '1'; } catch { return false; } };
-export const MOCK = PREVIEW || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
+// Sandbox Local v1.0 (localDev.js): también usa el simulador (nada viaja a Firebase)
+export const MOCK = PREVIEW || LOCAL_DEV || (import.meta.env.DEV && (new URLSearchParams(location.search).has('betaMock') || flag()));
 export function setMockMode(on) { try { on ? localStorage.setItem(MOCK_KEY, '1') : localStorage.removeItem(MOCK_KEY); } catch { /* nada */ } }
+// Reglas de la contraseña nueva (las mismas en el servicio real y en el simulador) → texto del error o ''
+export function newPasswordError(current, next) {
+  if (!current) return 'Escribe tu contraseña actual.';
+  if (String(next || '').length < 8) return 'La contraseña nueva debe tener al menos 8 caracteres.';
+  if (next === current) return 'La contraseña nueva debe ser distinta de la actual.';
+  return '';
+}
+
 export const authApi = () => (MOCK ? import('./betaMock.js') : import('./betaAuthService.js'));
 export const feedbackApi = () => (MOCK ? import('./betaMock.js') : import('./betaFeedbackService.js'));
 export const firebaseConfigured = () => !!(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID && import.meta.env.VITE_FIREBASE_APP_ID);

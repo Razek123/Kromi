@@ -2,6 +2,7 @@
 // Izquierda: categoría, contexto y estrellas 1–5 · Derecha: mensaje libre + enviar. Se abre desde el
 // Santuario y desde la Pausa (con el contexto de la partida preseleccionado). uid/correo/@usuario/versión/
 // plataforma los agrega el servicio desde la sesión; el SDK de Firebase solo se pide al enviar.
+import { svgIcon } from './icons.js';
 import './beta.css';
 import { feedbackApi, feedbackError, FEEDBACK_CATEGORIES, FEEDBACK_CONTEXTS, MSG_MAX, beta } from '../firebase/betaShared.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
@@ -21,7 +22,7 @@ function build() {
       <form class="fb-form" novalidate>
         <div class="bg-col">
           <div class="fb-head"><h2>Enviar Opinión / Reportar Bug</h2></div>
-          <div class="bg-lbl">Categoría<div class="fb-cats">${FEEDBACK_CATEGORIES.map((c) => `<button type="button" data-c="${c.id}">${c.label}</button>`).join('')}</div></div>
+          <div class="bg-lbl">Categoría<div class="fb-cats">${FEEDBACK_CATEGORIES.map((c) => `<button type="button" data-c="${c.id}">${svgIcon(c.icon)} ${c.label}</button>`).join('')}</div></div>
           <label class="bg-lbl">¿Dónde pasó?<select class="bg-in fb-ctx" name="contexto">${FEEDBACK_CONTEXTS.map((c) => `<option>${c}</option>`).join('')}</select></label>
           <div class="bg-lbl">Calificación<div class="fb-stars" role="radiogroup" aria-label="Calificación de 1 a 5">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-r="${n}" aria-label="${n} estrellas">★</button>`).join('')}<em class="fb-rtxt">Toca las estrellas</em></div></div>
         </div>
@@ -32,7 +33,7 @@ function build() {
           <div class="fb-acts"><button class="bg-btn ghost fb-cancel" type="button">Cancelar</button><button class="bg-btn fb-send" type="submit">Enviar</button></div>
         </div>
       </form>
-      <div class="fb-done hidden"><div class="bg-seal">💌</div><h2>¡Gracias por tu opinión!</h2><p class="bg-p">Tu mensaje llegó a ARKADEN Studio. Así hacemos mejor a Kromi.</p><button class="bg-btn fb-ok" type="button">Volver</button></div>
+      <div class="fb-done hidden"><div class="bg-seal">${svgIcon('envelope')}</div><h2>¡Gracias por tu opinión!</h2><p class="bg-p">Tu mensaje llegó a ARKADEN Studio. Así hacemos mejor a Kromi.</p><button class="bg-btn fb-ok" type="button">Volver</button></div>
     </div></div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root || e.target.classList.contains('bg-scroll')) close(); });

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b182c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KROMI" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <title>KROMI · Jugar</title>
+  <link rel="canonical" href="__SITE_URL__/jugar" />
+  <meta name="claude:search" content="KROMI es un juego de acción y exploración para celular en vertical: una gotita de gelatina absorbe cristales de color, dispara pintura y purifica Grietas de Tinta. Se juega en horizontal con controles twin-stick a dos manos. Pradera caricaturesca, puzles de color, calabozos de oleadas y un jefe final. Estilo arcade tipo twin-stick shooter y roguelite." />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="safe-probe"></div>
+  <div id="hud" class="hidden"></div>
+  <div id="title" class="screen">
+    <div class="title-bg"></div>
+    <div class="title-tint"></div>
+    <div class="fx"></div>
+    <div class="title-inner">
+      <div id="logo-slot"></div>
+      <div class="title-col">
+        <button id="play-btn" type="button">JUGAR</button>
+        <p class="hint">Pulgar izquierdo: moverte · Pulgar derecho: apuntar y disparar</p>
+      </div>
+    </div>
+    <div class="studio-seal"><img src="./assets/sprites/logo-arkaden-games.webp" alt="" draggable="false" onerror="this.remove()"><span>Presentado por <b>ARKADEN GAMES</b></span></div>
+  </div>
+  <!-- Beta Cerrada: acceso + Bienvenida de Fundador (src/ui/betaGateUI.js). Bloquea el menú tras el splash -->
+  <div id="betagate" class="hidden"></div>
+  <div id="splash" aria-label="ARKADEN GAMES"><div class="sp-glow"></div><div class="sp-logo"></div></div>
+  <div id="rotate" role="alert">
+    <div class="card">
+      <div class="phone"><div class="scr"><span class="blob"></span></div></div>
+      <div class="msg">Gira tu celular en horizontal para jugar</div>
+      <div class="sub">Toca para intentar girar la pantalla</div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

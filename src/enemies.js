@@ -7,6 +7,7 @@
 // Animación frame-by-frame desde sus atlas (animator.js): el golpe/disparo cae justo en el frame 3, y al
 // morir reproducen la salpicadura y el charco antes de desvanecerse. Sin atlas: sprite fijo o vectorial.
 // Parpadeo blanco (silueta cacheada), rebote de escala al impacto y números de daño flotantes.
+import { cdK, tellK, abyssK } from './difficulty.js';
 import { BRUTO_REY } from './data/bosses.js';
 import { ELITE } from './data/rooms.js';
 import { ENEMY, TUNING, RAINBOW, COLORS, OUTLINE_W, LIMITS } from './config.js';
@@ -21,13 +22,22 @@ import { animateEnemy, makeEnemyAnim, enemyDieTime } from './animator.js';
 import { pas } from './passives.js';
 import { collideProps } from './props.js';
 import { collideWalls, hitsWall } from './walls.js';
+import { steerAround } from './arenaLayouts.js';
+const STEER = { x: 0, y: 0 };
 import { fireInk } from './projectiles.js';
 import { hurtPlayer } from './player.js';
 import { portals } from './portals.js';
 import { sfxHit, sfxKill } from './audio.js';
 import { initBoss, updateBoss, drawBoss, drawBossShadow } from './boss.js';
-import { initQueen, updateQueen, queenShieldAbsorb } from './queen.js';
+import { initQueen, updateQueen, queenShieldAbsorb, queenDmgMul } from './queen.js';
 import { hitStop } from './fx.js';
+import { initW3, updateW3, w3Absorb, w3Killed, drawSiphon, drawSiphonShadow } from './fortressFoes.js';
+import { initLord, updateLord, lordAbsorb } from './monocromo.js';
+import { bossGate } from './bossGates.js';
+import { initLienzo, updateLienzo, lienzoAbsorb, drawLienzo, drawLienzoShadow } from './bosses/lienzoCero.js';
+import { initPosture, postureDamage, postureTick } from './posture.js';
+import { affixDamage, affixDeath } from './nightmare.js';
+import { initEspectro, updateEspectro, drawEspectro, drawEspectroShadow } from './enemies/espectroEspejismo.js';
 
 export const enemies = [];
 const freeList = [];
@@ -52,15 +62,23 @@ export function spawnEnemy(type, x, y, o = {}) {
     // Animación: aviso (tell/tellDur) → golpe (goT, frame 3) → recuperación (recT); embestida (lunge)
     an: makeEnemyAnim(e.an || {}), dieT: 0, tellDur: T.tell || 0, goT: 0, recT: 0, recDur: 0,
     lunge: false, ldx: 0, ldy: 0, lungeCd: rand(0.8, 1.8),
-    burstLeft: 0, burstT: 0, frozen: 0,
+    burstLeft: 0, burstT: 0, frozen: 0, lz: false, invul: false, es: false, clone: false, hidden: false, owner: null, affix: null, affixBroken: false, spdK: 1, atkK: 1, cursed: false, treasure: false,
   });
   if (o.king) {   // Bruto Rey (mini-jefe del Abismo): más grande, más vida y onda de tinta
     e.king = true; e.r = Math.round(T.r * KS.r); e.hp = e.max = T.hp * KS.hp; e.kingCd = KING.firstCd;
   }
+  e.fly = type === 'tejedor_cromatico' || type === 'cazador_relampago';   // cruzan los fosos de la arena
+  e.dummy = !!o.dummy;   // Sala de Práctica: muñeco quieto que no ataca
   e.elite = !!o.elite && !o.king;   // Sala Élite: más grandes y con más vida (aura morada en el piso)
   if (e.elite) { e.r = Math.round(T.r * ELITE.r); e.hp = e.max = Math.round(T.hp * ELITE.hp); }
   if (type === 'tintero') initBoss(e);
   else if (type === 'reina') initQueen(e);
+  else if (type === 'lord_monocromo') initLord(e);
+  else if (type === 'lienzo_cero') initLienzo(e);   // Jefe Secreto v1.0
+  else if (T.es) { initEspectro(e, o); e.bs = e.bs || ''; }   // Espectro Espejismo y su clon (v1.0)
+  else if (T.w3) initW3(e);
+  else { e.bs = ''; e.z = 0; }
+  initPosture(e);   // Barra de Postura (solo los 3 jefes; el resto queda en 0)
   enemies.push(e);
   return e;
 }
@@ -68,7 +86,8 @@ export function spawnEnemy(type, x, y, o = {}) {
 export function clearEnemies() { while (enemies.length) freeList.push(enemies.pop()); }
 export function saveEnemies() { const s = enemies.slice(); enemies.length = 0; return s; }
 export function loadEnemies(list) { clearEnemies(); for (const e of list) enemies.push(e); }
-export function aliveCount() { let n = 0; for (const e of enemies) if (e.alive) n++; return n; }
+// Los Sifones del Vacío (objetos destructibles) no cuentan para despejar la sala
+export function aliveCount() { let n = 0; for (const e of enemies) if (e.alive && !e.T.prop) n++; return n; }
 
 // Enemigos del mundo: viven en las zonas corruptas y solo atacan si Kromi se acerca.
 export function initWorldEnemies() {
@@ -95,7 +114,7 @@ export function removeZoneEnemies(z) {
 
 function flushDamage(t) {
   if (t.dmgAcc <= 0) return;
-  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.type === 'reina' ? 2.6 : t.type === 'bruto' ? 1.75 : 1.5;
+  const up = t.type === 'tintero' ? 3 - t.z / t.r : t.lz ? 3.3 : t.type === 'reina' || t.type === 'lord_monocromo' ? 2.8 : t.type === 'bruto' || t.type === 'centinela' ? 1.9 : 1.5;
   damageNumber(t.x + (t.type === 'tintero' ? rand(-30, 30) : 0), t.y - t.r * up, t.dmgAcc, t.dmgColor, t.dmgAcc >= 30);
   t.dmgAcc = 0;
 }
@@ -132,8 +151,22 @@ export function updateEnemies(dt, pl, mode) {
     e.dmgT -= dt;
     if (e.dmgT <= 0) { flushDamage(e); e.dmgT = 0.22; }
 
+    if (e.dummy) {   // muñeco de práctica: se queda en su sitio (solo el empujón se amortigua)
+      e.aggro = true; e.stun = 0; e.tell = 0; e.goT = e.recT = 0; e.lunge = false;
+      const k = 1 - Math.exp(-5 * dt);
+      e.vx -= e.vx * k; e.vy -= e.vy * k;
+      e.x = clamp(e.x + e.vx * dt + (e.hx - e.x) * k * 0.6, M, area.w - M);
+      e.y = clamp(e.y + e.vy * dt + (e.hy - e.y) * k * 0.6, M, area.h - M);
+      e.face = pl.x < e.x ? -1 : 1;
+      continue;
+    }
+    if (e.pstMax && postureTick(e, dt, pl)) { e.aggro = true; e.frozen = Math.max(0, (e.frozen || 0) - dt); continue; }   // jefe aturdido (Postura rota)
     if (e.type === 'tintero') { e.aggro = true; updateBoss(e, dt, pl); continue; }
     if (e.type === 'reina') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateQueen(e, dt, pl); continue; }
+    if (e.type === 'lord_monocromo') { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLord(e, dt, pl); continue; }
+    if (e.lz) { e.aggro = true; e.frozen = Math.max(0, e.frozen - dt); updateLienzo(e, dt, pl); continue; }
+    if (e.es) { e.frozen = Math.max(0, e.frozen - dt); if (e.stun > 0 && !e.hidden) { e.stun -= dt; continue; } updateEspectro(e, dt, pl); continue; }
+    if (T.w3 && updateW3(e, dt, pl)) continue;   // Mundo 3: Escudero, Tejedor, Cazador, Centinela y Sifón
     if (e.stun > 0) {   // aturdido por la embestida de Kromi (o congelado por Cristalización): quieto y sin pegar
       e.stun -= dt; e.frozen = Math.max(0, e.frozen - dt); e.burstLeft = 0; e.tell = 0; e.kingTell = 0; e.goT = e.recT = 0; e.lunge = false;
       const k = 1 - Math.exp(-6 * dt);
@@ -150,10 +183,10 @@ export function updateEnemies(dt, pl, mode) {
           for (let i = 0; i < KING.n; i++) { const a = a0 + (i / KING.n) * TAU; fireInk(e.x + Math.cos(a) * e.r, e.y - e.r * 0.3 + Math.sin(a) * e.r * 0.7, Math.cos(a), Math.sin(a), KING.speed, KING.dmg); }
           burst(e.x, e.y, COLORS.ink, 16, 300, { size: 5, life: 0.5 });
           burst(e.x, e.y, '#ffffff', 1, 0, { kind: 2, size: 120, life: 0.4 });
-          addShake(0.4); e.hit = 1; e.kingCd = KING.cd;
+          addShake(0.4); e.hit = 1; e.kingCd = cdK(KING.cd);
           attackGo(e, 0.16, 0.3);
         }
-      } else if ((e.kingCd -= dt) <= 0) { e.kingTell = KING.tell; burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.3 }); }
+      } else if ((e.kingCd -= dt) <= 0) { e.kingTell = e.kingTellDur = tellK(KING.tell); burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 60, life: 0.3 }); }
     }
     const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
     // ¿Agresivo?
@@ -166,7 +199,7 @@ export function updateEnemies(dt, pl, mode) {
     }
 
     let tx = 0, ty = 0; // velocidad deseada
-    const sp = T.speed * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);
+    const sp = T.speed * abyssK.spd * e.spdK * (e.slow > 0 ? 0.35 : 1) * (e.king ? KS.speed : 1) * (e.kingTell > 0 ? 0 : 1);   // Abismo: ritmo +4 %/10 ol.
     if (e.aggro) {
       if (T.shotSpeed) {   // a distancia: Manchador (1 bola de tinta) y Prismato (ráfaga de esquirlas)
         e.strafeT -= dt;
@@ -184,7 +217,7 @@ export function updateEnemies(dt, pl, mode) {
             if (T.burst) { e.burstLeft = T.burst - 1; e.burstT = T.gap; }
             e.vx -= nx * 90; e.vy -= ny * 90; e.hit = 0.8;
             attackGo(e, 0.14, 0.24);   // frame 3 (escupe) justo ahora, luego frame 4
-            e.shootCd = rand(T.cdMin, T.cdMax);
+            e.shootCd = cdK(rand(T.cdMin, T.cdMax)) * e.atkK;
           }
         } else if (e.burstLeft > 0) {   // resto de la ráfaga del Prismato (apunta de nuevo a Kromi)
           tx = ty = 0;
@@ -195,7 +228,7 @@ export function updateEnemies(dt, pl, mode) {
           }
         } else {
           e.shootCd -= dt;
-          if (e.shootCd <= 0 && d < T.far + 160) { e.tell = e.tellDur = T.tell; burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 34, life: 0.3 }); }
+          if (e.shootCd <= 0 && d < T.far + 160) { e.tell = e.tellDur = tellK(T.tell); burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: 34, life: 0.3 }); }
         }
       } else {
         // Embestida (Gotero: saltito · Bruto: cuernos abajo): aviso quieto → impulso en el frame 3
@@ -213,7 +246,7 @@ export function updateEnemies(dt, pl, mode) {
         } else if (!(L && e.goT > 0)) {
           tx = nx * sp; ty = ny * sp;
           if (L && (e.lungeCd -= dt) <= 0 && d < L.range && d > e.r + pl.r && e.kingTell <= 0) {
-            e.tell = e.tellDur = L.tell; e.lungeCd = rand(L.cd[0], L.cd[1]);
+            e.tell = e.tellDur = tellK(L.tell); e.lungeCd = cdK(rand(L.cd[0], L.cd[1])) * e.atkK;
             burst(e.x, e.y - e.r, '#ffffff', 1, 0, { kind: 2, size: e.r * 1.3, life: 0.3 });
           }
         }
@@ -226,8 +259,9 @@ export function updateEnemies(dt, pl, mode) {
       tx = (hx / hd) * ws; ty = (hy / hd) * ws;
       e.tell = 0;
     }
+    if (e.aggro && (tx || ty)) { steerAround(e, pl, tx, ty, STEER); tx = STEER.x; ty = STEER.y; }   // pilares y fosos
     stepAttack(e, dt);
-    if (e.lunge && e.goT > 0) { e.vx = e.ldx * T.lunge.speed; e.vy = e.ldy * T.lunge.speed; }
+    if (e.lunge && e.goT > 0) { e.vx = e.ldx * T.lunge.speed * abyssK.spd; e.vy = e.ldy * T.lunge.speed * abyssK.spd; }
     else {
       if (e.lunge) { e.lunge = false; e.vx *= 0.3; e.vy *= 0.3; }
       const k = 1 - Math.exp(-T.accel * dt);
@@ -241,7 +275,7 @@ export function updateEnemies(dt, pl, mode) {
     // Daño por contacto
     if (e.aggro && !T.shotSpeed && e.atkCd <= 0 && d < e.r + pl.r + 8) { // > separación sólida (r + r)
       if (hurtPlayer(e.king ? T.dmg + KS.dmgBonus : T.dmg, nx, ny, T.mass)) {
-        e.atkCd = 0.9;
+        e.atkCd = cdK(0.9) * e.atkK;
         e.vx -= nx * 160 / T.mass; e.vy -= ny * 160 / T.mass;
         e.hit = 1;
       }
@@ -278,8 +312,15 @@ export function damageEnemy(t, amt, dx, dy, o = {}) {
   if (t.invul) { if (!o.quiet) burst(t.x - dx * t.r * 0.6, t.y - dy * t.r * 0.3, '#ffffff', 3, 120, { size: 3 }); return; }
   if (t.T.boss) { hitStop(0.028, 0.3); haptic(8); } // golpe al jefe: micro-pausa (sin trabar el rayo)
   if (preHook) amt = preHook(t, amt, o);
+  if (t.affix === 'armored') amt = affixDamage(t, amt, o);   // Pesadilla: BLINDADO hasta una Reacción
   if (t.T.boss) amt *= pas.bossMul();   // Obsidiana Ámbar: +10 % daño a Jefes
+  if (t.pstMax) { amt = postureDamage(t, amt, o); if (amt <= 0) return; }   // Postura: desgaste y crítico aturdido (con tope por ventana)
+  if (t.type === 'reina') amt *= queenDmgMul(t);
   if (t.qshield > 0) amt = queenShieldAbsorb(t, amt, o);   // Escudo de Cristal de la Reina (×2 con Reacciones)
+  if (t.type === 'lord_monocromo') amt = lordAbsorb(t, amt, o);   // Robo de Paleta / interrupción del Colapso
+  else if (t.lz) { amt = lienzoAbsorb(t, amt, o); if (amt <= 0) { t.hit = 0.6; if (!o.quiet) flushDamage(t); return; } }   // Coraza de Pigmento
+  else if (t.T.w3 || o.elem) amt = w3Absorb(t, amt, dx, dy, o);  // escudo frontal y aura del Tejedor
+  if (t.T.boss) { amt = bossGate(t, amt, o); if (amt <= 0) { t.hit = Math.max(t.hit, 0.5); return; } }   // muros de fase + tope del Rayo
   t.hp -= amt;
   t.flash = 1;
   t.an.hurtT = 0.15;   // frame de golpe (no interrumpe un aviso de ataque)
@@ -319,13 +360,15 @@ function killEnemy(t, color, o = {}) {
   sparkles(t.x, t.y, 6, 280);
   addShake(big ? 0.45 : 0.32);
   haptic(18);
+  if (t.T.w3) w3Killed(t, o);
+  if (t.affix === 'volatile') affixDeath(t);   // Pesadilla: VOLÁTIL estalla a los 0,9 s
   onKill?.(t);
 }
 
 export function nearestEnemy(x, y, range, exclude = null) {
   let best = null, bd = range * range;
   for (const t of enemies) {
-    if (!t.alive || t === exclude || t.grow < 0.5) continue;
+    if (!t.alive || t === exclude || t.grow < 0.5 || t.hidden) continue;
     const d = (t.x - x) ** 2 + (t.y - y) ** 2;
     if (d < bd) { bd = d; best = t; }
   }
@@ -343,6 +386,8 @@ export function enemyFrame(t) {
 export const atlasScale = (t) => (t.r * t.T.sw) / atlases[t.type].refW;
 // Y de la parte alta del sprite (barras, marcas, escudos)
 export function enemyTop(t) {
+  if (t.lz) return enemyBaseY(t) - 212;
+  if (t.es) return enemyBaseY(t) - 150;
   const A = atlases[t.type];
   if (A) return enemyBaseY(t) + A.move[0].top * atlasScale(t);
   const spr = sprites[t.type];
@@ -351,6 +396,9 @@ export function enemyTop(t) {
 
 export function drawEnemyShadow(ctx, t) {
   if (t.type === 'tintero') { drawBossShadow(ctx, t); return; }
+  if (t.lz) { drawLienzoShadow(ctx, t); return; }
+  if (t.es) { drawEspectroShadow(ctx, t); return; }
+  if (t.type === 'sifon') { drawSiphonShadow(ctx, t); return; }
   const s = Math.max(0.01, easeOutBack(t.grow)) * (t.alive ? 1 : t.an.alpha);
   const k = t.type === 'bruto' ? 1.15 : 1;
   floorShadow(ctx, t.x, enemyBaseY(t), t.r * k * s, t.r * 0.28 * k * s);
@@ -364,12 +412,15 @@ export function drawEnemyShadow(ctx, t) {
 }
 
 const tellAmt = (t) => (t.tell > 0 ? Math.sin((1 - t.tell / (t.tellDur || 1)) * Math.PI * 0.5) * 0.32
-  : t.kingTell > 0 ? Math.sin((1 - t.kingTell / KING.tell) * Math.PI * 0.5) * 0.22 : 0);
+  : t.kingTell > 0 ? Math.sin((1 - t.kingTell / (t.kingTellDur || KING.tell)) * Math.PI * 0.5) * 0.22 : 0);
 
 // Frame del atlas anclado en su pivote: crece al aparecer, respira, rebota al impacto, brilla rosa al
 // telegrafiar (los cuadros ya se inflan: la escala extra es solo un toque) y se desvanece al morir.
 export function drawEnemy(ctx, t, time, player) {
   if (t.type === 'tintero') { drawBoss(ctx, t, time); return; }
+  if (t.lz) { drawLienzo(ctx, t, time); return; }
+  if (t.es) { drawEspectro(ctx, t, time); return; }
+  if (t.type === 'sifon') { drawSiphon(ctx, t, time); return; }
   const fr = enemyFrame(t);
   if (!fr) { drawEnemySprite(ctx, t, time, player); return; }
   const tell = tellAmt(t), inflate = tell * 0.3, live = t.alive;
@@ -380,7 +431,7 @@ export function drawEnemy(ctx, t, time, player) {
   const W = fr.w * k, H = fr.h * k, X = -fr.ax * k, Y = -fr.ay * k;
   const A0 = live ? 1 : t.an.alpha;
   ctx.save();
-  ctx.translate(t.x + (tell ? Math.sin(time * 70) * 1.5 : 0), enemyBaseY(t) + t.r * 0.04);
+  ctx.translate(t.x + (tell ? Math.sin(time * 70) * 1.5 : 0), enemyBaseY(t) + t.r * 0.04 - (t.z || 0));   // z: salto de Lord Monocromo
   ctx.scale(t.face * sx, sy);
   ctx.globalAlpha = A0;
   ctx.drawImage(fr.cv, X, Y, W, H);
@@ -452,7 +503,7 @@ function drawExtras(ctx, t, time, top) {
 // Barra de vida tipo píldora (después del Y-sort para que no la tapen los props).
 // v3.8 — Aviso claro antes de atacar: globo «!» amarillo que late sobre la cabeza durante el aviso
 function drawTellMark(ctx, t) {
-  const k = t.tell > 0 ? 1 - t.tell / (t.tellDur || 1) : 1 - t.kingTell / KING.tell;
+  const k = t.tell > 0 ? 1 - t.tell / (t.tellDur || 1) : 1 - t.kingTell / (t.kingTellDur || KING.tell);
   const s = (t.king ? 1.25 : 1) * (0.85 + 0.25 * Math.sin(k * Math.PI * 3)), x = t.x, y = enemyTop(t) - (t.hp < t.max ? 30 : 18);
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);

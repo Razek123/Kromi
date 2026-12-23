@@ -1,21 +1,32 @@
-// Tienda Prisma: 4 paquetes de Gemas Prisma (modal panorámico del Santuario).
-// BILLING_MODE (data/seasons.js) decide el flujo:
-//   'beta_simulated' → banner "MODO BETA · Compras simuladas sin cobro real ($0)"; al tocar un paquete se
-//                      explica que es una prueba sin costo, y al confirmar se acreditan las Gemas al instante.
-//                      Cada apertura, toque, confirmación y cancelación queda en localStorage
-//                      (betaShopAnalytics) para medir qué paquetes llaman más la atención.
-//   'live_payments'  → reservado para el Lanzamiento Oficial v1.0 (sin pasarela aún: la tienda queda cerrada).
-import { save, writeSave } from './storage.js';
-import { BILLING_MODE, isBetaBilling, GEM_PACKS } from './data/seasons.js';
-import { spriteUrl, imgOr } from './assets.js';
+// Tienda Prisma (v1.0 FASE 3): oscura y mate (#1b182c), con props reales y cero pay-to-win.
+//   Fila superior: Cofre Diario Gratis (anuncio con recompensa / VIP / gratis en iPhone) + VIP Sin Anuncios.
+//   Paquetes de Google Play: Bienvenida (una vez), Bolsa Prisma (150 = Pase) y Cofre Mega Prisma.
+//   Aspectos Míticos: se compran con Gemas en cualquier plataforma.
+// Canal de pago (billing.js › payChannel):
+//   'play' Android nativo: el botón abre la hoja de Google Play; RESTAURAR COMPRAS visible.
+//   'sim'  simulador local o Beta ($0): confirmación propia y entrega al instante (con analítica local).
+//   'none' iPhone/Web: sin botones de pago; nota discreta y estado VIP/Fundador sincronizado desde Firebase.
+import './ui/shop.css';
+import { svgIcon } from './ui/icons.js';
+import { save } from './storage.js';
+import { isBetaBilling, WELCOME_PACK as W, SHOP_MYTHICS } from './data/seasons.js';
+import { spriteUrl, imgOr, aspectSrc, PROP_IMG, ESSENCE_URL } from './assets.js';
+import { costumeById, trailById, owned, buyWithGems } from './customization.js';
+import { RARITY } from './data/costumes.js';
 import { sfxTap, sfxFanfare, sfxCoin, sfxDeny } from './audio.js';
 import { haptic } from './fx.js';
+import { SKUS, payChannel, purchase, restorePurchases, ownsSku, isVip, priceOf, loadPrices, showRestore } from './billing.js';
+import { claimDailyChest, dailyLeft, fmtLeft, adLabel, adIcon, DAILY_REWARD } from './ads.js';
+import { isFounder } from './profile.js';
 
 const AKEY = 'betaShopAnalytics';
 const LOG_MAX = 120;
-const GEM_ICON = (cls = '') => imgOr('season/gem_pack_1.webp', '💎', cls);
+const GEM_ICON = (cls = '') => imgOr('season/gem_pack_1.webp', svgIcon('gem'), cls);
+const X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>';
+const propImg = (k, fb = 'gem') => imgOr(PROP_IMG[k] || `season/${k}.webp`, svgIcon(fb));
+const PACKS = ['welcome', 'gems_small', 'gems_mega'];
 
-// ---------- Analítica local (solo Beta, nunca sale del dispositivo) ----------
+// ---------- Analítica local (solo dispositivo) ----------
 function readA() {
   let a = null;
   try { a = JSON.parse(localStorage.getItem(AKEY) || 'null'); } catch { a = null; }
@@ -30,7 +41,7 @@ function track(ev, id = null) {
   if (id) {
     const P = (a.packs[id] ||= { taps: 0, buys: 0, cancels: 0, gems: 0 });
     if (ev === 'tap') P.taps++;
-    if (ev === 'buy') { P.buys++; P.gems += GEM_PACKS.find((p) => p.id === id)?.gems || 0; }
+    if (ev === 'buy') { P.buys++; P.gems += SKUS[id]?.gems || 0; }
     if (ev === 'cancel') P.cancels++;
     P.last = Date.now();
   }
@@ -41,103 +52,240 @@ function track(ev, id = null) {
 export const betaShopAnalytics = readA;
 
 // ---------- DOM ----------
-let root = null, onChange = null, pending = null, balAnim = 0;
+let root = null, onChange = null, pending = null, balAnim = 0, tick = 0;
+const ch = () => payChannel();
+// Beta: $0 · simulador local: precio de referencia · Android: precio localizado de Google Play
+const priceTag = (k) => (ch() === 'sim' ? (isBetaBilling() ? 'BETA $0' : `${SKUS[k].price} · SIM`) : priceOf(k));
 function build() {
   root = document.createElement('div');
   root.id = 'gemshop';
   root.className = 'lb-modal hidden';
   root.innerHTML = `
-    <div class="panel candy">
-      <div class="head">
-        <div class="ttl toon-text">TIENDA PRISMA</div>
-        <div class="gbal">${GEM_ICON()}<b>0</b></div>
-        <button class="x candy" type="button" aria-label="Cerrar">✕</button>
+    <div class="gs-panel">
+      <div class="gs-head">
+        <span class="gs-ttl toon-text">TIENDA PRISMA</span>
+        <span class="gs-chips"></span>
+        <span class="gs-gap"></span>
+        <span class="gs-bal">${GEM_ICON()}<b>0</b></span>
+        <button class="gs-x" type="button" aria-label="Cerrar">${X_SVG}</button>
       </div>
-      <div class="beta-banner"><b>MODO BETA</b> · Compras simuladas sin cobro real ($0)</div>
-      <div class="packs">
-        ${GEM_PACKS.map((p, i) => `
-          <button class="pack candy" type="button" data-id="${p.id}" style="--d:${i * 70}ms">
-            ${p.tag ? `<span class="ptag">${p.tag}</span>` : ''}
-            <span class="pimg">${imgOr(`season/${p.id}.webp`, '💎')}</span>
-            <span class="pnm">${p.name}</span>
-            <span class="pg">${GEM_ICON('mini')}<b>${p.gems}</b></span>
-            <span class="pp"><s>${p.price}</s><em>${isBetaBilling() ? 'BETA $0' : 'PRÓXIMAMENTE'}</em></span>
-          </button>`).join('')}
+      <div class="gs-scroll scroll">
+        <div class="gs-top">
+          <div class="gs-card daily">
+            <span class="pic">${propImg('daily', 'trophy')}</span>
+            <span class="tx"><b>COFRE DIARIO GRATIS</b><small><img src="${ESSENCE_URL}" alt=""> ${DAILY_REWARD.essence} Esencia · ${GEM_ICON('mini')} ${DAILY_REWARD.gems} Gemas</small></span>
+            <button class="gs-btn green" type="button" data-daily></button>
+          </div>
+          <div class="gs-card vip">
+            <span class="pic">${propImg('vip', 'crown')}</span>
+            <span class="tx"><b>${SKUS.vip.name.toUpperCase()}</b><small>${SKUS.vip.desc}</small></span>
+            <button class="gs-btn gold" type="button" data-buy="vip"></button>
+          </div>
+        </div>
+        <div class="gs-k">PAQUETES PRISMA<i></i></div>
+        <div class="gs-packs">
+          ${PACKS.map((k) => { const S = SKUS[k]; return `
+            <div class="gs-pack" data-k="${k}">
+              ${k === 'welcome' ? '<span class="gs-tag">OFERTA ÚNICA</span>' : S.tag ? `<span class="gs-tag gold">${S.tag}</span>` : ''}
+              <span class="pic">${propImg(S.img)}</span>
+              <b>${S.name.toUpperCase()}</b>
+              <small>${k === 'welcome' ? `${W.gems} Gemas + <em>${costumeById(W.aspect).name}</em> + Estela <em>${trailById(W.trail).name}</em>` : `${GEM_ICON('mini')} <em>${S.gems}</em> Gemas · ${S.desc}`}</small>
+              <button class="gs-btn" type="button" data-buy="${k}"></button>
+            </div>`; }).join('')}
+        </div>
+        <div class="gs-note"></div>
+        <div class="gs-k">ASPECTOS MÍTICOS<small>con Gemas</small><i></i></div>
+        <div class="gs-myths">
+          ${SHOP_MYTHICS.map((id) => { const C = costumeById(id), R = RARITY[C.rarity]; return `
+            <button class="gs-myth" type="button" data-id="${id}" style="--rc:${R.c}">
+              <span class="gs-tag" style="background:${R.c}">${R.name}</span>
+              <span class="pic"><img alt=""></span>
+              <b>${C.name}</b>
+              <small>${C.pill}</small>
+              <span class="mp"></span>
+            </button>`; }).join('')}
+        </div>
+        <div class="gs-foot">
+          <span class="gs-beta"><b>MODO BETA</b> · compras simuladas sin cobro real ($0)</span>
+          <button class="gs-restore" type="button">RESTAURAR COMPRAS</button>
+        </div>
       </div>
       <div class="gconf hidden">
-        <div class="gc-box candy">
+        <div class="gc-box">
           <span class="gc-img"></span>
           <div class="gc-txt">
             <b class="gc-t"></b>
-            <span class="gc-d">Esto es una <b>prueba de tienda</b> de la Beta: <b>no se cobra nada</b> ($0) y no se pide ningún dato de pago. Las Gemas se acreditan al instante para que pruebes la Temporada.</span>
-            <div class="two"><button class="btn-big candy gc-yes" type="button"><span>CONFIRMAR · $0</span></button><button class="btn-big candy gc-no" type="button"><span>CANCELAR</span></button></div>
+            <span class="gc-d"></span>
+            <div class="two"><button class="gs-btn green gc-yes" type="button"><span>CONFIRMAR</span></button><button class="gs-btn ghost gc-no" type="button"><span>CANCELAR</span></button></div>
           </div>
         </div>
       </div>
     </div>`;
   document.body.appendChild(root);
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
-  root.querySelector('.x').onclick = () => { sfxTap(); closeGemShop(); };
+  root.querySelector('.gs-x').onclick = () => { sfxTap(); closeGemShop(); };
   root.addEventListener('click', (e) => { if (e.target === root) closeGemShop(); });
-  for (const b of root.querySelectorAll('.pack')) b.onclick = () => tapPack(b.dataset.id, b);
+  for (const b of root.querySelectorAll('[data-buy]')) b.onclick = () => tapBuy(b.dataset.buy, b);
+  for (const b of root.querySelectorAll('.gs-myth')) b.onclick = () => tapMythic(b.dataset.id, b);
+  root.querySelector('[data-daily]').onclick = tapDaily;
+  root.querySelector('.gs-restore').onclick = tapRestore;
   root.querySelector('.gc-no').onclick = () => { sfxTap(); if (pending) track('cancel', pending); hideConfirm(); };
   root.querySelector('.gc-yes').onclick = confirmBuy;
 }
 
-function paintBal(v = save.gems) { root.querySelector('.gbal b').textContent = v; }
+function paintBal(v = save.gems) { root.querySelector('.gs-bal b').textContent = v; }
+function paintDaily() {
+  const b = root.querySelector('[data-daily]'), left = dailyLeft();
+  b.disabled = left > 0;
+  b.innerHTML = left > 0 ? `${svgIcon('timer')}<span>${fmtLeft(left)}</span>` : `${adIcon()}<span>${adLabel('daily')}</span>`;
+}
+function paintOffers() {
+  const c = ch();
+  root.classList.toggle('no-pay', c === 'none');
+  root.querySelector('.gs-chips').innerHTML =
+    (isVip() ? `<span class="gs-chip vip">${svgIcon('crown')}VIP</span>` : '') +
+    (isFounder() ? `<span class="gs-chip fnd">${svgIcon('medal')}FUNDADOR</span>` : '');
+  for (const b of root.querySelectorAll('[data-buy]')) {
+    const k = b.dataset.buy, own = ownsSku(k);
+    b.disabled = own;
+    b.classList.toggle('own', own);
+    b.innerHTML = own ? `${svgIcon('check')}<span>${k === 'vip' ? 'VIP ACTIVO' : 'TUYO'}</span>` : `<span>${priceTag(k)}</span>`;
+    b.closest('.gs-card, .gs-pack')?.classList.toggle('own', own);
+  }
+  const note = root.querySelector('.gs-note');
+  note.innerHTML = c === 'none' ? `${svgIcon('bulb')}<span>Compras directas disponibles en Android; tu cuenta y VIP se sincronizan automáticamente.</span>` : '';
+  note.classList.toggle('hidden', c !== 'none');
+  root.querySelector('.gs-beta').classList.toggle('hidden', !(c === 'sim' && isBetaBilling()));
+  root.querySelector('.gs-restore').classList.toggle('hidden', !showRestore());
+  for (const b of root.querySelectorAll('.gs-myth')) {
+    const id = b.dataset.id, im = b.querySelector('.pic img'), own = owned('set', id);
+    if (!im.src) { const src = aspectSrc(id); if (src) im.src = src; }
+    b.classList.toggle('own', own);
+    b.querySelector('.mp').innerHTML = own ? `${svgIcon('check')}<b>TUYO</b>` : `${GEM_ICON('mini')}<b>${costumeById(id).gems}</b>`;
+  }
+  paintDaily();
+}
 
 export function openGemShop(cb) {
   if (!root) build();
   onChange = cb || null;
   hideConfirm();
   paintBal();
-  root.classList.toggle('closed', !isBetaBilling());
+  paintOffers();
   root.classList.remove('hidden');
   document.body.classList.add('modal');
   track('open');
+  clearInterval(tick);
+  tick = setInterval(() => { if (gemShopOpen()) paintDaily(); else clearInterval(tick); }, 30000);
+  if (ch() === 'play') loadPrices().then((ok) => { if (ok && gemShopOpen()) paintOffers(); });
 }
 export function closeGemShop() {
   if (!root) return;
   root.classList.add('hidden');
+  clearInterval(tick);
   hideConfirm();
   if (!document.querySelector('.lb-modal:not(.hidden)')) document.body.classList.remove('modal');
 }
 export const gemShopOpen = () => !!root && !root.classList.contains('hidden');
 
-function tapPack(id, btn) {
-  const P = GEM_PACKS.find((p) => p.id === id);
-  if (!isBetaBilling()) {   // 'live_payments' aún sin pasarela: nada se vende
-    sfxDeny();
-    btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
+const shake = (btn) => { sfxDeny(); const el = btn.closest('.gs-card, .gs-pack, .gs-myth') || btn; el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); };
+
+// ---------- Cofre Diario ----------
+async function tapDaily(e) {
+  const btn = e.currentTarget;
+  if (dailyLeft() > 0) { shake(btn); return; }
+  sfxTap(); haptic(10);
+  btn.disabled = true;
+  const from = save.gems;
+  const got = await claimDailyChest();
+  if (!got) { paintDaily(); return; }
+  sfxFanfare(true); haptic([15, 30, 15, 30, 50]);
+  flyGems(root.querySelector('.gs-card.daily'), 6);
+  countUp(from, save.gems);
+  paintDaily();
+  onChange?.({ daily: got });
+}
+
+// ---------- Paquetes de dinero ----------
+function tapBuy(k, btn) {
+  if (ownsSku(k)) return;
+  const c = ch();
+  if (c === 'none') { shake(btn); return; }
+  sfxTap(); haptic(10);
+  track('tap', k);
+  if (c === 'play') { doPurchase(k); return; }   // la hoja de Google Play ya es la confirmación
+  pending = k;
+  const S = SKUS[k], C = root.querySelector('.gconf');
+  C.querySelector('.gc-img').innerHTML = propImg(S.img);
+  C.querySelector('.gc-t').innerHTML = `${S.name} <small>(${S.price} ref.${isBetaBilling() ? ' → $0 en Beta' : ' · simulador'})</small>`;
+  C.querySelector('.gc-d').innerHTML = (k === 'welcome'
+    ? `Incluye el Aspecto Mítico <b>${costumeById(W.aspect).name}</b>, <b>${W.gems} Gemas Prisma</b> y la Estela <b>${trailById(W.trail).name}</b>. Una sola vez.`
+    : S.desc) + ' <b>Compra simulada: no se cobra nada</b> ni se pide ningún dato de pago.';
+  C.querySelector('.gc-yes span').textContent = 'CONFIRMAR · $0';
+  C.classList.remove('hidden');
+}
+async function doPurchase(k) {
+  const from = save.gems;
+  const r = await purchase(k);
+  if (!r.ok) { if (r.reason !== 'cancel') sfxDeny(); track('cancel', k); paintOffers(); return; }
+  track('buy', k);
+  sfxFanfare(true); haptic([15, 30, 15, 30, 50]);
+  if (r.got?.gems) { flyGems(root.querySelector(`[data-buy="${k}"]`), 8); countUp(from, save.gems); }
+  setTimeout(paintOffers, 300);
+  onChange?.({ sku: k, ...r.got });
+}
+async function tapRestore(e) {
+  const btn = e.currentTarget;
+  sfxTap();
+  btn.disabled = true;
+  const n = await restorePurchases();
+  btn.disabled = false;
+  btn.textContent = n < 0 ? 'SIN CONEXIÓN CON GOOGLE PLAY' : n > 0 ? `${n} COMPRA(S) RESTAURADA(S)` : 'TODO ESTÁ AL DÍA';
+  setTimeout(() => { if (root) btn.textContent = 'RESTAURAR COMPRAS'; }, 2600);
+  paintBal(); paintOffers();
+  if (n > 0) onChange?.({ restored: n });
+}
+
+// ---------- Aspectos Míticos (Gemas) ----------
+function tapMythic(id, btn) {
+  const Cs = costumeById(id);
+  if (owned('set', id)) { sfxTap(); return; }
+  if (save.gems < Cs.gems) {
+    shake(btn);
+    root.querySelector('.gs-packs').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], { duration: 380 });
     return;
   }
   sfxTap(); haptic(10);
-  track('tap', id);
-  pending = id;
+  pending = 'aspect:' + id;
   const C = root.querySelector('.gconf');
-  C.querySelector('.gc-img').innerHTML = imgOr(`season/${id}.webp`, '💎');
-  C.querySelector('.gc-t').innerHTML = `${P.name} · ${P.gems} Gemas Prisma <small>(${P.price} → $0 en Beta)</small>`;
+  C.querySelector('.gc-img').innerHTML = `<img src="${aspectSrc(id)}" alt="">`;
+  C.querySelector('.gc-t').innerHTML = `${Cs.name} · Aspecto ${RARITY[Cs.rarity].name.toLowerCase()}`;
+  C.querySelector('.gc-d').innerHTML = `Ventaja: <b>${Cs.perkTxt}</b>. Se paga con <b>${Cs.gems} Gemas Prisma</b> de tu saldo (${save.gems}) y queda equipado al instante.`;
+  C.querySelector('.gc-yes span').textContent = `COMPRAR · ${Cs.gems} GEMAS`;
   C.classList.remove('hidden');
 }
 function hideConfirm() { pending = null; root?.querySelector('.gconf').classList.add('hidden'); }
 
 function confirmBuy() {
-  if (!pending || BILLING_MODE !== 'beta_simulated') return;
-  const id = pending, P = GEM_PACKS.find((p) => p.id === id);
+  if (!pending) return;
+  const p = pending;
   hideConfirm();
-  const from = save.gems;
-  save.gems += P.gems;
-  writeSave();
-  track('buy', id);
-  sfxFanfare(true); haptic([15, 30, 15, 30, 50]);
-  flyGems(root.querySelector(`.pack[data-id="${id}"]`), 8);
-  countUp(from, save.gems);
-  onChange?.(P);
+  if (p.startsWith('aspect:')) {   // Aspecto Mítico con Gemas (no pasa por la pasarela)
+    const id = p.slice(7), from = save.gems;
+    if (buyWithGems(id) !== 'ok') { sfxDeny(); return; }
+    sfxFanfare(true); haptic([15, 30, 15, 30, 50]);
+    countUp(from, save.gems);
+    paintOffers();
+    onChange?.({ aspect: id });
+    return;
+  }
+  doPurchase(p);
 }
 
-// Gemas que vuelan del paquete al contador (solo transform) y contador que sube
+// Gemas que vuelan al contador (solo transform) y contador que sube
 function flyGems(from, n) {
-  const a = from.getBoundingClientRect(), b = root.querySelector('.gbal').getBoundingClientRect();
+  if (!from) return;
+  const a = from.getBoundingClientRect(), b = root.querySelector('.gs-bal').getBoundingClientRect();
   for (let i = 0; i < n; i++) {
     const g = document.createElement('img');
     g.src = spriteUrl('season/gem_pack_1.webp'); g.className = 'fly-coin fly-gem';
@@ -155,12 +303,12 @@ function flyGems(from, n) {
 }
 function countUp(a, b) {
   cancelAnimationFrame(balAnim);
-  const t0 = performance.now(), D = 900, box = root.querySelector('.gbal');
+  const t0 = performance.now(), D = 900, box = root.querySelector('.gs-bal');
   const step = (t) => {
     const k = Math.min(1, (t - t0) / D), e = 1 - (1 - k) ** 3;
     paintBal(Math.round(a + (b - a) * e));
     if (k < 1) balAnim = requestAnimationFrame(step);
-    else box.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 });
+    else box.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 320 });
   };
   balAnim = requestAnimationFrame(step);
 }

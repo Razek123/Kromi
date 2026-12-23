@@ -7,14 +7,18 @@
 // El SDK de Firebase se descarga aquí de forma diferida: el arranque del juego no espera por él.
 // Toques: tap.js activa los botones en el mismo pointerdown; la capa corta pointerdown (stopPropagation)
 // para que el Canvas nunca robe el toque. Sin backdrop-filter (caro en GPU móvil).
+import { ic, svgIcon } from './icons.js';
 import './beta.css';
 import {
   beta, MOCK, PREVIEW, authApi, setMockMode, firebaseConfigured, validateUsername, DENIED_MSG,
   FOUNDER_REWARDS, FOUNDER_REWARD_INFO, IS_OFFICIAL_LAUNCH, canClaimOfficialLaunchRewards,
 } from '../firebase/betaShared.js';
 import { spriteUrl } from '../assets.js';
+import { FORGOT_BTN, bindForgot } from './forgotPassword.js';
+import { LOCAL_DEV, enterLocalDev } from '../firebase/localDev.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
 import { haptic } from '../fx.js';
+import { legalHref } from '../siteConfig.js';
 
 const LOGO = spriteUrl('logo-arkaden-games.webp');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,6 +70,8 @@ function screenConfig() {
   card().className = 'bg-card bg-mini';
   let official = null;
   try { official = new URL(BETA_URL); } catch { /* URL mal escrita: se muestra la pantalla normal */ }
+  // El juego vive en /jugar (la raíz es la landing pública)
+  if (official && official.pathname.replace(/\/+$/, '') === '') official = new URL('/jugar', official);
   if (!import.meta.env.DEV && official && official.origin !== location.origin) {
     card().innerHTML = `${brand('KROMI · BETA CERRADA')}
       <h2>Te llevamos a la Beta</h2>
@@ -102,16 +108,19 @@ function screenLogin(err = '', email = '') {
     <form class="bg-col bg-form" novalidate autocomplete="on">
       <h2>Acceso Beta Cerrada</h2>
       <label class="bg-lbl">Correo<input class="bg-in" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="tu@correo.com" value="${esc(email)}"></label>
-      <label class="bg-lbl">Contraseña<span class="bg-pw"><input class="bg-in" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="KROMI-XXXX-XXXX"><button class="bg-eye" type="button" aria-label="Mostrar contraseña">👁</button></span></label>
+      <label class="bg-lbl">Contraseña<span class="bg-pw"><input class="bg-in" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="KROMI-XXXX-XXXX"><button class="bg-eye" type="button" aria-label="Mostrar contraseña">${svgIcon('eye')}</button></span></label>
       <div class="bg-err" role="alert" aria-live="assertive">${esc(err)}</div>
       <button class="bg-btn bg-go" type="submit">Entrar a la Beta</button>
+      ${FORGOT_BTN}
+      <p class="bg-legal"><a href="${legalHref('privacy')}" target="_blank" rel="noopener">Privacidad</a> · <a href="${legalHref('terms')}" target="_blank" rel="noopener">Términos</a></p>
     </form>`;
   const f = card().querySelector('form'), go = f.querySelector('.bg-go'), errEl = f.querySelector('.bg-err');
   const pw = f.password;
   f.querySelector('.bg-eye').onclick = () => { pw.type = pw.type === 'password' ? 'text' : 'password'; };
   card().querySelector('.bg-unmock')?.addEventListener('click', () => { setMockMode(false); location.replace(location.pathname); });
   if (err) { errEl.classList.add('show'); shake(f); }
-  f.addEventListener('input', () => errEl.classList.remove('show'));
+  f.addEventListener('input', () => errEl.classList.remove('show', 'ok'));
+  bindForgot(f.querySelector('.bg-forgot'), f.email, errEl);
   const submit = async (e) => {
     e?.preventDefault();
     if (go.disabled) return;
@@ -146,7 +155,7 @@ function screenWelcome(r) {
     </div>
     <div class="bg-col">
       <h2>Tus recompensas de Fundador</h2>
-      <ul class="bg-rewards">${FOUNDER_REWARDS.map((id) => { const R = FOUNDER_REWARD_INFO[id]; return `<li><span class="ic">${R.icon}</span><span><b>${R.name}</b><small>${R.desc}</small></span><em>EXCLUSIVO</em></li>`; }).join('')}</ul>
+      <ul class="bg-rewards">${FOUNDER_REWARDS.map((id) => { const R = FOUNDER_REWARD_INFO[id]; return `<li><span class="ic">${ic(R.icon)}</span><span><b>${R.name}</b><small>${R.desc}</small></span><em>EXCLUSIVO</em></li>`; }).join('')}</ul>
       <button class="bg-btn bg-next" type="button">Elegir mi usuario →</button>
       <button class="bg-link bg-out" type="button">No soy ${esc(r.email)} · Cerrar sesión</button>
     </div>`;
@@ -224,7 +233,7 @@ function screenUsername(r, value = '') {
 function screenClaimed(r) {
   card().className = 'bg-card bg-mini bg-claimed';
   card().innerHTML = `${brand('BETA TESTER FUNDADOR')}
-    <div class="bg-seal">🏅</div>
+    <div class="bg-seal">${svgIcon('medal')}</div>
     <h2>¡Listo, @${esc(r.username)}!</h2>
     <p class="bg-p">Tus 3 recompensas de Fundador quedaron <b>aseguradas</b> en tu cuenta.</p>
     <button class="bg-btn bg-go" type="button">Entrar al Santuario</button>`;
@@ -232,7 +241,7 @@ function screenClaimed(r) {
 }
 
 // ---------- Flujo ----------
-function showErr(el, msg) { el.textContent = msg; el.classList.add('show'); }
+function showErr(el, msg) { el.textContent = msg; el.classList.remove('ok'); el.classList.add('show'); }
 function shake(n) { n.classList.remove('bg-shake'); void n.offsetWidth; n.classList.add('bg-shake'); }
 
 function route(r) {
@@ -275,6 +284,8 @@ async function logoutAndRestart() {
 export const betaGate = {
   // Resuelve cuando el tester tiene acceso (sesión lista + @usuario elegido)
   start() {
+    // Sandbox Local v1.0: sin pantalla de acceso, sin Firebase, directo como @DevArkaden
+    if (LOCAL_DEV) { enterLocalDev(beta); return Promise.resolve(); }
     return new Promise((resolve) => {
       done = resolve;
       mount();
@@ -289,6 +300,16 @@ export async function betaLogout() {
   location.reload();
 }
 
+// Eliminar cuenta desde Ajustes › Cuenta → { ok } | { ok: false, error }
+export async function betaDeleteAccount(password) {
+  try { return await (await authApi()).deleteAccount(password); } catch { return { ok: false, error: 'Sin conexión a internet. Revisa tu red y vuelve a intentar.' }; }
+}
+
+// Cambiar contraseña desde Ajustes › Cuenta → { ok } | { ok: false, error }
+export async function betaChangePassword(current, next) {
+  try { return await (await authApi()).changePassword(current, next); } catch { return { ok: false, error: 'Sin conexión a internet. Revisa tu red y vuelve a intentar.' }; }
+}
+
 // ---------- Santuario: @usuario + insignia de Fundador ----------
 // Devuelve el nodo (se agrega al #lobby). El botón de canje queda montado, oculto hasta la v1.0.
 export function founderBadge(onFeedback) {
@@ -297,10 +318,10 @@ export function founderBadge(onFeedback) {
   n.innerHTML = `
     <div class="bf-card">
       <b class="bf-user"></b>
-      <span class="bf-badge">🏅 Beta Tester Fundador — Recompensas aseguradas</span>
+      <span class="bf-badge">${svgIcon('medal')} Beta Tester Fundador — Recompensas aseguradas</span>
       <button class="bf-claim hidden" type="button">Canjear Recompensas de Beta</button>
     </div>
-    <button class="bf-fb" type="button">💬 Enviar Opinión / Reportar Bug</button>`;
+    <button class="bf-fb" type="button">${svgIcon('chat')} Enviar Opinión / Reportar Bug</button>`;
   n.addEventListener('pointerdown', (e) => e.stopPropagation());
   n.querySelector('.bf-fb').onclick = () => { sfxTap(); onFeedback?.(); };
   n.querySelector('.bf-claim').onclick = () => { sfxTap(); /* v1.0: canje real en el Lanzamiento Oficial */ };

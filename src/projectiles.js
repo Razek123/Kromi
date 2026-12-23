@@ -13,6 +13,7 @@ import { cleanInkAt, inkLanded } from './inkpools.js';
 import { dropAcid } from './acid.js';
 import { zapBolt, solarFire } from './reactions.js';
 import { Pool } from './utils/pool.js';
+import { diff, abyssK } from './difficulty.js';
 import { TAU, rand, pick, angleDamp, distToSegment, shade } from './utils/math.js';
 import { emit, burst, stamp, splash, haptic, sparkles } from './fx.js';
 import { enemies as targets, damageEnemy as damageTarget, nearestEnemy as nearestTarget } from './enemies.js';
@@ -37,17 +38,18 @@ const pool = new Pool(LIMITS.projectiles, () => ({
 }));
 
 
-// tint: color de la gota (Lluvia Eléctrica: gotas arcoíris que encadenan un rayo al impactar)
-export function fireShot(type, x, y, dx, dy, tint = null) {
+// o.zap: la gota encadena un rayo al impactar (Lluvia Eléctrica) · o.mul: multiplicador de daño por gota.
+// La gota SIEMPRE es del color disparado (type): nunca se tiñe de otros colores ni de colores bloqueados.
+export function fireShot(type, x, y, dx, dy, o = null) {
   const d = SHOT[type];
   const p = pool.get();
   if (!p) return;
   p.type = type; p.x = x; p.y = y;
   const sp = d.speed * cosPerk.shotMul();   // + Cyber Arcade
   p.vx = dx * sp; p.vy = dy * sp;
-  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg();
-  p.lastHit = null; p.trailT = 0; p.color = tint || d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!tint;
-  burst(x, y, p.color, tint ? 2 : 4, 150, { size: 3.5, life: 0.25 });
+  p.r = d.r * perk.shotSize(); p.life = d.life; p.bounces = (d.bounces || 0) + (type === 'gold' ? pas.goldBounce() : 0); p.mul = perk.shotDmg() * (o?.mul || 1);
+  p.lastHit = null; p.trailT = 0; p.color = d.color; p.spin = rand(0, TAU); p.hits.length = 0; p.zap = !!o?.zap; p.refl = false;
+  burst(x, y, p.color, o ? 2 : 4, 150, { size: 3.5, life: 0.25 });
 }
 
 function explode(x, y, mul = 1) {
@@ -114,7 +116,7 @@ function updateComets(dt) {
     c.t += dt;
     c.x += c.vx * dt; c.y += c.vy * dt;
     const W = area.wall;
-    if (c.t >= COMET.life || c.x < W || c.y < W || c.x > area.w - W || c.y > area.h - W || hitsWall(c.x, c.y + 10, COMET.r * 0.5)) { cometEnd(c); continue; }
+    if (c.t >= COMET.life || c.x < W || c.y < W || c.x > area.w - W || c.y > area.h - W || hitsWall(c.x, c.y + 10, COMET.r * 0.5, true)) { cometEnd(c); continue; }
     if ((c.fireT -= dt) <= 0) { c.fireT = COMET.fireEvery * 2; solarFire(c.x, c.y + 12, 46, 26, 1.8); }
     emit(c.x, c.y, Math.random() < 0.5 ? COLORS.gold : COLORS.orange, { vx: -c.vx * 0.2 + rand(-60, 60), vy: -c.vy * 0.2 + rand(-60, 60), life: 0.35, size: rand(4, 7), drag: 3 });
     for (const t of targets) {
@@ -229,6 +231,11 @@ export function updateProjectiles(dt) {
     }
     let dead = false;
     const W = area.wall;
+    if (deflect && !p.refl) {   // Reina: rebote en un Espejo · 'kill' = la gota se rompe contra un Pilar Espejo
+      const r = deflect(p);
+      if (r === 'kill') { pool.kill(i); continue; }
+      if (r) p.refl = true;
+    }
     cleanInkAt(p.x, p.y + 12, p.r + 6);   // disparar sobre un charco de tinta lo limpia
     const pz = puzzleAt(p.x, p.y + 10, p.r);
     if (pz) { // obstáculo de puzle: solo cuenta el color correcto
@@ -242,10 +249,11 @@ export function updateProjectiles(dt) {
       damageBarrel(bar, (d.dmg || 10) * p.mul, p.vx / sp, p.vy / sp);
       stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 });
       dead = true;
-    } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6)) {
+    } else if (p.life <= 0 || p.x < W || p.y < W || p.x > area.w - W || p.y > area.h - W || hitsProp(p.x, p.y + 10, p.r) || hitsWall(p.x, p.y + 10, p.r * 0.6, true)) {
       if (p.type === 'red') explode(p.x, p.y, p.mul);
       else if (p.type === 'emerald') dropAcid(p.x, p.y + 12);
       else { stamp(p.x, p.y + 8, p.r * 0.9, p.color); burst(p.x, p.y, p.color, 3, 90, { size: 3, life: 0.25 }); }
+      shotLand?.(p.x, p.y + 10, p.color);
       dead = true;
     } else {
       for (const t of targets) {
@@ -305,17 +313,54 @@ export function clearProjectiles() { pool.clear(); ink.clear(); beam.active = fa
 // ---------- Proyectiles enemigos: bolas de tinta (kind 0) y esquirlas de cristal (kind 1, Mundo 2) ----------
 const ink = new Pool(LIMITS.ink, () => ({ x: 0, y: 0, vx: 0, vy: 0, r: 10, life: 0, dmg: 0, t: 0, kind: 0 }));
 const SHARD = '#C9B6FF', SHARD_LIGHT = '#EAF6FF';
+// Mundo 3: 2 = orbe dorada (parry) · 3 = Lanza del Vacío (sin parry) · 4 = lanza dorada (parry)
+const AMBER = '#FFB82E', AMBER_LIGHT = '#FFE7A3';
+export const INK_ORB = 2, INK_SPEAR = 3, INK_SPEAR_GOLD = 4;
 
 export function fireInk(x, y, dx, dy, speed, dmg, kind = 0) {
   const b = ink.get();
   if (!b) return;
-  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind;
+  speed *= diff.proj * abyssK.spd;   // Maestría y Abismo (+4 % cada 10 oleadas, tope +28 %)
+  b.x = x; b.y = y; b.vx = dx * speed; b.vy = dy * speed; b.r = kind ? 9 : 10; b.life = 2.6; b.dmg = dmg; b.t = 0; b.kind = kind; b.slowed = false;
+  if (kind >= 2) { b.r = kind === 2 ? 12 : 9; b.life = 3.2; burst(x, y, kind === 3 ? '#3A2F5C' : AMBER, 5, 150, { size: 3.5, life: 0.25 }); return; }
   if (kind) { burst(x, y, SHARD, 5, 150, { size: 3.5, life: 0.25 }); burst(x, y, '#ffffff', 2, 110, { kind: 1, size: 7, life: 0.25 }); return; }
   burst(x, y, COLORS.ink, 6, 140, { size: 4, life: 0.3 });
   burst(x, y, '#9B5DE5', 3, 110, { size: 3, life: 0.25 });
 }
 
+// Búho de Cristal (Compañero Activo): frena una vez los proyectiles enemigos cercanos. Devuelve cuántos.
+export function slowInkNear(x, y, R, k) {
+  const it = ink.items;
+  let n = 0;
+  for (let i = 0; i < ink.count; i++) {
+    const b = it[i];
+    if (b.slowed || (b.x - x) ** 2 + (b.y - y) ** 2 > R * R) continue;
+    b.slowed = true; b.vx *= k; b.vy *= k; b.life += 1; n++;
+    burst(b.x, b.y, '#BDEFFF', 2, 80, { size: 3, life: 0.3 });
+  }
+  return n;
+}
+// Escudo Prismático: borra los proyectiles enemigos que tocan la cúpula (devuelve cuántos)
+export function eraseInkNear(x, y, R) {
+  const it = ink.items;
+  let n = 0;
+  for (let i = ink.count - 1; i >= 0; i--) {
+    const b = it[i];
+    if ((b.x - x) ** 2 + (b.y - y) ** 2 > (R + b.r) ** 2) continue;
+    burst(b.x, b.y, '#E6F8FF', 4, 140, { size: 3.5, life: 0.3 });
+    ink.kill(i); n++;
+  }
+  return n;
+}
+// Espejos de la Reina (queen.js): rebotan los disparos básicos de Kromi. fn(p) → true si lo desvió.
+let deflect = null;
+export function setShotDeflect(fn) { deflect = fn; }
+// Lienzo Cero (bosses/lienzoCero.js): una gota que cae al suelo deja «pintura fresca» durante el Borrado Masivo
+let shotLand = null;
+export function setShotLand(fn) { shotLand = fn; }
+
 function inkSplat(b) {
+  if (b.kind >= 2) { burst(b.x, b.y, b.kind === 3 ? '#3A2F5C' : AMBER, 8, 170, { size: 3.5, life: 0.3 }); return; }
   if (b.kind) {   // la esquirla se hace añicos (no deja charco)
     burst(b.x, b.y, SHARD, 7, 170, { size: 3.5, life: 0.3 });
     burst(b.x, b.y, '#ffffff', 2, 120, { kind: 1, size: 7, life: 0.3 });
@@ -333,12 +378,12 @@ export function updateInk(dt) {
     const b = it[i];
     b.life -= dt; b.t += dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (Math.random() < 0.35) emit(b.x, b.y, b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
-    let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4) || hitsProp(b.x, b.y + 10, 4);
+    if (Math.random() < 0.35) emit(b.x, b.y, b.kind >= 2 ? (b.kind === 3 ? '#3A2F5C' : AMBER) : b.kind ? SHARD : COLORS.ink, { vx: rand(-20, 20), vy: rand(-20, 20), life: 0.3, size: 3, drag: 4 });
+    let dead = b.life <= 0 || b.x < W || b.y < W || b.x > area.w - W || b.y > area.h - W || hitsWall(b.x, b.y + 10, 4, true) || hitsProp(b.x, b.y + 10, 4);
     if (!dead && !player.dead) {
       const dx = player.x - b.x, dy = player.y - b.y, rr = player.r * 0.8 + b.r;
       const sr = player.r * 1.35 + b.r;   // el Dash "traga" con un margen generoso
-      if (player.dashT > 0 && parryUnlocked() && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y); ink.kill(i); continue; }
+      if (player.dashT > 0 && b.kind !== 3 && (parryUnlocked() || b.kind >= 2) && dx * dx + dy * dy < sr * sr) { swallowInk(b.x, b.y, b.kind); ink.kill(i); continue; }
       if (dx * dx + dy * dy < rr * rr) {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         hurtPlayer(b.dmg, b.vx / sp, b.vy / sp, 1.2);
@@ -354,6 +399,7 @@ export function drawInk(ctx) {
   for (let i = 0; i < ink.count; i++) floorShadow(ctx, it[i].x, it[i].y + 18, it[i].r * 0.9, it[i].r * 0.35);
   for (let i = 0; i < ink.count; i++) {
     const b = it[i], r = b.r, w = 1 + 0.12 * Math.sin(b.t * 22);
+    if (b.kind >= 2) { drawW3Bolt(ctx, b); continue; }
     if (b.kind) { drawShard(ctx, b); continue; }
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -369,6 +415,29 @@ export function drawInk(ctx) {
     ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.38, r * 0.34, r * 0.18, -0.5, 0, TAU); ctx.fill();
     ctx.restore();
   }
+}
+
+// Mundo 3: orbe dorada (con aro blanco que avisa «¡dashea!») y lanzas (oscura sin parry / dorada con parry)
+function drawW3Bolt(ctx, b) {
+  const r = b.r;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.lineWidth = OUTLINE_W; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
+  if (b.kind === 2) {
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = AMBER; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = AMBER_LIGHT; ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.3, r * 0.38, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(b.t * 14);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.45, 0, TAU); ctx.stroke();
+  } else {
+    ctx.rotate(Math.atan2(b.vy, b.vx));
+    ctx.beginPath(); ctx.moveTo(r * 2.6, 0); ctx.lineTo(-r * 0.4, -r * 0.62); ctx.lineTo(-r * 1.8, 0); ctx.lineTo(-r * 0.4, r * 0.62); ctx.closePath();
+    ctx.fillStyle = b.kind === 3 ? '#2A2342' : AMBER; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = b.kind === 3 ? '#6B5FA0' : AMBER_LIGHT;
+    ctx.beginPath(); ctx.moveTo(r * 2, 0); ctx.lineTo(-r * 0.3, -r * 0.3); ctx.lineTo(-r * 0.6, 0); ctx.closePath(); ctx.fill();
+    if (b.kind === 4) { ctx.globalAlpha = 0.5 + 0.4 * Math.sin(b.t * 14); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 0, r * 2.6, r * 1.2, 0, 0, TAU); ctx.stroke(); }
+  }
+  ctx.restore();
 }
 
 // Esquirla de cristal: rombo alargado lila con faceta clara, gira un poco al volar
@@ -388,7 +457,7 @@ function drawShard(ctx, b) {
 // ---------- Rayo Arcoíris ----------
 // Vórtice Prisma: el Rayo crece y lo rodea una espiral de 3 brazos que daña alrededor de Kromi
 const VORTEX = { len: 1.4, R: 165, dps: 34, arms: 3 };
-export const beam = { vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, reach: TUNING.beamLen, blocked: false, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
+export const beam = { id: 0, vortex: false, active: false, t: 0, dur: TUNING.rainbowDur, angle: 0, len: TUNING.beamLen, reach: TUNING.beamLen, blocked: false, x: 0, y: 0, paintAcc: 0, ringT: 0, ringK: 0 };
 
 // v3.8 — Alcance real: el Rayo se corta en el primer muro o en el borde del área (ahí estalla el impacto)
 const REACH_STEP = 12;
@@ -396,14 +465,14 @@ function beamReach(ox, oy, ca, sa, maxL) {
   const M = area.wall;
   for (let d = REACH_STEP; d <= maxL; d += REACH_STEP) {
     const x = ox + ca * d, y = oy + sa * d;
-    if (x < M || y < M * 0.6 || x > area.w - M || y > area.h - M * 0.6 || hitsWall(x, y + 10, 0)) { beam.blocked = true; return Math.max(REACH_STEP, d - REACH_STEP * 0.5); }
+    if (x < M || y < M * 0.6 || x > area.w - M || y > area.h - M * 0.6 || hitsWall(x, y + 10, 0, true)) { beam.blocked = true; return Math.max(REACH_STEP, d - REACH_STEP * 0.5); }
   }
   beam.blocked = false;
   return maxL;
 }
 
 export function startBeam(angle) {
-  beam.active = true;
+  beam.active = true; beam.id++;   // cada activación tiene su propio tope de daño a jefes
   beam.t = beam.dur = player.beamDur;   // Chorro Arcoíris alarga el rayo
   beam.len = TUNING.beamLen * (run.evo_prism_vortex ? VORTEX.len : 1);   // Vórtice Prisma: gran alcance
   beam.vortex = !!run.evo_prism_vortex;

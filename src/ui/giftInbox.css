@@ -1,0 +1,28 @@
+/* Regalo de ARKADEN (giftInbox.js): modal oscuro mate, en --u y pensado para horizontal */
+#giftinbox {
+  position: fixed; inset: 0; z-index: 47; display: grid; place-items: center; box-sizing: border-box;
+  padding: calc(var(--sat) + var(--u) * 10) calc(var(--sar) + var(--u) * 14) calc(var(--sab) + var(--u) * 10) calc(var(--sal) + var(--u) * 14);
+  background: rgba(10, 8, 20, .82); color: #F4EEDD; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+#giftinbox.hidden { display: none; }
+#giftinbox .gi-card {
+  display: flex; flex-direction: column; gap: calc(var(--u) * 12); width: min(calc(var(--u) * 470), 100%); max-height: 100%; box-sizing: border-box;
+  padding: calc(var(--u) * 18) calc(var(--u) * 20); overflow-y: auto; touch-action: pan-y;
+  background: #1b182c; border: 1px solid #2f2a47; border-radius: calc(var(--u) * 14); text-align: center;
+}
+#giftinbox h2 { margin: 0; font: 900 calc(var(--u) * 22) / 1.1 system-ui, sans-serif; color: #FFB82E; }
+#giftinbox p { margin: 0; }
+#giftinbox .gi-msg { font: 600 calc(var(--u) * 13) / 1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+#giftinbox .gi-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); }
+#giftinbox li { display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 7) calc(var(--u) * 12) calc(var(--u) * 7) calc(var(--u) * 8); background: #151324; border: 1px solid #2f2a47; border-radius: calc(var(--u) * 10); text-align: left; }
+#giftinbox li b, #giftinbox li small { display: block; }
+#giftinbox li b { font: 800 calc(var(--u) * 14) / 1.15 system-ui, sans-serif; }
+#giftinbox li small { font: 600 calc(var(--u) * 10.5) / 1.25 system-ui, sans-serif; color: #A9A3C2; }
+#giftinbox .gi-pic { display: grid; place-items: center; width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
+#giftinbox .gi-pic img, #giftinbox .gi-pic svg { max-width: 100%; max-height: 100%; width: calc(var(--u) * 34); height: calc(var(--u) * 34); object-fit: contain; }
+#giftinbox .gi-err { font: 600 calc(var(--u) * 11.5) / 1.35 system-ui, sans-serif; color: #FF9AAC; }
+#giftinbox .gi-acts { display: flex; justify-content: center; gap: calc(var(--u) * 10); }
+#giftinbox button { min-height: max(44px, calc(var(--u) * 40)); padding: 0 calc(var(--u) * 22); border-radius: calc(var(--u) * 10); border: 1px solid #2f2a47; background: #151324; color: #D8D3EA; font: 800 calc(var(--u) * 13) / 1 system-ui, sans-serif; cursor: pointer; }
+#giftinbox .gi-go { background: #FFB82E; border-color: #FFB82E; color: #1b182c; }
+#giftinbox button:disabled { opacity: .6; }
+#giftinbox button:focus-visible { outline: 2px solid #F4EEDD; outline-offset: 2px; }

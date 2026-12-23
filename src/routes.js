@@ -2,6 +2,8 @@
 // (Ruta Luz, Ruta Alquimia o Ruta Tinta). Kromi entra caminando al que prefiera; el otro se apaga.
 // La ruta marca las recompensas hasta la siguiente elección (ver data/routes.js) y la elegida tras
 // la Sala 2 decide el Epílogo coleccionable que se gana al completar la run.
+import { diff } from './difficulty.js';
+import { drawIcon } from './ui/icons.js';
 import { ROUTES, ROUTE_IDS, PORTAL } from './data/routes.js';
 import { TAU } from './utils/math.js';
 import { OUT, floorShadow } from './render/toon.js';
@@ -64,7 +66,7 @@ export function applyRoute(id) {
   haptic([20, 30, 50]);
   sfxFanfare(true);
   if (R.heal) {
-    const h = Math.round(player.maxHp * R.heal);
+    const h = Math.round(player.maxHp * R.heal * diff.heal);
     player.hp = Math.min(player.maxHp, player.hp + h);
     burst(player.x, player.y - player.r, '#4AE3B5', 12, 220, { size: 5, up: 90 });
     shoutText(player.x, player.y - player.r * 2.3, `+${h} PV`, '#FFFFFF', '#2FBF93');
@@ -102,9 +104,7 @@ export function drawGate(ctx, g) {
     for (let i = 0; i < 3; i++) {
       ctx.beginPath(); ctx.ellipse(x, cy, rx * (0.75 - i * 0.22), ry * (0.75 - i * 0.22), t * (1.5 + i), 0, TAU * 0.6); ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
     }
-    ctx.font = '40px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-    ctx.fillText(R.icon, x, cy);
+    drawIcon(ctx, R.icon, x, cy, 44, '#FFFFFF');
   }
   if (!g.chosen && !picked) label(ctx, R, x, y + 34);   // cartel en el piso: el banner de arriba nunca lo tapa
   ctx.restore();

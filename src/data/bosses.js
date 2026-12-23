@@ -19,9 +19,14 @@ export const TINTERO = {
     p2At: 0.55,
     jump2Cd: 5.4, jump2Tell: 0.75, jump2TellB: 0.45, jump2Ring: 10,
     spiralCd: 6.2, spiralTell: 0.7, spiralN: 22, spiralGap: 0.055, spiralStep: 0.52, spiralSpeed: 230, spiralArms: 2,
+    // v1.0 Campaña Parte 3 — duelo renovado
+    ring2Delay: 0.2,                                     // Doble Salto Entintado: 2.º anillo concéntrico
+    rainCd: 7.5, rainTell: 0.9, rainN: 6, rainR: 48, rainDmg: 14, rainSpread: 200,   // Lluvia de Goterones
+    vacuumAt: 0.6, vacuumTime: 3, vacuumCd: 16, vacuumSpeed: 280, vacuumR: 760, vacuumRegen: 9, vacuumCut: 45, vacuumCutDmg: 90,   // Aspiradora (Examen M1)
+    orbSpeed: 240, orbDmg: 14,                           // Orbe Dorado parriable al cerrar la espiral
   },
-  // Presentación cinemática (hud.js → showBossIntro)
-  intro: { title: '¡EL TINTERO MAYOR!', sub: 'Jefe de la Gran Mancha', sprite: 'tintero', crown: false, color: '#9B5DE5' },
+  // Presentación cinemática (bossIntro.js)
+  intro: { title: 'El Tintero Mayor', sub: 'Señor de las Manchas', sprite: 'tintero', crown: false, color: '#9B5DE5' },
   hpBarName: 'EL TINTERO MAYOR',
 };
 
@@ -32,7 +37,7 @@ export const BRUTO_REY = {
   scale: { r: 1.55, hp: 6, speed: 1.15, dmgBonus: 6 },
   wave: { cd: 4.2, tell: 0.85, n: 12, speed: 230, dmg: 14, firstCd: 2.5 },   // onda de tinta
   escort: { gotero: 3, manchador: 1 },
-  intro: { title: '¡EL BRUTO REY!', sub: 'Esquiva su onda de tinta', sprite: 'bruto', crown: true, color: '#FF4D6D' },
+  intro: { title: 'El Bruto Rey', sub: 'Puño de la Gran Mancha', sprite: 'bruto', crown: true, color: '#FF4D6D' },
 };
 
 // La Reina de Cristal — jefa de la Sala 7 del Jardín de Cristal (Mundo 2). IA en queen.js.
@@ -51,8 +56,13 @@ export const REINA = {
     // enfriamiento más cortos). Al 50 %: Escudo de Cristal (absorbe vida; las Reacciones le hacen ×2).
     beam2: { len: 1.3, tell: 0.72, cd: 0.62 },
     shield: { frac: 0.14, reactMul: 2 },
+    // v1.0 Campaña Parte 3 — duelo renovado
+    bounceCd: 6.8, bounceTell: 0.85, bounceTime: 0.55, bounceLen: 760,                    // Rayo Rebotante (2 cristales)
+    mirrorCd: 17, mirrorTime: 10, mirrorFanCd: 1.9, mirrorR: 46, mirrorTake: 0.6, expose: 4, exposeMul: 1.3, exposePst: 30,   // Trío de Espejos (Examen M2)
+    sweepCd: 7.5, sweepTell: 0.75, sweepWaves: 3, sweepGap: 0.24, sweepN: 15, sweepArc: 2.3, sweepSpeed: 260,   // Barrido de Estalactitas
+    wallCd: 12, wallTell: 0.8, wallSpeed: 175, wallDmg: 10, wallW: 30,                  // Muro de Cristal
   },
-  intro: { title: '¡LA REINA DE CRISTAL!', sub: 'Soberana del Jardín', sprite: 'reina', crown: false, color: '#7FDBFF' },
+  intro: { title: 'La Reina de Cristal', sub: 'Soberana del Reflejo', sprite: 'reina', crown: false, color: '#7FDBFF' },
   hpBarName: 'REINA DE CRISTAL',
   escort: { prismato: 2 },
   reward: { first: 220, again: 80 },   // Esencia: primera victoria / revancha

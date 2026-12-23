@@ -1,0 +1,5 @@
+# Kromi · Arkaden Games — indexación permitida
+User-agent: *
+Allow: /
+
+Sitemap: __SITE_URL__/sitemap.xml

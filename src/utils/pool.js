@@ -9,6 +9,12 @@ export class Pool {
     if (this.count >= this.items.length) return null;
     return this.items[this.count++];
   }
+  // Ring-buffer: si está lleno, recicla en rotación uno de los activos (nunca asigna memoria)
+  take() {
+    if (this.count < this.items.length) return this.items[this.count++];
+    this.rr = ((this.rr || 0) + 1) % this.count;
+    return this.items[this.rr];
+  }
   kill(i) {
     const last = --this.count;
     const t = this.items[i];

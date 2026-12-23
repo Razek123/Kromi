@@ -6,9 +6,15 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "android:sync": "vite build && cap sync android",
+    "android:open": "cap open android",
     "preview": "vite preview --host",
     "optimize": "node scripts/optimize-assets.mjs",
     "slice-kromi": "node scripts/slice-kromi.mjs",
+    "slice-drops": "node scripts/slice-boss-drops.mjs",
+    "slice-pedestals": "node scripts/slice-pedestals.mjs",
+    "slice-v1-assets": "node scripts/slice-v1-assets.mjs",
+    "prepare-v1-migration": "node scripts/prepare-v1-migration.mjs",
     "slice-enemies": "node scripts/slice-enemies.mjs",
     "slice-overhaul": "node scripts/slice-overhaul.mjs",
     "slice-world2": "node scripts/slice-world2-and-final.mjs",
@@ -16,17 +22,34 @@
     "slice-kromi-costumes": "node scripts/slice-kromi-costumes.mjs",
     "slice-evo-brand": "node scripts/slice-evo-sanctuary-brand.mjs",
     "slice-season": "node scripts/slice-season-and-shop.mjs",
+    "slice-founder": "node scripts/slice-founder-assets.mjs",
+    "slice-espectro": "node scripts/slice-espectro-card.mjs",
     "slice-rainbow-vfx": "node scripts/slice-rainbow-vfx.mjs",
+    "slice-v1": "node scripts/slice-v1-animations-world3.mjs",
+    "slice-w3-props": "node scripts/slice-world3-props.mjs",
+    "slice-isaac": "node scripts/slice-isaac-assets.mjs",
+    "slice-floors": "node scripts/slice-world-floors.mjs",
+    "slice-option-a": "node scripts/slice-v1-option-a.mjs",
     "seed-beta": "node scripts/seed-beta-testers.mjs",
+    "tester": "node scripts/tester-account.mjs",
     "build:preview": "VITE_BETA_PREVIEW=1 vite build --outDir dist-preview",
-    "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting"
+    "deploy:beta": "npm run build && npx -y firebase-tools deploy --only firestore:rules,hosting",
+    "slice-ui-icons": "node scripts/slice-ui-icons.mjs",
+    "slice-adventure": "node scripts/slice-adventure-part1.mjs",
+    "slice-open": "node scripts/slice-open-arenas.mjs",
+    "slice-lienzo": "node scripts/slice-lienzo-beta.mjs"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
     "firebase-admin": "^13.10.0",
     "sharp": "^0.35.6",
     "vite": "^6.0.0"
   },
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capgo/native-purchases": "8.11.2",
     "firebase": "^12.19.0"
   }
 }

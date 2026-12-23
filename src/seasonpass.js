@@ -2,13 +2,26 @@
 // con Gemas y la "foto" de XP al empezar cada partida (para la barra animada del cierre).
 import { save, writeSave, markDirty } from './storage.js';
 import { CURRENT_SEASON as S, SEASON_XP, SEASON_BOOST } from './data/seasons.js';
-import { chestEss } from './customization.js';
+import { chestEss, grantAspect, grantTrail, trailById, costumeById } from './customization.js';
 
 // Temporada nueva (o primera vez): el progreso del pase arranca de cero; lo ganado se conserva.
 export function ensureSeason() {
-  if (save.season.id === S.id) return;
+  if (save.season.id === S.id) return syncCosmetics();
   save.season = { id: S.id, xp: 0, premium: false, free: [], prem: [], boost: false };
   writeSave();
+}
+// v1.0: el pase pasó de 15 a 25 niveles con otro reparto. Lo ya reclamado entrega los Aspectos y Estelas
+// que ahora viven en esos niveles (solo cosméticos; nada de Esencia o Gemas duplicadas). Una vez por carga.
+let synced = false;
+function syncCosmetics() {
+  if (synced) return;
+  synced = true;
+  let any = false;
+  for (const lane of ['free', 'prem']) for (const lv of save.season[lane]) for (const r of rewardsAt(lane, lv)) {
+    if (r.t === 'set' && !save.cos.sets.includes(r.id)) { save.cos.sets.push(r.id); any = true; }
+    if (r.t === 'trail' && !save.cos.trails.includes(r.id)) { save.cos.trails.push(r.id); any = true; }
+  }
+  if (any) writeSave();
 }
 
 const maxXp = () => S.maxLevel * S.xpPerLevel;
@@ -58,15 +71,11 @@ function grant(r, player) {
     case 'ess': player.essence += r.n; save.essence = player.essence; return `+${r.n} Esencia`;
     case 'chest': { const n = chestEss(r.n, true); player.essence += n; save.essence = player.essence; return `Cofre: +${n} Esencia`; }
     case 'gems': save.gems += r.n; return `+${r.n} Gemas Prisma`;
-    case 'jelly': if (!save.cos.colors.includes(r.id)) save.cos.colors.push(r.id); return 'Nueva gelatina';
-    case 'set':
-      if (!save.cos.sets.includes(r.id)) save.cos.sets.push(r.id);
-      if (!save.cos.fresh.includes(r.id)) save.cos.fresh.push(r.id);   // punto rojo del Vestidor
-      return 'Nuevo disfraz';
+    case 'set': grantAspect(r.id); return `Aspecto ${costumeById(r.id).name}`;   // punto rojo del Vestidor
+    case 'trail': grantTrail(r.id, true); return `Estela ${trailById(r.id)?.name || ''}`;
     case 'vip': save.vanity.vip = true; return 'Insignia VIP + Marco Dorado';
     case 'boost': save.season.boost = true; return '+10 % XP de Temporada';
     case 'crown': save.vanity.crown = true; return 'Corona de Temporada';
-    case 'trail': save.vanity.trail = true; return 'Estela Arcoíris Dorada';
     default: return '';
   }
 }

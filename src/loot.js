@@ -7,7 +7,7 @@ import { area } from './world.js';
 import { burst, sparkles, haptic } from './fx.js';
 import { OUT, floorShadow, sparklePath } from './render/toon.js';
 
-const SIZE = 24;
+const BASE_SIZE = 24;
 const pool = new Pool(LIMITS.coins, () => ({
   kind: 'coin', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, delay: 0, sortY: 0, magnet: false, v: 1,
 }));
@@ -15,6 +15,17 @@ export const coins = pool;
 
 // Suelta n monedas en (x, y). rain: caen desde lo alto (lluvia de victoria). value: Esencia por moneda.
 export function dropCoins(x, y, n, rain = false, value = 1) {
+  // Más de LIMITS.coinMerge en el piso: lo que falta se funde en UN orbe de mayor valor (nunca se pierde Esencia)
+  if (pool.count + n > LIMITS.coinMerge) {
+    const free = Math.max(0, LIMITS.coinMerge - pool.count);
+    if (free < n) {
+      const keep = Math.max(1, free), each = Math.floor((n * value) / keep), rest = n * value - each * keep;
+      if (free === 0 && pool.count >= LIMITS.coinMerge) { pool.items[pool.count - 1].v += n * value; return; }
+      dropCoins(x, y, keep, rain, each);
+      if (rest && pool.count) pool.items[pool.count - 1].v += rest;
+      return;
+    }
+  }
   for (let i = 0; i < n; i++) {
     const c = pool.get();
     if (!c) {   // pool lleno: el valor que falta se suma a una moneda ya en juego (nunca se pierde Esencia)
@@ -71,6 +82,8 @@ export function drawCoinShadow(ctx, c) {
 }
 
 export function drawCoin(ctx, c) {
+  // Orbe fusionado (≥ 10 de valor): se dibuja más grande para que se note que vale más
+  const SIZE = c.v >= 10 ? BASE_SIZE * Math.min(1.7, 1 + Math.log10(c.v) * 0.35) : BASE_SIZE;
   const flip = Math.cos(c.t * 6);            // giro de moneda
   const y = c.y - c.z - SIZE * 0.5 - 2 + Math.sin(c.t * 4) * 1.5 * (c.z === 0 ? 1 : 0);
   const s = sprites.essence;

@@ -1,10 +1,12 @@
 // MEJORAS (DOM + CSS caramelo), con 4 sub-pestañas arriba:
 //  - ESTADÍSTICAS: las 5 mejoras del GDD §8 (se aplican en el acto a Kromi y se guardan).
-//  - ALQUIMIA: fórmulas ilustradas de las Reacciones + mejora permanente (Daño/Radio) con Esencia.
+//  - ALQUIMIA · EVO: todo el sistema en un solo lugar → fórmulas de las Reacciones, Árbol de Maestría
+//    (Nv.1 → Nv.2 → ★Nv.3 por detonaciones, antes en el Códice), mejora permanente (Daño/Radio) con
+//    Esencia y, debajo, las Evoluciones (Cartas Dúo Doradas) con sus 2 requisitos.
 //  - PALETA (3/3): elige los 3 colores que llevas a la partida y mira qué Reacciones forman.
-//  - EVOLUCIONES (x/4): las Cartas Dúo Doradas descubiertas y sus 2 requisitos (antes en el Códice).
-import { UPGRADES, UPGRADE_IDS, MAX_LEVEL, level, nextCost, buyUpgrade } from './upgrades.js';
-import { ESSENCE_URL, REAC_IMG, DASH_IMG, imgOr } from './assets.js';
+import { ic, svgIcon } from './ui/icons.js';
+import { UPGRADES, UPGRADE_IDS, maxLevel, level, nextCost, buyUpgrade, capped, capOf, capHint, workshopWorld } from './upgrades.js';
+import { ESSENCE_URL, REAC_IMG, DASH_IMG, ADV_ICON, imgOr } from './assets.js';
 import { COLORS } from './config.js';
 import { sfxFanfare, sfxDeny, sfxTap } from './audio.js';
 import { haptic } from './fx.js';
@@ -13,6 +15,7 @@ import { ALCH_KINDS, ALCH_INFO, REAC_ICON, ALCH_MAX, PARRY_HINT, reactionUnlocke
 import { PAL_INFO, PALETTE_SIZE, colorUnlocked, unlockedColors, equippedColor, toggleColor, activeReactions, applyPalette } from './palette.js';
 import { maybeTutorial } from './unlocks.js';
 import { EVOS, evoFile } from './evolutions.js';
+import { masteryProgress, nextMasteryTxt, MASTERY_GOALS } from './alchemyMastery.js';
 
 const O = COLORS.outline;
 const ICON = {
@@ -20,6 +23,7 @@ const ICON = {
   magnet: `<svg viewBox="-20 -20 40 40"><path d="M-12 10V-2A12 12 0 0 1 12-2V10H4V-2A4 4 0 0 0-4-2V10Z" fill="#FF4D6D" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-12 4H-4V10H-12ZM4 4H12V10H4Z" fill="#fff" stroke="${O}" stroke-width="3" stroke-linejoin="round"/><path d="M-16-12L-12-8M16-12L12-8M0-18V-14" stroke="#29C5F6" stroke-width="3" stroke-linecap="round"/></svg>`,
   rainbow: `<svg viewBox="-24 -22 48 36"><g fill="none" stroke-linecap="round"><path d="M-18 8A18 18 0 0 1 18 8" stroke="${O}" stroke-width="16"/><path d="M-18 8A18 18 0 0 1 18 8" stroke="#FF4D6D" stroke-width="4.5"/><path d="M-13.5 8A13.5 13.5 0 0 1 13.5 8" stroke="#FFD23F" stroke-width="4.5"/><path d="M-9 8A9 9 0 0 1 9 8" stroke="#29C5F6" stroke-width="4.5"/></g></svg>`,
   heart: `<svg viewBox="-20 -20 40 40"><path d="M0 15C-20 2-16-14-6-14C-2-14 0-10 0-8C0-10 2-14 6-14C16-14 20 2 0 15Z" fill="#FF7AA8" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-3 0H3M0-3V3" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="-8" cy="-7" rx="3.5" ry="2" fill="#fff" transform="rotate(-30 -8 -7)"/></svg>`,
+  shield: imgOr(ADV_ICON.shield, svgIcon('shield')),
   speed: `<svg viewBox="-22 -20 44 40"><path d="M4-14C11-4 14 1 14 6A10 10 0 0 1-6 6C-6 1-3-4 4-14Z" fill="#57D9A3" stroke="${O}" stroke-width="3.5" stroke-linejoin="round"/><path d="M-19-4H-9M-21 3H-10M-18 10H-8" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="1" cy="0" rx="2" ry="3.5" fill="#fff"/></svg>`,
 };
 
@@ -37,10 +41,9 @@ export function initShop(playerRef) {
       <div class="head">
         <div class="ttl toon-text">MEJORAS</div>
         <div class="seg candy">
-          <button type="button" data-s="stats">ESTADÍSTICAS</button>
-          <button type="button" data-s="alch">ALQUIMIA</button>
+          <button type="button" data-s="stats">TALLER</button>
+          <button type="button" data-s="alch">ALQUIMIA · EVO <span class="ec">(0/4)</span></button>
           <button type="button" data-s="pal">PALETA <span class="pc">(3/3)</span></button>
-          <button type="button" data-s="evo">EVOLUCIONES <span class="ec">(0/4)</span></button>
         </div>
         <div class="bal candy"><img src="${ESSENCE_URL}" alt=""><b>0</b></div>
         <button class="x candy" type="button" aria-label="Cerrar">✕</button>
@@ -52,14 +55,13 @@ export function initShop(playerRef) {
             <div class="info">
               <div class="nm">${UPGRADES[id].name}</div>
               <div class="fx"></div>
-              <div class="lv"><span class="segs">${'<i></i>'.repeat(MAX_LEVEL)}</span><b></b></div>
+              <div class="lv"><span class="segs">${'<i></i>'.repeat(maxLevel(id))}</span><b></b></div>
             </div>
             <button class="buy candy" type="button"><img src="${ESSENCE_URL}" alt=""><b></b></button>
           </div>`).join('')}
       </div>
       <div class="list scroll view-alch hidden"></div>
       <div class="view-pal hidden"></div>
-      <div class="list scroll view-evo hidden"></div>
     </div>`;
   document.body.appendChild(root);
   root.querySelector('.x').onclick = () => { sfxTap(); closeShop(); };
@@ -98,15 +100,16 @@ export function initShop(playerRef) {
 }
 
 function setSub(s) {
+  const toEvo = s === 'evo';   // compatibilidad: «evo» ahora es la sección baja de ALQUIMIA · EVO
+  if (toEvo) s = 'alch';
   sub = s;
   root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
-  for (const v of ['stats', 'alch', 'pal', 'evo']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
+  for (const v of ['stats', 'alch', 'pal']) root.querySelector('.view-' + v).classList.toggle('hidden', v !== s);
   if (s === 'stats') render();
   else if (s === 'alch') { renderAlch(); maybeTutorial(); }
-  else if (s === 'evo') renderEvo();
   else renderPal();
   const v = root.querySelector('.view-' + s);
-  if (v) v.scrollTop = 0;
+  if (v) v.scrollTop = toEvo ? (v.querySelector('.evohead')?.offsetTop || 0) - 8 : 0;
 }
 function tryBuy(id) {
   const p = getPlayer(), c = cards[id];
@@ -127,13 +130,14 @@ function render() {
   const p = getPlayer();
   root.querySelector('.bal b').textContent = p.essence;
   for (const id of UPGRADE_IDS) {
-    const c = cards[id], l = level(id), cost = nextCost(id), U = UPGRADES[id];
-    c.fx.textContent = cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
+    const c = cards[id], l = level(id), cost = nextCost(id), U = UPGRADES[id], lock = !!U.locked?.();
+    c.fx.textContent = lock ? U.lockTxt : capped(id) ? `Tope del Taller · Mundo ${workshopWorld()} (Nv. ${capOf(id)}). ${capHint()}` : cost === null ? `¡Al máximo! ${U.fx(l)}` : `→ ${U.fx(l + 1)}`;
     c.segs.forEach((s, i) => s.classList.toggle('on', i < l));
-    c.lv.textContent = `NV ${l}/${MAX_LEVEL}`;
-    c.el.classList.toggle('max', cost === null);
+    c.lv.textContent = `NV ${l}/${maxLevel(id)}`;
+    c.el.classList.toggle('max', cost === null && !lock);
+    c.el.classList.toggle('lock', lock);
     c.buy.classList.toggle('poor', cost !== null && p.essence < cost);
-    c.cost.textContent = cost === null ? 'MÁX' : cost;
+    if (lock) c.cost.innerHTML = svgIcon('lock'); else c.cost.textContent = cost === null ? 'MÁX' : cost;
   }
 }
 
@@ -142,15 +146,15 @@ function renderAlch(keepScroll = false) {
   const v = root.querySelector('.view-alch'), y = v.scrollTop;
   const ess = getPlayer().essence;
   const parry = parryUnlocked();
-  let h = `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, '⚡')}</div><div class="t"><b>Dash Cromático</b>
+  let h = MAST_NOTE() + `<div class="alc dash"><div class="pic">${imgOr(DASH_IMG, svgIcon('bolt'))}</div><div class="t"><b>Dash Cromático</b>
     <span>Libre desde el inicio · recarga 1,5 s. Rompe barriles y te hace invulnerable un instante.</span>
-    <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : '🔒'} Parry «Tragar Tinta»</b>
+    <div class="sub ${parry ? '' : 'locked'}"><b>${parry ? '✓' : svgIcon('lock')} Parry «Tragar Tinta»</b>
     <span>${parry ? 'Dashea contra una bola de tinta: te la tragas y cargas el Arcoíris.' : PARRY_HINT}</span></div></div></div>`;
   for (const k of ALCH_KINDS) {
     const I = ALCH_INFO[k], on = reactionUnlocked(k);
-    h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], REAC_ICON[k])}${on ? '' : '<em class="pad">🔒</em>'}</div><div class="t">
+    h += `<div class="alc ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[k], ic(REAC_ICON[k]))}${on ? '' : `<em class="pad">${svgIcon('lock')}</em>`}</div><div class="t">
       <b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b>
-      <span>${on ? I.txt : '🔒 ' + I.hint}</span>`;
+      <span>${on ? I.txt : svgIcon('lock') + ' ' + I.hint}</span>${on ? masteryTree(k) : ''}`;
     if (on) for (const st of ['dmg', 'r']) {
       const l = alchLevel(k, st), cost = alchCost(k, st);
       h += `<div class="arow" data-k="${k}" data-s="${st}"><div class="lv"><em>${statText(st, l)}</em>
@@ -160,7 +164,9 @@ function renderAlch(keepScroll = false) {
     }
     h += `</div></div>`;
   }
+  h += evoSection();
   v.innerHTML = h;
+  paintSeg();
   if (keepScroll) v.scrollTop = y;
 }
 
@@ -170,9 +176,9 @@ function flashNote(r) {
   const n = root.querySelector('.view-pal .note');
   if (!n) return;
   n.textContent = !inLobby ? 'Cambia tu paleta en el Santuario, antes de jugar'
-    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta y Esmeralda se ganan en el Jardín de Cristal'
+    : r === 'full' ? (unlockedColors().length <= PALETTE_SIZE ? 'Con 3 colores, los 3 van equipados · Violeta (Nodo 2-1) y Esmeralda (Nodo 2-2) se ganan en el Jardín de Cristal'
       : save.palette.length >= PALETTE_SIZE ? 'Paleta llena: quita un color para cambiarlo' : 'Necesitas 3 colores equipados')
-    : r === 'locked' ? 'Ese color se gana en el Jardín de Cristal (Mundo 2)' : n.textContent;
+    : r === 'locked' ? 'Ese color se gana en el Jardín de Cristal (Nodos 2-1 y 2-2)' : n.textContent;
   n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
   clearTimeout(noteT);
   noteT = setTimeout(() => renderPal(), 2200);
@@ -185,13 +191,13 @@ function renderPal() {
   const cols = PALETTE_ALL.map((k) => {
     const P = PAL_INFO[k], un = colorUnlocked(k), eq = equippedColor(k);
     return `<button class="pcol candy ${eq ? 'eq' : ''} ${un ? '' : 'lk'}" type="button" data-c="${k}" style="--c:${P.color}">
-      <span class="orbc">${un ? (eq ? '✓' : '') : '🔒'}</span><b>${P.name}</b><span class="d">${un ? P.txt : P.hint}</span></button>`;
+      <span class="orbc">${un ? (eq ? '✓' : '') : svgIcon('lock')}</span><b>${P.name}</b><span class="d">${un ? P.txt : P.hint}</span></button>`;
   }).join('');
   const reacs = activeReactions();
   const rx = reacs.length ? reacs.map(({ kind, on }) => {
     const I = ALCH_INFO[kind];
-    return `<div class="rx ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[kind], REAC_ICON[kind])}</div>
-      <div class="t"><b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b><span>${on ? I.txt : '🔒 ' + I.hint}</span></div></div>`;
+    return `<div class="rx ${on ? '' : 'lock'}"><div class="pic">${imgOr(REAC_IMG[kind], ic(REAC_ICON[kind]))}</div>
+      <div class="t"><b>¡${I.name.toUpperCase()}! <span class="rec">${dot(I.recipe[0])}+${dot(I.recipe[1])}</span></b><span>${on ? I.txt : svgIcon('lock') + ' ' + I.hint}</span></div></div>`;
   }).join('') : '<div class="none">Ninguna combinación con estos colores</div>';
   v.innerHTML = `
     <div class="pleft">
@@ -207,14 +213,24 @@ function paintSeg() {
   root.querySelector('.seg .ec').textContent = `(${save.evos.length}/${EVOS.length})`;
 }
 
-// EVOLUCIONES: tarjetas de las Cartas Dúo Doradas (2 columnas); bloqueadas muestran solo sus requisitos
-function renderEvo() {
-  root.querySelector('.view-evo').innerHTML = `<div class="count">Evoluciones <b>${save.evos.length}/${EVOS.length}</b> · reúne sus 2 requisitos en una Grieta, Asalto o el Abismo</div>` + EVOS.map((E) => {
+// Árbol de Maestría (Nv.1 → Nv.2 → ★Nv.3) con la barra de detonaciones y el siguiente premio
+function masteryTree(k) {
+  const P = masteryProgress(k);
+  const tiers = [1, 2, 3].map((l) => `<span class="tier ${P.lvl >= l ? 'on' : ''}">${l === 3 ? '★' : ''}Nv.${l}</span>`).join('<i class="lnk"></i>');
+  const pct = P.need ? Math.min(100, (P.have / P.need) * 100) : 100;
+  const bar = P.need ? `<div class="mbar"><i style="width:${pct}%"></i><small>${P.have} / ${P.need} detonaciones</small></div>`
+    : `<div class="mbar max"><i style="width:100%"></i><small>★ ${P.have} detonaciones</small></div>`;
+  return `<div class="mast"><div class="tree">${tiers}</div>${bar}<em class="nx">${nextMasteryTxt(k)}</em></div>`;
+}
+// EVOLUCIONES (sección baja de ALQUIMIA · EVO): Cartas Dúo Doradas; bloqueadas muestran solo sus requisitos
+function evoSection() {
+  return `<div class="evohead"><b>✦ EVOLUCIONES ${save.evos.length}/${EVOS.length}</b><span>Máx. 3 por partida · reúne sus 2 requisitos en la misma run</span></div>` + EVOS.map((E) => {
     const got = save.evos.includes(E.id);
-    return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), E.icon)}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
+    return `<div class="evo ${got ? '' : 'lock'}" style="--c:${E.c}"><div class="pic">${imgOr(evoFile(E.id), ic(E.icon))}</div><div class="t"><b>${got ? '★ ' + E.name : '??? · Carta Dúo Dorada'}</b>
       ${got ? `<span>${E.desc()}</span>` : ''}<i>Requisitos: ${E.req}</i></div></div>`;
   }).join('');
 }
+const MAST_NOTE = () => `<div class="count">Maestría: <b>Nv. 2</b> a las ${MASTERY_GOALS[0]} detonaciones · <b>★Nv. 3</b> a las ${MASTERY_GOALS[1]}</div>`;
 
 // o.sub: sub-pestaña inicial · o.lobby: desde el Santuario (la Paleta solo se cambia ahí)
 export function openShop(onClose, o = {}) {

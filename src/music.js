@@ -8,6 +8,7 @@
 //   combat — Grietas, Asalto, Abismo  · 128 BPM · La menor · bajo marcado en corcheas, arpegios ágiles
 //   boss   — El Tintero Mayor         · 136 BPM · Re menor · stabs, riff juguetón; Fase 2: +6 % y capa
 //            extra de ritmo (semicorcheas, bombo sincopado y arpegio agudo)
+//   forge / forgeBoss — Fortaleza de Obsidiana (Mundo 3) · 132/142 BPM · Mi frigio · forja synth-arcade
 // Las preferencias, la pausa (atenuación) y el segundo plano los resuelve el bus de música de audio.js.
 import { onAudioStart, musicOut, noiseBuffer, isMusicOn } from './audio.js';
 
@@ -160,6 +161,58 @@ const TRACKS = {
       }
     },
   },
+  // v1.0 — Fortaleza de Obsidiana (Mundo 3): forja synth-arcade (Mi frigio, 132 BPM).
+  // Yunque metálico en los tiempos, bajo en semicorcheas "pistón", stabs de sierra y lead cuadrado ámbar.
+  forge: {
+    bpm: 132, bars: 8, level: 0.9, echo: 0, melLP: 2400,
+    chords: [[40, 1], [41, 0], [40, 1], [38, 0], [40, 1], [41, 0], [43, 0], [41, 0]],
+    lead: [
+      null, null, [12, _, _, 13, _, _, 12, _, 10, _, 8, _, 7, _, _, _], [5, _, 7, _, 8, _, 7, _, 5, _, 3, _, 1, _, _, _],
+      [12, _, 13, _, 15, _, 13, _, 12, _, _, _, 15, _, 17, _], [13, _, _, _, 12, _, 8, _, 13, _, 12, _, 8, _, 5, _],
+      [7, _, 10, _, 14, _, 10, _, 15, _, 14, _, 10, _, 7, _], [8, _, _, _, 13, _, _, _, 12, _, 10, _, 8, _, 7, _],
+    ],
+    PISTON: [0, 0, 12, 0, 0, 0, 12, 7, 0, 0, 12, 0, 1, 0, 12, 0],
+    step(p, i, b, t, sd) {
+      const [r, m] = this.chords[b];
+      if (i === 0) pad(p.pad, triad(r, m, 12), t, 0.014, sd * 16);
+      bass(p.bass, r - 12 + this.PISTON[i], t, i % 4 === 0 ? 0.3 : 0.17, sd * 0.9);
+      if (i === 0 || i === 7 || i === 10) stab(p.stab, triad(r, m, 24), t, 0.018);
+      const l = this.lead[b]?.[i];
+      if (l !== null && l !== undefined) lead(p.lead, 64 + l, t, 0.042, sd * 1.6);
+      if (i === 0 || i === 8 || (i === 11 && b % 2)) kick(p.drum, t, 0.38);
+      if (i === 4 || i === 12) { snare(p.drum, t, 0.14); noiseHit(p.drum, t, 0.05, 0.09, 'bandpass', 3400, 6); }   // martillo
+      if (i % 4 === 2) osc(p.drum, 'square', 1870, t, 0.02, 0.001, 0.05);   // yunque
+      if (i % 2 === 1) hat(p.drum, t, 0.025);
+    },
+  },
+  // Lord Monocromo: la forja enloquece (Mi frigio, 142 BPM; Fase 2+ añade capa de ritmo como el Tintero)
+  forgeBoss: {
+    bpm: 142, bars: 8, level: 0.95, echo: 0, melLP: 2000,
+    chords: [[40, 1], [41, 0], [43, 0], [41, 0], [40, 1], [36, 0], [38, 0], [39, 0]],
+    lead: [
+      [0, _, 1, _, 0, _, _, 7, _, 8, _, 7, _, 5, _, 1], [0, _, _, _, 12, _, _, 13, _, 12, _, 8, _, 7, _, _],
+      [3, _, 5, _, 7, _, 10, _, 12, _, 10, _, 7, _, 5, _], [1, _, _, _, 5, _, 8, _, 13, _, 12, _, 8, _, 5, _],
+      [12, _, 13, _, 12, _, _, 10, _, 8, _, 7, _, 8, _, 10], [12, _, _, _, 15, _, 13, _, 12, _, 8, _, 7, _, _, _],
+      [7, _, 8, _, 10, _, 12, _, 14, _, 12, _, 10, _, 8, _], [11, _, _, _, 12, _, _, 13, _, _, 15, _, 16, _, _, _],
+    ],
+    step(p, i, b, t, sd) {
+      const [r, m] = this.chords[b];
+      bass(p.bass, r - 12 + (i % 4 === 2 ? 12 : 0), t, i % 4 === 0 ? 0.34 : 0.2, sd * 0.95);
+      if (i === 0 || i === 3 || i === 6 || i === 10) stab(p.stab, triad(r, m, 12), t, i ? 0.022 : 0.032);
+      const l = this.lead[b][i];
+      if (l !== null) lead(p.lead, 76 + l, t, 0.048, sd * 1.5);
+      if (i % 4 === 0 || (i === 14 && b % 2)) kick(p.drum, t, 0.4);
+      if (i === 4 || i === 12) snare(p.drum, t, 0.17);
+      if (i % 2 === 0) hat(p.drum, t, 0.04);
+      if (i === 8) osc(p.drum, 'square', 1680, t, 0.024, 0.001, 0.07);
+      if (b % 4 === 3 && i >= 12) tom(p.drum, t, 0.22, [240, 200, 170, 140][i - 12]);
+      if (phase2) {
+        if (i % 2) hat(p.drum, t, 0.03);
+        if (i === 6 || i === 14) kick(p.drum, t, 0.28);
+        pluck(p.mel, triad(r, m, 24)[i % 3] + (i % 8 < 4 ? 0 : 12), t, 0.035, 0.1);
+      }
+    },
+  },
 };
 
 // ---------------------------------------------------------------- Reproductores
@@ -207,7 +260,7 @@ function tick() {
     if (p.next < now - 0.2) p.next = now + 0.02;   // tras un tirón (pestaña lenta) no se dispara una ráfaga
     const horizon = p.end ? Math.min(now + LOOK, p.end) : now + LOOK;
     while (p.next < horizon) {
-      const rate = p.name === 'boss' && phase2 ? 1.06 : 1;
+      const rate = (p.name === 'boss' || p.name === 'forgeBoss') && phase2 ? 1.06 : 1;
       const sd = 60 / (p.tr.bpm * rate) / 4;      // duración de una semicorchea
       p.tr.step(p, p.step, p.bar, p.next, sd);
       p.next += sd;
@@ -231,7 +284,7 @@ function apply() {
 export function setMusic(name) {
   if (name === want) return;
   want = name;
-  if (name !== 'boss') phase2 = false;
+  if (name !== 'boss' && name !== 'forgeBoss') phase2 = false;
   apply();
 }
 // El Tintero Mayor entra en Fase 2 (<50 % de vida): +6 % de tempo y capa extra de ritmo

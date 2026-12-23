@@ -2,37 +2,53 @@
 // (barra superior delgada, columna de accesos a la izquierda, Kromi al centro, modos + JUGAR abajo a la derecha,
 // Vestidor partido en 2, Misiones panorámicas, Ajustes).
 // El mundo queda en pausa mientras el Santuario está abierto (solo se dibuja esta escena).
+import { moveSegHtml, bindMoveSeg, paintMoveSeg } from './settings.js';
+import { svgIcon } from './ui/icons.js';
 import { view } from './canvas.js';
 import { COLORS, RAINBOW, OUTLINE_W, VERSION_LABEL } from './config.js';
 import { TAU, rand, clamp } from './utils/math.js';
-import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG } from './assets.js';
+import { sprites, grassTile, GRASS_TILE_SIZE, ESSENCE_URL, spriteUrl, imgOr, SEASON_IMG, hasFluid, aspectSrc, UI_ICON, PROP_IMG } from './assets.js';
 import { drawKromi, makeKromiState, kromiBaseY } from './render/kromi.js';
 import { animate } from './animator.js';
 import { OUT, floorShadow } from './render/toon.js';
 import { burst, sparkles, updateParticles, drawParticles, clearFx, haptic } from './fx.js';
 import { sfxTap, sfxJoy, sfxDeny, sfxFanfare, sfxCoin, setMusicOn, setSfxOn } from './audio.js';
 import { save, writeSave, resetSave } from './storage.js';
-import { setMovePad } from './input.js';
 import { levelInfo, msToMidnight } from './progress.js';
-import { ensureToday, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
-import { JELLY, jellyById, costumeById, setPreview, clearPreview, owned, equipped, locked, price, buy, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint } from './customization.js';
-import { COSTUMES, portraitFile } from './data/costumes.js';
+import { ensureToday, missionCat, missionText, missionReward, missionDone, claimMission, bonusReady, claimBonus, claimableCount, bonusEss } from './missions.js';
+import { costumeById, trailById, setPreview, clearPreview, owned, equipped, locked, price, gemPrice, buy, buyWithGems, equip, goalProgress, freshCostumes, seeCostumes, seasonLock, lockHint, shownCostume, shownTrail } from './customization.js';
+import { COSTUMES, TRAILS, RARITY, trailIcon } from './data/costumes.js';
+import { dropByTrail, SEALS } from './data/bossDrops.js';
+import { dropCount, dropReady, dropLabel, claimBossReward, anyDropReady } from './bossDrops.js';
+import { makeTrail, updateTrail, drawTrail, clearTrail } from './trails.js';
+import { mythicAmbient } from './aspectFx.js';
 import { UPGRADE_IDS, nextCost } from './upgrades.js';
 import { openShop, closeShop } from './shop.js';
 import { openCodex } from './codex.js';
-import { PASSIVE_TXT } from './passives.js';
 import { showToast } from './hud.js';
 import { exportCode, checkCode, importCode, copyText } from './backup.js';
 import { updateSanctuary, drawSanctuary, tapSanctuary, checkRescues } from './sanctuary.js';
+import { BUDDIES, equipBuddy, equipped as buddyEquipped, equippable, buddyImg } from './companions.js';
+import { openBuddyPicker } from './ui/buddyPicker.js';
+import { VORTEX } from './ui/matIcons.js';
+import { unlockGuide } from './unlockGuide.js';
 import { buildSeasonSheet, renderSeason, openSeason } from './season.js';
 import { claimableCount as seasonClaimable } from './seasonpass.js';
 import { openGemShop } from './gemshop.js';
 import { rankInfo } from './ranks.js';
 import { EDITION_LABEL, NEXT_WORLD } from './data/seasons.js';
-import { founderBadge, betaLogout } from './ui/betaGateUI.js';
+import { founderBadge, betaLogout, betaDeleteAccount, betaChangePassword } from './ui/betaGateUI.js';
 import { openFeedback } from './ui/feedbackUI.js';
+import { founderLobbyNode } from './ui/founderUI.js';
+import { openProfile } from './ui/profileUI.js';
 import { beta } from './firebase/betaShared.js';
-import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone } from './mastery.js';
+import { devSlot } from './devHooks.js';
+import { openWorldMap, closeWorldMap } from './worldMap.js';
+import { rushUnlocked, rushBestTxt } from './bossRush.js';
+import { openLeaderboard } from './leaderboard.js';
+import { STAGES, stageById, stageMode } from './data/stages.js';
+import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone, nightmareOpen } from './mastery.js';
+import { legalHref } from './siteConfig.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -41,33 +57,42 @@ const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Obje
 const TOP_H = 52, SIDE_W = 84, HOME_W = 312;
 
 // ---------- Modos de juego ----------
+// v1.0 Campaña Parte 2: AVENTURA abre el Mapa Vivo de Cromalia (9 etapas). Los modos de mundo siguen
+// existiendo (card: false) para el mapa y el panel DEV, pero ya no tienen tarjeta propia.
 const MODES = [
-  { id: 'adventure', name: 'AVENTURA', desc: 'Explora la Pradera', img: 'crystal-cyan.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
-  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Incursión · 7 salas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
-  { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5',
+  { id: 'adventure', name: 'AVENTURA', desc: 'Mapa de Cromalia · 9 etapas', img: 'adventure/map_boss_node.webp', bg: 'tile-grass.webp', c: '#57D9A3' },
+  { id: 'explore', name: 'PRADERA LIBRE', desc: 'Explora y purifica Grietas', img: 'crystal-cyan.webp', bg: 'tile-stone.webp', c: '#FF9F43' },
+  { id: 'assault', name: 'ASALTO RÁPIDO', desc: 'Incursión · 7 salas', img: 'enemy-gotero.webp', bg: 'tile-stone.webp', c: '#FF9F43', card: false },
+  { id: 'boss', name: 'JEFE: TINTERO', desc: 'El Tintero Mayor', img: 'boss-tintero.webp', c: '#9B5DE5', card: false,
     lock: () => (save.purified.length < 2 ? 'Purifica las 2 Grietas' : '') },
   { id: 'abyss', name: 'ABISMO INFINITO', desc: '', img: 'portal-grieta.webp', c: '#3B2D54',
     lock: () => (!save.boss ? 'Vence al Tintero Mayor' : '') },
   // Mundo 2: incursión de 7 salas (Ajustes › "Probar Mundo 2" lo abre sin vencer al Tintero)
-  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0',
+  { id: 'garden', name: 'JARDÍN DE CRISTAL', desc: 'Mundo 2 · 7 salas', img: 'prop-crystal.webp', bg: 'tile-crystal.webp', c: '#8E7CE0', card: false,
     lock: () => (!save.boss && !save.tryW2 ? 'Vence a El Tintero Mayor' : '') },
-  // Teaser del Lanzamiento Oficial v1.0: siempre bloqueada, no abre ningún modo
-  { id: 'world3', name: 'MUNDO 3', desc: '', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', teaser: true,
-    lock: () => 'Fortaleza de Obsidiana · Próximamente v1.0' },
+  // v1.0 — Mundo 3: Fortaleza de Obsidiana (se abre al vencer a la Reina, o con el panel DEV en local)
+  { id: 'fortress', name: 'FORTALEZA DE OBSIDIANA', desc: 'Mundo 3 · 7 salas', img: 'season/rank_1_aprendiz.webp', c: '#2B2140', card: false,
+    lock: () => (!save.reina && !save.tryW3 ? 'Vence a La Reina de Cristal' : '') },
+  // v1.0 — ASALTO DE JEFES: 4 jefes seguidos contra el reloj (se abre al vencer a Lord Monocromo · 3-3)
+  { id: 'bossrush', name: 'ASALTO DE JEFES', desc: '', img: PROP_IMG.challenger, c: '#5B3FA0',
+    lock: () => (!rushUnlocked() ? 'Vence a Lord Monocromo (3-3)' : '') },
 ];
 const modeLock = (m) => m.lock?.() || '';
 const W2_REQ = 'Completa Pradera Prisma derrotando a El Tintero Mayor';
 
 // v3.8 — Próxima Meta: el siguiente objetivo claro, con botón directo al modo que lo cumple
 function nextGoal() {
-  if (save.purified.length < 2) return { tag: 'PRÓXIMA META', txt: 'Purifica las 2 Grietas de la Pradera', sub: `Grietas ${save.purified.length}/2 · abre el combate contra el Jefe`, mode: 'adventure', go: 'EXPLORAR' };
-  if (!save.boss) return { tag: 'PRÓXIMA META · MUNDO 2', txt: W2_REQ, sub: 'Desbloquea el Jardín de Cristal', mode: 'boss', go: 'IR AL JEFE' };
-  if (!save.reina) return { tag: 'PRÓXIMA META', txt: 'Libera el Jardín de Cristal', sub: 'Mundo 2 · 7 salas · vence a la Reina', mode: 'garden', go: 'IR AL JARDÍN' };
+  // Campaña: la siguiente etapa sin completar del Mapa de Cromalia
+  const S = STAGES.find((x) => !save.stages.includes(x.id));
+  if (S) {
+    const boss = S.plan[S.plan.length - 1] === 'boss';
+    return { tag: `PRÓXIMA META · MUNDO ${S.world}`, txt: `Etapa ${S.id} · ${S.name}`, sub: boss ? `Vence a ${S.boss}` : S.info, mode: 'adventure', stage: S.id, go: 'IR AL MAPA' };
+  }
   const ms = nextMilestone();
   const star = (w, l) => stars(w) < l && { tag: 'MAESTRÍA', txt: `Consigue ${MASTERY_LV[l].stars} en ${MASTERY_WORLDS[w].name}`, sub: `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l].stars} · ${MASTERY_LV[l].txt}`, mode: MASTERY_WORLDS[w].win, lvl: l, go: 'JUGAR' };
-  return star('pradera', 2) || star('jardin', 2)
+  return star('pradera', 2) || star('jardin', 2) || star('fortaleza', 2)
     || (ms && { tag: 'HITO DEL ABISMO', txt: `Alcanza la oleada ${ms.wave} del Abismo`, sub: `Récord ${save.abyssBest} · +${ms.ess} Esencia · +${ms.gems} Gemas Beta`, mode: 'abyss', go: 'IR AL ABISMO' })
-    || star('pradera', 3) || star('jardin', 3)
+    || star('pradera', 3) || star('jardin', 3) || star('fortaleza', 3)
     || { tag: 'PRÓXIMA META', txt: '¡Cromalia está a salvo!', sub: 'Sube de Rango en el Abismo y repite con ★★★', mode: 'abyss', go: 'JUGAR' };
 }
 
@@ -85,15 +110,17 @@ const SVG = {
   check: `<svg viewBox="-20 -20 40 40"><path d="M-11 0L-3 8L12-9" fill="none" stroke="${O}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M-11 0L-3 8L12-9" fill="none" stroke="#57D9A3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   none: `<svg viewBox="-20 -20 40 40"><circle r="13" fill="#fff" stroke="${O}" stroke-width="3.5"/><path d="M-9 9L9-9" stroke="#FF4D6D" stroke-width="4" stroke-linecap="round"/></svg>`,
 };
-const MISSION_ICON = { kill: '⚔', crystal: '◆', beam: '🌈', arena: '🏟', clean: '🖌', brute: '💪', essence: '✦' };
+const MISSION_ICON = { kill: 'swords', crystal: 'gem', beam: 'rainbow', arena: 'flag', clean: 'brush', brute: 'fist', essence: 'sparkle', react: 'flask', shield: 'shield' };   // ui/icons.js
+// v1.0 · Íconos ilustrados por categoría (ui-icons/, hoja ui-missions-icons); si faltan, quedan los de siempre
+const missionIcon = (m) => { const c = missionCat(m), fb = svgIcon(MISSION_ICON[m.kind] || 'star'); return c ? imgOr(UI_ICON[c], fb) : fb; };
 
 // Columna vertical de accesos (izquierda). Tocar el acceso abierto vuelve al Santuario.
 const TABS = [
-  { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, '🛡') },
-  { id: 'wardrobe', name: 'VESTIDOR', icon: SVG.shirt },
-  { id: 'upgrades', name: 'MEJORAS', icon: SVG.up },
-  { id: 'missions', name: 'MISIONES', icon: SVG.scroll },
-  { id: 'codex', name: 'CÓDICE', icon: SVG.book },
+  { id: 'season', name: 'TEMPORADA', icon: imgOr(SEASON_IMG.shield, svgIcon('shield')) },
+  { id: 'wardrobe', name: 'VESTIDOR', icon: imgOr(UI_ICON.wardrobe, SVG.shirt) },
+  { id: 'upgrades', name: 'MEJORAS', icon: imgOr(UI_ICON.upgrades, SVG.up) },
+  { id: 'missions', name: 'MISIONES', icon: imgOr(UI_ICON.missions, SVG.scroll) },
+  { id: 'codex', name: 'CÓDICE', icon: imgOr(UI_ICON.codex, SVG.book) },
 ];
 
 // ---------- Estado ----------
@@ -101,7 +128,7 @@ const L = {
   open: false, tab: 'home', mode: 'adventure', t: 0,
   kromi: makeKromiState({ r: 58, lookY: 0.2, facing: 1 }),
   z: 0, vz: 0, k: 1, base: 0, stageY: -1, sx: 0, turnT: 5, timerT: 0,
-  wkind: 'color', sel: { color: 'mint', set: 'none' }, fresh: [],
+  wkind: 'set', sel: { set: 'none', trail: '' }, fresh: [], freshT: [], sure: '',
 };
 let hooks = {}, player = null, root = null;
 const el = {};
@@ -122,14 +149,15 @@ function build() {
   root.className = 'hidden';
   root.innerHTML = `
     <div class="lb-top">
-      <button class="lv candy" type="button" aria-label="Nivel de Pintor">
-        <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, '👑')}</span></span>
+      <button class="lv candy" type="button" aria-label="Perfil de Pintor">
+        <span class="badge"><small>NV</small><b>1</b><span class="crown">${imgOr(SEASON_IMG.crown, svgIcon('crown'))}</span></span>
         <span class="info"><small>NIVEL DE PINTOR</small><span class="xpbar"><i></i></span><em>0 / 150 XP</em></span>
+        <span class="pfi" aria-hidden="true">${svgIcon('chevR')}<small>PERFIL</small></span>
       </button>
       <button class="rank candy" type="button" aria-label="Medalla de Rango"><img alt="" src=""><b></b></button>
       <button class="streak candy" type="button" aria-label="Racha diaria">${SVG.flame}<b>1</b></button>
       <div class="ess candy">${ESS_IMG}<b>0</b></div>
-      <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, '💎')}<b>0</b><i class="plus">+</i></button>
+      <button class="gems candy" type="button" aria-label="Gemas Prisma">${imgOr(SEASON_IMG.gem, svgIcon('gem'))}<b>0</b><i class="plus">+</i></button>
       <button class="gear candy" type="button" aria-label="Ajustes">${SVG.gear}</button>
     </div>
     <nav class="lb-nav lb-side">
@@ -137,20 +165,20 @@ function build() {
     </nav>
     <div class="lb-home">
       <div class="modes">
-        ${MODES.map((m) => `
+        ${MODES.filter((m) => m.card !== false).map((m) => `
           <button class="mode candy" type="button" data-m="${m.id}" style="--c:${m.c};${m.bg ? `--bg:url('${new URL(spriteUrl(m.bg), location.href).href}')` : ''}">
-            <span class="pic"><img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()"></span>
+            <span class="pic">${m.id === 'abyss' ? VORTEX : `<img src="${spriteUrl(m.img)}" alt="" onerror="this.remove()">`}</span>
             <b>${m.name}</b><span class="d">${m.desc}</span>
             <span class="lockv">${SVG.lock}<span class="why"></span></span>
           </button>`).join('')}
       </div>
-      <div class="mast hidden"><span class="ml">MAESTRÍA</span>${[1, 2, 3].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="mt"></span></div>
-      <button class="play btn-big candy" type="button"><span>JUGAR</span><small>Aventura</small></button>
+      <div class="mast hidden"><span class="ml">MAESTRÍA</span>${[1, 2, 3, 4].map((l) => `<button class="mst" type="button" data-l="${l}">${MASTERY_LV[l].stars}</button>`).join('')}<span class="mt"></span></div>
+      <div class="playrow"><button class="lbk candy" type="button" aria-label="Ranking semanal del Abismo">${imgOr(PROP_IMG.trophy, svgIcon('trophy'))}<small>RANKING</small></button>
+      <button class="play btn-big candy" type="button"><span>JUGAR</span><small>Aventura</small></button></div>
     </div>
     <div class="lb-goal candy"><div class="gi"><small></small><b></b><span></span></div><button class="go candy" type="button"></button></div>
     <div class="sheet candy wardrobe hidden">
-      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
-      <div class="seg candy"><button type="button" data-k="color">GELATINA</button><button type="button" data-k="set">DISFRACES</button></div>
+      <div class="sh-head"><b class="toon-text">VESTIDOR</b><div class="seg candy"><button type="button" data-k="set">ASPECTOS</button><button type="button" data-k="trail">${imgOr(UI_ICON.trails, '', 'segic')}ESTELAS</button></div><div class="bal">${ESS_IMG}<b>0</b></div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
       <div class="grid scroll"></div>
       <div class="pas"><b>PASIVA</b><span></span></div>
       <button class="act btn-big candy" type="button"><span>EQUIPADO</span></button>
@@ -170,6 +198,9 @@ function build() {
   root.addEventListener('pointerdown', (e) => { if (e.target !== root) e.stopPropagation(); });
   // Beta Cerrada: @usuario + insignia de Fundador y acceso al feedback (solo en la pestaña de inicio)
   el.beta = founderBadge(() => openFeedback({ contexto: 'Otro' }));
+  el.founder = founderLobbyNode();   // Beta Final: banner de vinculación + Bóveda de Fundadores
+  el.beta.appendChild(el.founder);
+  el.beta.classList.add('off-home');   // se queda montado (refresca/sincroniza la Bóveda) pero ya no tapa el pedestal
   root.appendChild(el.beta);
   // TEMPORADA (Pase de Batalla): hoja panorámica propia (season.js)
   el.season = buildSeasonSheet(root, {
@@ -193,7 +224,7 @@ function build() {
   el.rank.onclick = () => {
     sfxTap();
     const R = rankInfo();
-    showToast(`🏅 RANGO ${R.roman} · ${R.name.toUpperCase()}`, R.next ? `${R.pts} Puntos de Rango · ${R.next.min - R.pts} para ${R.next.name}. Suma con salas, jefes y oleadas del Abismo.` : `${R.pts} Puntos de Rango · ¡el rango más alto de Cromalia!`, 3.2);
+    showToast(`@medal RANGO ${R.roman} · ${R.name.toUpperCase()}`, R.next ? `${R.pts} Puntos de Rango · ${R.next.min - R.pts} para ${R.next.name}. Suma con salas, jefes y oleadas del Abismo.` : `${R.pts} Puntos de Rango · ¡el rango más alto de Cromalia!`, 3.2);
   };
   el.essBox = root.querySelector('.lb-top .ess');
   el.play = root.querySelector('.play');
@@ -221,7 +252,7 @@ function build() {
     if (!w) return;
     if (!setLevel(w, l)) {
       sfxDeny();
-      showToast('🔒 MAESTRÍA ' + MASTERY_LV[l].stars, `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6);
+      showToast('@lock MAESTRÍA ' + MASTERY_LV[l].stars, `Vence a ${MASTERY_WORLDS[w].boss} con ${MASTERY_LV[l - 1].stars} para abrir este nivel.`, 2.6);
       return;
     }
     sfxTap(); refreshLobby();
@@ -233,18 +264,17 @@ function build() {
     if (modeLock(m)) { pickMode(G.mode); return; }
     sfxTap();
     if (G.lvl) setLevel(worldOfMode(G.mode), G.lvl);
+    if (G.stage) { L.mode = 'adventure'; refreshLobby(); openMap({ select: G.stage }); return; }
     L.mode = G.mode;
     refreshLobby();
     play();
   };
 
   el.play.onclick = play;
+  root.querySelector('.lbk').onclick = () => { sfxTap(); openLeaderboard(); };
   root.querySelector('.gear').onclick = () => { sfxTap(); openSettings(); };
-  root.querySelector('.lv').onclick = () => {
-    sfxTap();
-    const I = levelInfo();
-    showToast(`NIVEL DE PINTOR ${I.lv}`, `${I.cur} / ${I.need} XP · Gana XP derrotando enemigos, purificando Grietas y con misiones.`, 3);
-  };
+  // Beta · Perfil de Pintor: @usuario, Bóveda de Fundadores y vinculación viven ahí (el pedestal queda libre)
+  root.querySelector('.lv').onclick = () => { sfxTap(); openProfile({ onClose: refreshLobby }); };
   root.querySelector('.streak').onclick = () => {
     sfxTap();
     const n = save.streak.count;
@@ -272,10 +302,13 @@ export function openLobby(tab = 'home') {
   L.z = 0; L.vz = 0;
   setTab(tab);
   refreshLobby();
-  checkRescues((k, m) => showToast(k, m, 3));   // Santuario Vivo: aviso del primer rescate
+  const fresh = checkRescues((k, m) => showToast(k, m, 3));   // Santuario Vivo: aviso del primer rescate
+  if (fresh?.length) buddyIntro(fresh[0].id);
+  if (save.pshield) unlockGuide.trigger('prismatic_shield_unlock');   // perfiles migrados que ya tenían el 1-2
 }
 export function closeLobby() {
   L.open = false;
+  closeWorldMap();
   document.body.classList.remove('lobby');
   clearPreview();
   closeShop();
@@ -302,10 +335,10 @@ function setTab(id) {
   el.season.classList.toggle('hidden', id !== 'season');
   if (id === 'season') openSeason();
   if (id === 'wardrobe') {
-    L.sel.color = save.cos.color; L.sel.set = save.cos.set;
-    // Disfraz nuevo por Logro: se abre directo en DISFRACES con su insignia ¡NUEVO! (el punto rojo se apaga)
-    L.fresh = [...save.cos.fresh];
-    if (L.fresh.length) { L.wkind = 'set'; seeCostumes(); refreshLobby(); }
+    L.sel.set = save.cos.set; L.sel.trail = save.cos.trail; L.sure = '';
+    // Aspecto o Estela nuevos: se abre en su pestaña con la insignia ¡NUEVO! (el punto rojo se apaga)
+    L.fresh = [...save.cos.fresh]; L.freshT = [...save.cos.freshTrails];
+    if (L.fresh.length || L.freshT.length) { L.wkind = L.fresh.length ? 'set' : 'trail'; seeCostumes(); refreshLobby(); }
     renderWardrobe();
   }
   if (id === 'missions') renderMissions();
@@ -325,6 +358,7 @@ export function refreshLobby() {
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   // Perfil: medalla de Rango, Insignia VIP (Marco Dorado) y Corona de Temporada
   el.beta.refresh();
+  el.founder.refresh();
   const R = rankInfo();
   if (el.rank.dataset.n !== String(R.n)) { el.rank.dataset.n = R.n; el.rank.querySelector('img').src = spriteUrl(R.img); }
   el.rank.querySelector('b').textContent = R.roman;
@@ -335,15 +369,18 @@ export function refreshLobby() {
   if (L.tab === 'season') renderSeason();
   for (const m of MODES) {
     const b = el.modes[m.id], why = modeLock(m);
+    if (!b) continue;
     b.classList.toggle('locked', !!why);
     b.querySelector('.why').textContent = why;
     if (m.id === 'abyss') b.querySelector('.d').textContent = save.abyssBest ? `Récord: oleada ${save.abyssBest}` : 'Oleadas sin fin';
     if (m.id === 'garden') b.querySelector('.d').textContent = save.reina ? 'Mundo 2 · Reina vencida ✓' : 'Mundo 2 · 7 salas · Jefa: la Reina';
+    if (m.id === 'bossrush') b.querySelector('.d').textContent = save.rush.best ? `Récord ${rushBestTxt()} · 4 jefes` : '4 jefes · sin revivir';
+    if (m.id === 'fortress') b.querySelector('.d').textContent = save.monocromo ? 'Mundo 3 · Lord vencido ✓' : 'Mundo 3 · 7 salas · Jefe: Lord Monocromo';
   }
   if (modeLock(MODES.find((m) => m.id === L.mode))) L.mode = 'adventure';
-  el.modes.world3.classList.add('teaser');
   // Abismo: próximo hito
   const ms = nextMilestone();
+  el.modes.adventure.querySelector('.d').textContent = `Mapa de Cromalia · ${save.stages.length}/9 etapas`;
   if (save.boss) el.modes.abyss.querySelector('.d').textContent = (save.abyssBest ? `Récord ${save.abyssBest}` : 'Oleadas sin fin') + (ms ? ` · Hito ${ms.wave}` : '');
   // Maestría del mundo del modo elegido
   const w = worldOfMode(L.mode);
@@ -353,6 +390,7 @@ export function refreshLobby() {
     for (const b of el.mast.querySelectorAll('.mst')) {
       const l = +b.dataset.l;
       b.classList.toggle('on', l === sel); b.classList.toggle('lock', l > mx); b.classList.toggle('won', l <= got);
+      if (l === 4) b.classList.toggle('hidden', !nightmareOpen(w));   // ★★★★ Pesadilla: solo tras vencer a Lord con ★★★
     }
     el.mast.querySelector('.mt').textContent = sel > 1 ? MASTERY_LV[sel].txt : got ? `${MASTERY_WORLDS[w].name} ${MASTERY_LV[got].stars}` : `Vence a ${MASTERY_WORLDS[w].boss}: ★`;
   }
@@ -360,14 +398,14 @@ export function refreshLobby() {
   el.goal.querySelector('small').textContent = G.tag;
   el.goal.querySelector('b').textContent = G.txt;
   el.goal.querySelector('.gi span').textContent = G.sub;
-  el.goal.querySelector('.go').textContent = G.go + ' ▶';
-  for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode);
+  el.goal.querySelector('.go').innerHTML = `${G.go} ${svgIcon('chevR', null, 'chev')}`;
+  for (const [k, b] of Object.entries(el.modes)) b.classList.toggle('sel', k === L.mode || (k === 'adventure' && !el.modes[L.mode]));
   el.playSub.textContent = MODES.find((m) => m.id === L.mode).name + (w && selLevel(w) > 1 ? ' · ' + MASTERY_LV[selLevel(w)].stars : '');
   // Puntos rojos: algo para reclamar o comprar
   el.tabs.missions.classList.toggle('notify', claimableCount() > 0);
   el.tabs.upgrades.classList.toggle('notify', UPGRADE_IDS.some((id) => { const c = nextCost(id); return c !== null && player.essence >= c; }));
-  const affordable = (kind, list) => list.some((it) => !owned(kind, it.id) && !locked(kind, it.id) && it.cost > 0 && player.essence >= it.cost);
-  el.tabs.wardrobe.classList.toggle('notify', affordable('color', JELLY) || affordable('set', COSTUMES) || freshCostumes());
+  const affordable = COSTUMES.some((C) => !owned('set', C.id) && !locked('set', C.id) && C.cost > 0 && player.essence >= C.cost);
+  el.tabs.wardrobe.classList.toggle('notify', affordable || freshCostumes() || anyDropReady());
   if (L.tab === 'missions') renderMissions();
 }
 
@@ -376,18 +414,18 @@ function pickMode(id) {
   if (m.teaser) {
     sfxTap();
     const b = el.modes[id];
-    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
-    showToast('🏰 ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
+    if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
+    showToast('@castle ' + NEXT_WORLD.name.toUpperCase(), NEXT_WORLD.note + '. ¡La aventura sigue creciendo!', 2.8);
     return;
   }
   if (why) {
     sfxDeny();
     const b = el.modes[id];
-    b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
+    if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
     if (id === 'garden') {   // Mundo 2: requisito claro y atajo directo al combate que lo cumple
       const to = modeLock(MODES.find((m) => m.id === 'boss')) ? 'adventure' : 'boss';
       L.mode = to; refreshLobby();
-      showToast('🔒 MUNDO 2 · JARDÍN DE CRISTAL', `${W2_REQ}. Elegimos «${MODES.find((m) => m.id === to).name}» para ti: toca JUGAR.`, 3.4);
+      showToast('@lock MUNDO 2 · JARDÍN DE CRISTAL', `${W2_REQ}. Elegimos «${MODES.find((m) => m.id === to).name}» para ti: toca JUGAR.`, 3.4);
       el.goal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.9,.45,1)' });
       return;
     }
@@ -397,7 +435,8 @@ function pickMode(id) {
   sfxTap();
   L.mode = id;
   refreshLobby();
-  el.modes[id].animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.9,.45,1)' });
+  if (id === 'adventure') { haptic(12); hop(true); openMap(); return; }
+  el.modes[id]?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,1.9,.45,1)' });
 }
 
 function play() {
@@ -405,76 +444,130 @@ function play() {
   sfxTap();
   haptic(12);
   hop(true);
+  if (L.mode === 'adventure') { openMap(); return; }   // AVENTURA: Mapa Vivo de Cromalia
   const p = L.kromi;
-  hooks.onPlay?.(L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
+  hooks.onPlay?.(L.mode === 'explore' ? 'adventure' : L.mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale });
 }
 
-// ---------- Vestidor ----------
+// ---------- Mapa Vivo de Cromalia (worldMap.js) ----------
+// o: { select, walkTo } (al volver de una etapa: Kromi camina al nodo recién abierto)
+export function openMap(o = {}) {
+  if (!L.open) return;
+  openWorldMap({
+    ...o,
+    onExplore: (id, at) => { const S = stageById(id); hooks.onPlay?.(stageMode(S), at, { stage: id }); },
+    onAbyss: (at) => hooks.onPlay?.('abyss', at),
+    onRush: (at) => hooks.onPlay?.('bossrush', at),
+    onClose: () => refreshLobby(),
+  });
+}
+
+// ---------- Vestidor (v1.0 · Opción A: ASPECTOS agrupados por rareza + ESTELAS DE LUZ) ----------
+const RARITY_ORDER = ['common', 'epic', 'season', 'mythic', 'founder', 'secret'];   // Legendario va con los Míticos · Fundador: Beta Final
+const GEM_IMG = imgOr(SEASON_IMG.gem, svgIcon('gem'));
 function renderWardrobe() {
-  const kind = L.wkind, list = kind === 'color' ? JELLY : COSTUMES;
+  const kind = L.wkind;
   for (const b of el.wardrobe.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.k === kind);
   const grid = el.wardrobe.querySelector('.grid');
-  grid.classList.toggle('sets', kind === 'set');
-  grid.innerHTML = list.map((it) => (kind === 'color' ? colorCard(it) : setCard(it))).join('');
+  grid.classList.add('sets');
+  let html = '';
+  if (kind === 'set') {
+    for (const r of RARITY_ORDER) {
+      const list = COSTUMES.filter((C) => C.rarity === r || (r === 'mythic' && C.rarity === 'legendary'));
+      if (!list.length) continue;
+      const R = RARITY[r];
+      html += `<div class="rh" style="--c:${R.c}"><b>${r === 'mythic' ? 'MÍTICO · LEGENDARIO' : R.name}</b><i></i></div>` + list.map(setCard).join('');
+    }
+  } else {
+    html = `<div class="rh" style="--c:#4CD4FF"><b>ESTELAS DE LUZ</b><i></i></div><p class="wnote">Combina cualquier Estela con cualquier Aspecto. Se luce al correr y estalla al hacer Dash.</p>` + TRAILS.map(trailCard).join('');
+  }
+  grid.innerHTML = html;
   for (const b of grid.querySelectorAll('.item')) b.onclick = () => selectItem(b.dataset.id);
   el.wardrobe.querySelector('.bal b').textContent = player.essence;
   paintAction();
 }
-function colorCard(it) {
-  const own = owned('color', it.id), eq = equipped('color', it.id), sl = seasonLock('color', it.id);
-  const tag = eq ? `<span class="tag eq">${SVG.check}</span>`
-    : own ? '<span class="tag own">TUYO</span>'
-    : sl ? `<span class="tag season">${SVG.lock}NV ${sl.lv}</span>`
-    : it.cost ? `<span class="tag cost">${ESS_IMG}${it.cost}</span>` : '';
-  return `<button class="item candy ${L.sel.color === it.id ? 'sel' : ''} ${own ? 'own' : ''} ${sl ? 'lk sn' : ''}" type="button" data-id="${it.id}"><span class="sw" style="background:${it.swatch}"></span><span class="nm">${it.name}</span>${tag}</button>`;
-}
-// Tarjeta de Set Completo: retrato, nombre, ventaja (píldora de 1 línea) y estado
+// Tarjeta de Aspecto: retrato, rareza, nombre, ventaja (píldora) y estado
 function setCard(C) {
-  const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id);
-  const pic = C.id === 'none' ? `<span class="por none">${SVG.none}</span>`
-    : `<span class="por"><img src="${spriteUrl(portraitFile(C.id))}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`;
-  let st;
-  if (eq) st = `<span class="st eq">${SVG.check}EQUIPADO</span>`;
-  else if (own) st = '<span class="st own">TUYO · EQUIPAR</span>';
-  else if (lk && C.season) st = `<span class="st season">${SVG.lock}TEMPORADA · NV ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
-  else if (lk) {
-    const g = C.goal, v = goalProgress(C);
-    st = `<span class="st goal"><span class="gt">${SVG.lock}${v}/${g.n} ${g.label}</span><i style="--f:${(v / g.n).toFixed(3)}"></i></span>`;
-  } else st = `<span class="st cost">${ESS_IMG}${C.cost}<small>COMPRAR</small></span>`;
+  const own = owned('set', C.id), eq = equipped('set', C.id), lk = locked('set', C.id), g = gemPrice('set', C.id);
+  const src = C.id === 'none' ? '' : aspectSrc(C.id);
+  const pic = src ? `<span class="por ${C.mythic ? 'myth' : ''}"><img src="${src}" alt="" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hat-fb'}))"></span>`
+    : '<span class="por none"><i class="mint"></i></span>';
+  let st, chip;
+  if (eq) { st = '<span class="st eq">EQUIPADO</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
+  else if (own) { st = '<span class="st own">TUYO · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else if (g) { st = `<span class="st cost">${C.reward ? 'VENCE A LORD MONOCROMO O ' : ''}COMPRAR CON GEMAS</span>`; chip = `<span class="chip cost gem">${GEM_IMG}<b>${g}</b></span>`; }
+  else if (lk && C.season) {
+    st = `<span class="st season">TEMPORADA · NIVEL ${C.season.lv}${C.season.lane === 'prem' ? ' ★' : ''}</span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  } else if (lk && C.goal) {
+    const v = goalProgress(C);
+    st = `<span class="st goal"><span class="gt">${v}/${C.goal.n} ${C.goal.label}</span><i style="--f:${(v / C.goal.n).toFixed(3)}"></i></span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  } else if (lk && C.drop) {
+    const D = SEALS, v = Math.min(dropCount(D), D.goal);   // Kromi Anomalía: «2 / 5 Sellos del Lienzo»
+    st = `<span class="st goal"><span class="gt">${imgOr(D.img, svgIcon(D.icon), 'dimg')}${v} / ${D.goal} ${D.many}</span><i style="--f:${(v / D.goal).toFixed(3)}"></i></span><span class="src">${D.src}</span>`;
+    chip = dropReady(D) ? '<span class="chip own claim">RECLAMAR</span>' : `<span class="chip lock">${SVG.lock}</span>`;
+  } else if (lk) { st = `<span class="st season">${lockHint('set', C.id).toUpperCase()}</span>`; chip = `<span class="chip lock">${SVG.lock}</span>`; }
+  else { st = '<span class="st cost">COMPRAR CON ESENCIA</span>'; chip = `<span class="chip cost">${ESS_IMG}<b>${C.cost}</b></span>`; }
   const isNew = L.fresh.includes(C.id) ? '<span class="new">¡NUEVO!</span>' : '';
-  return `<button class="item set candy ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span></button>`;
+  const rr = RARITY[C.rarity] || RARITY.common;
+  return `<button class="item set candy r-${C.rarity} ${L.sel.set === C.id ? 'sel' : ''} ${own ? 'own' : ''} ${lk && !g ? 'lk' : ''} ${C.season ? 'sn' : ''}" type="button" data-id="${C.id}" style="--rc:${rr.c}">${pic}${isNew}<span class="info"><span class="nm">${C.name}</span><span class="pill">${C.pill}</span>${st}</span>${chip}</button>`;
+}
+// Beta · Drops de Jefes: estado de una Estela de Jefe aún no reclamada
+function dropTrailState(D) {
+  if (dropReady(D)) return { st: `<span class="st own">${D.goal} / ${D.goal} ${D.many} · ¡RECLÁMALA!</span>`, chip: '<span class="chip own claim">RECLAMAR</span>' };
+  const n = dropCount(D);
+  return { st: `<span class="st goal"><span class="gt">${imgOr(D.img, svgIcon(D.icon), 'dimg')}${dropLabel(D)}</span><i style="--f:${Math.min(1, n / D.goal).toFixed(3)}"></i></span><span class="src">${D.src}</span>`, chip: `<span class="chip lock">${SVG.lock}</span>` };
+}
+// Tarjeta de Estela de Luz: ícono, nombre, descripción y estado
+function trailCard(T) {
+  const own = owned('trail', T.id), eq = equipped('trail', T.id), D = dropByTrail(T.id);
+  let st, chip;
+  if (eq) { st = '<span class="st eq">EQUIPADA · TOCA PARA QUITAR</span>'; chip = `<span class="chip eq">${SVG.check}</span>`; }
+  else if (own) { st = '<span class="st own">TUYA · EQUIPAR</span>'; chip = '<span class="chip own">EQUIPAR</span>'; }
+  else if (D) ({ st, chip } = dropTrailState(D));
+  else {
+    st = `<span class="st season">${lockHint('trail', T.id).toUpperCase()}${T.pack ? ' · O PAQUETE DE BIENVENIDA' : ''}</span>`;
+    chip = `<span class="chip lock">${SVG.lock}</span>`;
+  }
+  const isNew = L.freshT.includes(T.id) ? '<span class="new">¡NUEVO!</span>' : '';
+  const ico = D ? imgOr(D.img, svgIcon(D.icon)) : imgOr(trailIcon(T.id), '✦');
+  return `<button class="item set trail candy ${D ? 'drop' : ''} ${L.sel.trail === T.id ? 'sel' : ''} ${own ? 'own' : 'lk sn'}" type="button" data-id="${T.id}" style="--rc:${T.c}"><span class="por tr">${ico}</span>${isNew}<span class="info"><span class="nm">${T.name}</span><span class="pill">${T.desc}</span>${st}</span>${chip}</button>`;
 }
 
 function selectItem(id) {
   const kind = L.wkind;
   sfxTap();
+  if (L.sel[kind] !== id) L.sure = '';
   L.sel[kind] = id;
-  setPreview(kind, id);   // Kromi se lo prueba al instante
+  setPreview(kind, id);   // Kromi se lo prueba al instante (la Estela gira alrededor del pedestal)
   hop(false);
-  const c = kind === 'color' ? jellyById(id).swatch : '#FFFFFF';
-  sparkAround(c.startsWith('#') ? c : null, 10);
+  sparkAround(kind === 'trail' ? trailById(id)?.c : null, 10);
   for (const b of el.wardrobe.querySelectorAll('.item')) b.classList.toggle('sel', b.dataset.id === id);
   paintAction();
 }
 
 function paintAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act'), span = btn.querySelector('span');
-  // Pasiva de la gelatina o ventaja del disfraz seleccionado
-  const pas = el.wardrobe.querySelector('.pas');
-  pas.classList.toggle('hidden', kind !== 'color');   // en DISFRACES la ventaja ya va en la píldora de cada tarjeta
-  if (kind === 'color') {
-    pas.querySelector('b').textContent = 'PASIVA';
-    pas.querySelector('span').textContent = (PASSIVE_TXT[id] || '') + (locked('color', id) ? ` · ${lockHint('color', id)}` : '');
-    pas.style.setProperty('--c', jellyById(id).swatch.startsWith('#') ? jellyById(id).swatch : '#9B5DE5');
-  } else {
-    const C = costumeById(id);
-    pas.querySelector('b').textContent = 'VENTAJA';
-    pas.querySelector('span').textContent = locked('set', id) ? `${C.perkTxt} · ${C.goal ? 'Logro: ' : ''}${lockHint('set', id)}` : C.perkTxt;
-    pas.style.setProperty('--c', '#FF8A3D');
-  }
+  el.wardrobe.querySelector('.pas').classList.add('hidden');   // la ventaja va completa en cada tarjeta
   btn.className = 'act btn-big candy';
-  if (equipped(kind, id)) { span.textContent = 'EQUIPADO'; btn.classList.add('done'); }
-  else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
+  if (!id) { span.textContent = kind === 'trail' ? 'SIN ESTELA' : 'EQUIPADO'; btn.classList.add('done'); return; }
+  if (equipped(kind, id)) {
+    span.textContent = kind === 'trail' ? 'QUITAR ESTELA' : 'EQUIPADO';
+    btn.classList.add(kind === 'trail' ? 'equip' : 'done');
+  } else if (owned(kind, id)) { span.textContent = 'EQUIPAR'; btn.classList.add('equip'); }
+  else if (kind === 'trail' && dropByTrail(id)) {   // Beta · Estela de Jefe: reclamo o progreso
+    const D = dropByTrail(id);
+    if (dropReady(D)) { span.textContent = 'RECLAMAR ESTELA'; btn.classList.add('equip'); }
+    else { span.textContent = dropLabel(D).toUpperCase(); btn.classList.add('lk'); }
+  }
+  else if (kind === 'set' && gemPrice('set', id)) {
+    const g = gemPrice('set', id);
+    span.innerHTML = L.sure === id ? `¿COMPRAR? TOCA DE NUEVO · ${GEM_IMG} ${g}` : `COMPRAR ${GEM_IMG} ${g}`;
+    btn.classList.add('buy', 'gem');
+    btn.classList.toggle('sure', L.sure === id);
+    btn.classList.toggle('poor', save.gems < g);
+  } else if (kind === 'set' && costumeById(id)?.drop === 'seals' && dropReady(SEALS)) { span.textContent = 'RECLAMAR'; btn.classList.add('equip'); }
   else if (locked(kind, id)) { span.textContent = lockHint(kind, id).toUpperCase(); btn.classList.add('lk'); }
   else {
     const cost = price(kind, id);
@@ -484,8 +577,39 @@ function paintAction() {
   }
 }
 
+function celebrateBuy(name) {
+  sfxFanfare(true); haptic([15, 30, 15]);
+  hop(true);
+  sparkAround(null, 26);
+  showToast('¡NUEVO ASPECTO!', `${name} equipado`, 2);
+  renderWardrobe(); refreshLobby();
+}
+
 function wardrobeAction() {
   const kind = L.wkind, id = L.sel[kind], btn = el.wardrobe.querySelector('.act');
+  if (!id) return;
+  const deny = () => { sfxDeny(); btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no'); };
+  if (kind === 'trail') {
+    const D = dropByTrail(id);
+    if (!owned('trail', id) && D) {   // Beta · Drops de Jefes: reclamo único al llegar a la meta
+      if (claimBossReward(D.boss) !== 'ok') { deny(); showToast('@lock ' + trailById(id).name.toUpperCase(), `${dropLabel(D)} · ${D.bossName} suelta ${D.many} al caer (más con ★★ y ★★★)`, 2.8); return; }
+      equip('trail', id);
+      setPreview('trail', null);
+      L.freshT = L.freshT.filter((t) => t !== id);
+      sfxFanfare(true); haptic([15, 30, 15]); hop(true); sparkAround(D.c, 26);
+      showToast('@sparkle ESTELA DE JEFE', `${trailById(id).name} desbloqueada y equipada`, 2.2);
+      renderWardrobe(); refreshLobby();
+      return;
+    }
+    if (!owned('trail', id)) { if (seasonLock('trail', id)) { sfxTap(); setTab('season'); } else deny(); return; }
+    const on = !equipped('trail', id);
+    equip('trail', id);
+    setPreview('trail', null);
+    if (on) { sfxFanfare(); haptic(15); hop(true); showToast('@sparkle ESTELA DE LUZ', `${trailById(id).name} equipada`, 1.8); }
+    else sfxTap();
+    renderWardrobe(); refreshLobby();
+    return;
+  }
   if (equipped(kind, id)) return;
   if (owned(kind, id)) {
     equip(kind, id);
@@ -495,24 +619,29 @@ function wardrobeAction() {
     renderWardrobe(); refreshLobby();
     return;
   }
-  if (seasonLock(kind, id)) { sfxTap(); setTab('season'); return; }   // se reclama en el Pase
-  const r = buy(kind, id, player);
-  if (r === 'ok') {
-    setPreview(kind, null);
-    sfxFanfare(true); haptic([15, 30, 15]);
-    hop(true);
-    sparkAround(null, 26);
-    showToast('¡NUEVO ESTILO!', `${kind === 'color' ? jellyById(id).name : costumeById(id).name} equipado`, 2);
-    renderWardrobe(); refreshLobby();
+  // Formas Míticas con Gemas Prisma: doble toque para confirmar
+  const g = gemPrice('set', id);
+  if (g) {
+    if (save.gems < g) { deny(); showToast('@gem GEMAS PRISMA', `Te faltan ${g - save.gems} Gemas · ábrelas en la Tienda Prisma`, 2.4); return; }
+    if (L.sure !== id) { sfxTap(); L.sure = id; paintAction(); return; }
+    L.sure = '';
+    if (buyWithGems(id) === 'ok') { setPreview(kind, null); celebrateBuy(costumeById(id).name); }
     return;
   }
-  sfxDeny();
-  btn.classList.remove('no'); void btn.offsetWidth; btn.classList.add('no');
+  if (seasonLock(kind, id)) { sfxTap(); setTab('season'); return; }   // se reclama en el Pase
+  const C = costumeById(id);
+  if (C.drop === 'seals') {   // Kromi Anomalía: se reclama con 5 Sellos del Lienzo (nunca se compra)
+    if (claimBossReward(SEALS.boss) === 'ok') { setPreview(kind, null); celebrateBuy(C.name); showToast('@medal ¡KROMI ANOMALÍA!', 'Aspecto secreto desbloqueado · título [RETADOR]', 2.6); return; }
+    deny(); showToast('@lock ' + C.name.toUpperCase(), `${dropLabel(SEALS)} · ${SEALS.src}`, 2.8); return;
+  }
+  if (C.pack === 'welcome') { sfxTap(); setTab('home'); openGems(); return; }   // Paquete de Bienvenida
+  const r = buy(kind, id, player);
+  if (r === 'ok') { setPreview(kind, null); celebrateBuy(C.name); return; }
+  deny();
   if (r === 'poor') showToast('', `Te faltan ${price(kind, id) - player.essence} de Esencia`, 1.8);
   else if (r === 'locked') {
-    const C = kind === 'color' ? jellyById(id) : costumeById(id);
-    if (C.season) { showToast('🔒 ' + C.name.toUpperCase(), lockHint(kind, id) + ' · ábrelo en TEMPORADA', 2.6); return; }
-    showToast('🔒 ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+    if (C.goal) showToast('@lock ' + C.name.toUpperCase(), `Logro: ${C.goal.hint} · ${goalProgress(C)}/${C.goal.n}`, 2.6);
+    else showToast('@lock ' + C.name.toUpperCase(), lockHint(kind, id), 2.6);
   }
 }
 
@@ -526,7 +655,7 @@ function renderMissions() {
       : done ? `<button class="claim candy" type="button" data-i="${i}"><span>RECLAMAR</span></button>`
       : `<span class="prog">${m.prog}/${m.n}</span>`;
     return `<div class="mis candy ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
-      <span class="mi">${MISSION_ICON[m.kind] || '★'}</span>
+      <span class="mi">${missionIcon(m)}</span>
       <div class="mt"><b>${missionText(m)}</b><span class="bar"><i style="width:${(f * 100).toFixed(1)}%"></i></span>
         <span class="rw">${ESS_IMG}+${r.ess} · <em>+${r.xp} XP</em></span></div>
       ${btn}</div>`;
@@ -597,28 +726,56 @@ function buildSettings() {
   set.id = 'settings';
   set.className = 'lb-modal hidden';
   set.innerHTML = `
-    <div class="panel candy">
+    <div class="panel candy scroll">
       <div class="head"><div class="ttl toon-text">AJUSTES</div><button class="x candy" type="button" aria-label="Cerrar">✕</button></div>
-      <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
-      <button class="tog candy" type="button" data-k="w2"><span class="l">Probar Mundo 2</span><span class="sw"><i></i></span></button>
-      <button class="tog pad candy" type="button" data-k="pad"><span class="l">Movimiento</span><span class="val"></span></button>
-      <button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button>
-      <div class="backup">
-        <div class="bk-h">RESPALDO DE PARTIDA</div>
-        <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
-        <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
-        <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
-        <div class="bk-msg"></div>
+      <div class="set-col set-l">
+        <div class="set-h">SONIDO Y CONTROLES</div>
+        <button class="tog candy" type="button" data-k="music"><span class="l">Música (BGM)</span><span class="sw"><i></i></span></button>
+        <button class="tog candy" type="button" data-k="sfx"><span class="l">Efectos (SFX)</span><span class="sw"><i></i></span></button>
+        <button class="tog candy" type="button" data-k="vib"><span class="l">Vibración</span><span class="sw"><i></i></span></button>
+        <div class="tog pad mvrow candy" data-k="pad"><span class="l">Control de movimiento</span>${moveSegHtml()}</div>
+        <div class="set-h">COMUNIDAD</div>
+        <button class="set-fbk" type="button"><span class="fi">${svgIcon('bug')}</span><span>REPORTAR BUG / OPINIÓN</span></button>
       </div>
-      <button class="reset" type="button">Reiniciar progreso</button>
-      <div class="confirm hidden">
-        <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
-        <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
+      <div class="set-col set-r">
+        <div class="acct beta-acct">
+          <div class="bk-h">CUENTA</div>
+          <div class="ac-who"><b class="ba-user"></b><small class="ba-mail"></small></div>
+          <div class="two"><button class="btn-big candy beta-out" type="button"><span>CERRAR SESIÓN</span></button><button class="btn-big candy ac-del" type="button"><span>ELIMINAR CUENTA</span></button></div>
+          <div class="ac-confirm hidden">
+            <div class="q">Se borrarán para siempre tu cuenta, tu @usuario, tus recompensas de Fundador y el progreso de este dispositivo.</div>
+            <input class="ac-pw" type="password" autocomplete="current-password" maxlength="128" placeholder="Escribe tu contraseña para confirmar">
+            <div class="two"><button class="btn-big candy ac-yes" type="button"><span>ELIMINAR</span></button><button class="btn-big candy ac-no" type="button"><span>CANCELAR</span></button></div>
+            <div class="ac-msg"></div>
+          </div>
+          <button class="btn-big candy cp-open" type="button"><span>CAMBIAR CONTRASEÑA</span></button>
+          <form class="ac-confirm cp-box hidden">
+            <input class="ac-pw cp-old" type="password" autocomplete="current-password" maxlength="128" placeholder="Contraseña actual" aria-label="Contraseña actual">
+            <input class="ac-pw cp-new" type="password" autocomplete="new-password" maxlength="128" placeholder="Contraseña nueva (mínimo 8)" aria-label="Contraseña nueva">
+            <input class="ac-pw cp-rep" type="password" autocomplete="new-password" maxlength="128" placeholder="Repite la contraseña nueva" aria-label="Repite la contraseña nueva">
+            <div class="two"><button class="btn-big candy cp-save" type="submit"><span>GUARDAR</span></button><button class="btn-big candy cp-no" type="button"><span>CANCELAR</span></button></div>
+            <div class="ac-msg cp-msg" role="status"></div>
+          </form>
+        </div>
+        <div class="backup">
+          <div class="bk-h">RESPALDO DE PARTIDA</div>
+          <div class="two"><button class="btn-big candy bk-copy" type="button"><span>COPIAR CÓDIGO</span></button><button class="btn-big candy bk-imp" type="button"><span>IMPORTAR CÓDIGO</span></button></div>
+          <textarea class="bk-txt hidden" rows="2" spellcheck="false" autocomplete="off" placeholder="Pega aquí tu código KROMI1:…"></textarea>
+          <button class="btn-big candy bk-go hidden" type="button"><span>VALIDAR E IMPORTAR</span></button>
+          <div class="bk-msg"></div>
+        </div>
+        <div class="story-box">
+          <div class="bk-h">HISTORIA</div>
+          <div class="storyrow"><button class="btn-big candy story" type="button"><span>VER PRÓLOGO</span></button><button class="btn-big candy retut" type="button"><span>REPETIR TUTORIAL</span></button></div>
+        </div>
+        <button class="reset" type="button">Reiniciar progreso</button>
+        <div class="confirm hidden">
+          <div class="q">¿Borrar TODO el progreso? No se puede deshacer.</div>
+          <div class="two"><button class="btn-big candy yes" type="button"><span>SÍ, BORRAR</span></button><button class="btn-big candy no" type="button"><span>CANCELAR</span></button></div>
+        </div>
+        <div class="dev-slot"></div>
       </div>
-      <div class="beta-acct"><span>Beta Cerrada · <b class="ba-user"></b></span><button class="beta-out" type="button">Cerrar sesión</button></div>
-      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small></div>
+      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small><span class="legal"><a href="${legalHref('privacy')}" target="_blank" rel="noopener">Privacidad</a> · <a href="${legalHref('terms')}" target="_blank" rel="noopener">Términos</a></span></div>
     </div>`;
   document.body.appendChild(set);
   set.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -628,24 +785,69 @@ function buildSettings() {
   set.querySelector('[data-k="music"]').onclick = () => { save.music = !save.music; setMusicOn(save.music); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="sfx"]').onclick = () => { save.sfx = !save.sfx; setSfxOn(save.sfx); writeSave(); sfxTap(); paintSettings(); };
   set.querySelector('[data-k="vib"]').onclick = () => { save.vibration = !save.vibration; writeSave(); sfxTap(); haptic(20); paintSettings(); };
-  set.querySelector('[data-k="w2"]').onclick = () => {
-    save.tryW2 = !save.tryW2; writeSave(); sfxTap(); paintSettings(); refreshLobby();
-    if (save.tryW2 && !save.boss) showToast('MUNDO 2 ABIERTO', 'El Jardín de Cristal ya se puede jugar desde el Santuario.', 2.4);
-  };
-  set.querySelector('[data-k="pad"]').onclick = () => { save.pad = save.pad === 'dpad' ? 'joy' : 'dpad'; setMovePad(save.pad); writeSave(); sfxTap(); paintSettings(); };
+  bindMoveSeg(set.querySelector('[data-k="pad"]'), () => sfxTap());
   set.querySelector('.story').onclick = () => { sfxTap(); close(); hooks.onPrologue?.(); };
+  set.querySelector('.retut').onclick = () => { sfxTap(); close(); hooks.onTutorial?.(); };
+  // Reporte de bugs: vive en Ajustes (ya no flota en la barra superior del Santuario)
+  set.querySelector('.set-fbk').onclick = () => { sfxTap(); close(); openFeedback({ contexto: 'Otro' }); };
+  // Panel DEV v1.0 (solo Sandbox Local)
+  devSlot(set, {
+    play: (mode, extra) => {
+      close();
+      L.mode = mode; refreshLobby();
+      if (!L.open) return;
+      haptic(12); hop(true);
+      const p = L.kromi;
+      hooks.onPlay?.(mode, { x: p.x * view.scale, y: (kromiBaseY(p) - 50 * L.k) * view.scale }, extra);
+    },
+    toast: (t, m) => showToast(t, m, 2.6),
+    refresh: () => refreshLobby(),
+    tutorial: () => { close(); hooks.onTutorial?.(); },
+    close,
+  });
   const conf = set.querySelector('.confirm'), rs = set.querySelector('.reset');
   rs.onclick = () => { sfxTap(); conf.classList.remove('hidden'); rs.classList.add('hidden'); };
   set.querySelector('.no').onclick = () => { sfxTap(); conf.classList.add('hidden'); rs.classList.remove('hidden'); };
   set.querySelector('.yes').onclick = () => resetSave();
   // Cerrar sesión de la Beta (2 toques): al recargar vuelve la pantalla de acceso; el guardado local se queda
-  const out = set.querySelector('.beta-out');
+  const out = set.querySelector('.beta-out'), outL = out.querySelector('span');
   out.onclick = () => {
     sfxTap();
-    if (out.dataset.sure !== '1') { out.dataset.sure = '1'; out.textContent = '¿Cerrar sesión? Toca de nuevo'; return; }
-    out.textContent = 'Cerrando…';
+    if (out.dataset.sure !== '1') { out.dataset.sure = '1'; outL.textContent = '¿SEGURO? TOCA DE NUEVO'; return; }
+    outL.textContent = 'CERRANDO…';
     betaLogout();
   };
+  // Eliminar cuenta: contraseña + confirmación → borra la cuenta en la nube y el progreso local
+  const del = set.querySelector('.ac-del'), acc = set.querySelector('.ac-confirm'), pw = set.querySelector('.ac-pw'), am = set.querySelector('.ac-msg'), yes = set.querySelector('.ac-yes');
+  del.onclick = () => { sfxTap(); acc.classList.remove('hidden'); del.parentElement.classList.add('hidden'); am.textContent = ''; pw.value = ''; setTimeout(() => pw.focus({ preventScroll: true }), 50); };
+  set.querySelector('.ac-no').onclick = () => { sfxTap(); acc.classList.add('hidden'); del.parentElement.classList.remove('hidden'); };
+  pw.addEventListener('input', () => { am.textContent = ''; });
+  yes.onclick = async () => {
+    if (yes.disabled) return;
+    sfxTap(); yes.disabled = true; yes.querySelector('span').textContent = 'ELIMINANDO…';
+    const r = await betaDeleteAccount(pw.value);
+    if (r.ok) { am.textContent = 'Cuenta eliminada. ¡Gracias por jugar KROMI!'; setTimeout(resetSave, 900); return; }
+    yes.disabled = false; yes.querySelector('span').textContent = 'ELIMINAR';
+    sfxDeny(); am.textContent = r.error;
+  };
+  // Cambiar contraseña: la actual + la nueva dos veces
+  const cpo = set.querySelector('.cp-open'), cpb = set.querySelector('.cp-box'), cpm = set.querySelector('.cp-msg'), cps = set.querySelector('.cp-save');
+  const [cOld, cNew, cRep] = ['.cp-old', '.cp-new', '.cp-rep'].map((q) => set.querySelector(q));
+  cpo.onclick = () => { sfxTap(); cpb.reset(); cpm.textContent = ''; cpb.classList.remove('hidden'); cpo.classList.add('hidden'); };
+  set.querySelector('.cp-no').onclick = () => { sfxTap(); cpb.reset(); cpb.classList.add('hidden'); cpo.classList.remove('hidden'); };
+  cpb.addEventListener('input', () => { cpm.textContent = ''; });
+  cpb.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (cps.disabled) return;
+    sfxTap();
+    if (cNew.value !== cRep.value) { sfxDeny(); cpm.textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+    cps.disabled = true; cps.querySelector('span').textContent = 'GUARDANDO…';
+    const r = await betaChangePassword(cOld.value, cNew.value);
+    cps.disabled = false; cps.querySelector('span').textContent = 'GUARDAR';
+    if (!r.ok) { sfxDeny(); cpm.textContent = r.error; return; }
+    cpb.reset(); cpb.classList.add('hidden'); cpo.classList.remove('hidden');
+    showToast('CONTRASEÑA CAMBIADA', 'Úsala la próxima vez que entres a KROMI.', 2.6);
+  });
   // Respaldo de Partida
   const txt = set.querySelector('.bk-txt'), go = set.querySelector('.bk-go'), msg = set.querySelector('.bk-msg');
   const say = (m, bad) => { msg.textContent = m; msg.classList.toggle('bad', !!bad); };
@@ -677,12 +879,17 @@ function paintSettings() {
   set.querySelector('[data-k="music"]').classList.toggle('on', save.music);
   set.querySelector('[data-k="sfx"]').classList.toggle('on', save.sfx);
   set.querySelector('[data-k="vib"]').classList.toggle('on', save.vibration);
-  set.querySelector('[data-k="w2"]').classList.toggle('on', save.tryW2 || save.boss);
-  set.querySelector('[data-k="pad"] .val').textContent = save.pad === 'dpad' ? 'CRUCETA ✚' : 'JOYSTICK ◉';
+  paintMoveSeg(set.querySelector('[data-k="pad"]'));
   set.querySelector('.beta-acct').classList.toggle('hidden', !beta.username);
   set.querySelector('.ba-user').textContent = '@' + beta.username;
+  set.querySelector('.ba-mail').textContent = beta.email || '';
   const out = set.querySelector('.beta-out');
-  out.dataset.sure = ''; out.textContent = 'Cerrar sesión';
+  out.dataset.sure = ''; out.querySelector('span').textContent = 'CERRAR SESIÓN';
+  set.querySelector('.ac-confirm').classList.add('hidden');
+  set.querySelector('.ac-del').parentElement.classList.remove('hidden');
+  set.querySelector('.cp-box').reset();
+  set.querySelector('.cp-box').classList.add('hidden');
+  set.querySelector('.cp-open').classList.remove('hidden');
 }
 function openSettings() {
   paintSettings();
@@ -726,10 +933,27 @@ function sparkAround(color, n) {
   sparkles(p.x, y, 4, 260);
 }
 
+// Compañero Activo: tocarlo en el Santuario lo equipa; si ya está equipado, salta y abre el selector
+// visual de compañeros (el mismo de la ranura COMPAÑERO del Mapa)
+function buddyIntro(id) {
+  const B = BUDDIES[id];
+  if (B) unlockGuide.trigger('active_companion_intro', { name: B.name, img: buddyImg(id) ? spriteUrl(buddyImg(id)) : '', short: B.short });
+}
+function tapBuddy(id) {
+  const B = BUDDIES[id];
+  if (!B || !equippable().includes(id)) return;
+  if (buddyEquipped() === id) { sfxJoy(); openBuddyPicker(); return; }   // tapSanctuary ya lo hizo saltar/celebrar
+  equipBuddy(id);
+  showToast('@paw ¡COMPAÑERO ACTIVO!', `${B.name} te acompaña: ${B.short}.`, 2.6);
+  sfxJoy();
+  buddyIntro(id);
+}
+
 function onCanvasTap(e) {
   if (!L.open) return;
   const x = e.clientX / view.scale, y = e.clientY / view.scale;
-  if (L.tab === 'home' && tapSanctuary(x, y)) return;   // compañeros del Santuario Vivo
+  const tapped = L.tab === 'home' && tapSanctuary(x, y);   // compañeros del Santuario Vivo
+  if (tapped) { tapBuddy(tapped); return; }
   const p = L.kromi, W = p.r * 2.55, base = kromiBaseY(p) - L.z;
   if (Math.abs(x - p.x) < W * 0.55 && y > base - W * 1.05 && y < base + 14) {
     // ¡Toque a Kromi! salto con squash & stretch, cara de ataque, chispas de color y sonido feliz
@@ -744,7 +968,10 @@ function onCanvasTap(e) {
   }
 }
 
-const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1 };
+const LOBBY_ANIM = { beam: false, moving: false, slide: false, speedK: 1, fluid: false };
+// Vista previa de la Estela de Luz (emisor que orbita el pedestal) y aura del Aspecto Mítico
+const lobbyTrail = makeTrail(), lobbyAura = { acc: 0 };
+let lastTrail = '';
 
 export function updateLobby(dt) {
   if (!L.open) return;
@@ -779,11 +1006,18 @@ export function updateLobby(dt) {
   // Pedestal: idle con pausas entre parpadeos; move mientras salta tras tocarlo
   L.moveT = Math.max(0, (L.moveT || 0) - dt);
   LOBBY_ANIM.moving = L.moveT > 0;
+  LOBBY_ANIM.fluid = hasFluid();
   animate(p.anim, dt, LOBBY_ANIM);
   // De vez en cuando se da la vuelta (los accesorios siguen el volteo)
   L.turnT -= dt;
   if (L.turnT <= 0) { L.turnT = rand(5, 9); p.facing *= -1; p.squashV -= 4; }
   if (L.tab === 'home') updateSanctuary(dt, stageInfo(l, r));
+  const tr = shownTrail();
+  if (tr !== lastTrail) { lastTrail = tr; clearTrail(lobbyTrail); }
+  const oa = L.t * 2.4, orx = p.r * 1.9, ory = p.r * 0.5;
+  L.trailFront = Math.sin(oa) > 0;   // el emisor pasa por delante de Kromi: la cinta se dibuja encima
+  updateTrail(lobbyTrail, dt, tr, p.x + Math.cos(oa) * orx, L.stageY - p.r * 0.45 + Math.sin(oa) * ory, 2.4 * orx, false);
+  mythicAmbient(lobbyAura, dt, p.x, p.y - L.z - p.r * 0.2, p.r * 1.1, shownCostume());
   updateParticles(dt);
   // Contador de misiones
   if (L.tab === 'missions' && (L.timerT -= dt) <= 0) { L.timerT = 1; paintTimer(); }
@@ -893,9 +1127,11 @@ export function drawLobby(ctx) {
   if (L.tab === 'home') drawSanctuary(ctx, stageInfo());
   const zk = 1 - Math.min(0.5, L.z / 220);
   floorShadow(ctx, p.x, base + 2, p.r * (1.0 + p.squash * 0.8) * zk, p.r * 0.24 * zk);
+  if (!L.trailFront) drawTrail(ctx, lobbyTrail, shownTrail());
   const y0 = p.y;
   p.y = y0 - L.z;
   drawKromi(ctx, p, L.t);
   p.y = y0;
+  if (L.trailFront) drawTrail(ctx, lobbyTrail, shownTrail());
   drawParticles(ctx);
 }

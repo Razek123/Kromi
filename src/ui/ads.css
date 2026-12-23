@@ -1,0 +1,31 @@
+/* ---------- v1.0 FASE 3 · Recompensas voluntarias (ads.js): botones mate y simulador de anuncio ---------- */
+.ad-btn {
+  display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); pointer-events: auto;
+  border: calc(var(--u) * 3) solid #232136; border-radius: 999px; background: #FFD23F; color: #232136;
+  font: 900 calc(var(--u) * 13) / 1 system-ui, sans-serif; letter-spacing: .03em; white-space: nowrap;
+  padding: calc(var(--u) * 9) calc(var(--u) * 16) calc(var(--u) * 10);
+  box-shadow: 0 calc(var(--u) * 4) 0 #232136, inset 0 calc(var(--u) * -4) 0 #D9A91F;
+}
+.ad-btn svg { width: calc(var(--u) * 17); height: calc(var(--u) * 17); flex: none; }
+.ad-btn:active { transform: translateY(calc(var(--u) * 3)); box-shadow: 0 calc(var(--u) * 1) 0 #232136; }
+.ad-btn:disabled { filter: saturate(.4) brightness(.85); }
+.ad-btn.done { background: #57D9A3; box-shadow: 0 calc(var(--u) * 4) 0 #232136, inset 0 calc(var(--u) * -4) 0 #2FA86F; filter: none; }
+.ad-btn.hidden { display: none; }
+#bless .ad-btn { font-size: calc(var(--u) * 12); padding: calc(var(--u) * 7) calc(var(--u) * 14) calc(var(--u) * 9); }
+#bless.swap .ad-btn { display: none; }
+
+.ad-sim {
+  position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+  background: rgba(14, 12, 24, .86); animation: fadeIn .15s ease; touch-action: none;
+}
+.ad-sim .ad-box {
+  display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10);
+  min-width: calc(var(--u) * 260); padding: calc(var(--u) * 18) calc(var(--u) * 26);
+  background: #1B182C; border: calc(var(--u) * 3) solid #3C355C; border-radius: calc(var(--u) * 20);
+  box-shadow: 0 calc(var(--u) * 6) 0 #0E0C18; color: #F1ECFF;
+}
+.ad-sim small { font: 900 calc(var(--u) * 9) / 1 system-ui, sans-serif; letter-spacing: .1em; color: #9E95C4; }
+.ad-sim b { font: 900 calc(var(--u) * 54) / 1 system-ui, sans-serif; color: #FFD23F; }
+.ad-sim i { display: block; width: 100%; height: calc(var(--u) * 8); border-radius: 999px; background: #2A2541; overflow: hidden; }
+.ad-sim em { display: block; height: 100%; background: #57D9A3; transform: scaleX(0); transform-origin: left; }
+.ad-sim span { font: 800 calc(var(--u) * 10.5) / 1 system-ui, sans-serif; color: #CFC6F2; }
