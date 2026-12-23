@@ -9,6 +9,7 @@ import { drawBars, shortDay } from './adminCharts.js';
 import { icon, stars } from './adminIcons.js';
 import { clearNews, updateNews } from './adminNews.js';
 import { updateIfNew } from './autoUpdate.js';
+import { pushApp, pushBlocked, pushDisable, pushEnable, pushHelp, pushOn, pushPossible, pushSync, pushTest } from './adminPush.js';
 
 const api = () => (MOCK ? import('./adminMock.js') : import('./adminService.js'));
 const app = document.getElementById('app');
@@ -30,7 +31,7 @@ const chips = (name, list, cur) => `<div class="chips" role="group">${list.map((
 const TABS = [['resumen', 'Resumen', 'chart'], ['usuarios', 'Usuarios', 'users'], ['compras', 'Compras', 'bag'], ['opiniones', 'Opiniones', 'chat'], ['regalos', 'Regalos', 'gift']];
 const PAGE = 40;
 const newGift = () => ({ user: '', uid: '', username: '', gems: '', essence: '', echoes: '', vip: false, skin: '', message: '' });
-const S = { me: null, M: null, failed: [], news: [], tab: 'resumen', days: 7, measure: 'mxn', uq: '', uf: 'all', un: PAGE, open: new Set(), bn: PAGE, bsku: 'all', fc: 'all', fs: 'all', fe: 'all', gift: newGift(), confirm: false, gn: PAGE };
+const S = { me: null, M: null, failed: [], news: [], bell: false, tab: 'resumen', days: 7, measure: 'mxn', uq: '', uf: 'all', un: PAGE, open: new Set(), bn: PAGE, bsku: 'all', fc: 'all', fs: 'all', fe: 'all', gift: newGift(), confirm: false, gn: PAGE };
 
 // ---------- Acceso ----------
 function gate(msg = '') {
@@ -72,13 +73,20 @@ async function load(fresh = false) {
 // ---------- Marco ----------
 function shell() {
   app.innerHTML = `<header class="top"><div><b>KROMI</b><span>Panel Maestro</span></div><div class="top-r"><small>${new Date(S.M.now).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</small>
-      <button class="ibtn" data-act="reload" aria-label="Actualizar datos">${icon('reload')}</button><button class="ibtn" data-act="logout" aria-label="Cerrar sesión">${icon('out')}</button></div></header>
+      ${pushApp ? `<button class="ibtn" data-act="bell" aria-label="Avisos en el celular">${icon('bell')}</button>` : ''}<button class="ibtn" data-act="reload" aria-label="Actualizar datos">${icon('reload')}</button><button class="ibtn" data-act="logout" aria-label="Cerrar sesión">${icon('out')}</button></div></header>
     <nav class="tabs" aria-label="Secciones">${TABS.map(([id, t, i]) => `<button type="button" data-act="tab" data-v="${id}">${icon(i)}<span>${t}</span></button>`).join('')}</nav>
     <main class="page">${MOCK ? `<p class="note">${icon('warn')}<span><b>Datos de prueba.</b> Usuarios, compras y opiniones son inventados; nada toca Firebase.</span></p>` : ''}
-    ${S.failed.length ? `<p class="note bad">${icon('warn')}<span>No se pudo leer: ${esc(S.failed.map((f) => f.name).join(', '))}. ${S.failed.some((f) => f.code === 'permission-denied') ? 'Faltan por publicar las reglas nuevas de firestore.rules.' : 'Toca Actualizar para reintentar.'}</span></p>` : ''}<div id="news"></div><div id="view"></div></main>
+    ${S.failed.length ? `<p class="note bad">${icon('warn')}<span>No se pudo leer: ${esc(S.failed.map((f) => f.name).join(', '))}. ${S.failed.some((f) => f.code === 'permission-denied') ? 'Faltan por publicar las reglas nuevas de firestore.rules.' : 'Toca Actualizar para reintentar.'}</span></p>` : ''}<div id="bell"></div><div id="news"></div><div id="view"></div></main>
     <div class="toast" role="status" hidden></div>`;
-  vNews();
+  vBell(); vNews();
   view();
+}
+// Avisos con el panel cerrado: se ofrece solo mientras no estén activos; la campana lo abre siempre
+function vBell(msg = '') {
+  const on = pushOn(), can = pushPossible() && !pushBlocked();
+  $('#bell').innerHTML = !pushApp || !(S.bell || (can && !on)) ? '' : `<section class="card bell"><h2>Avisos en el celular</h2>
+    <p class="mut">${esc(msg || (on ? 'Activos: te avisan de cada usuario nuevo y cada compra, aunque el panel esté cerrado.' : pushBlocked() ? 'Bloqueaste los avisos. Permítelos en los ajustes de notificaciones de tu celular y vuelve a abrir el panel.' : can ? 'Entérate de cada usuario nuevo y cada compra, aunque el panel esté cerrado.' : pushHelp()))}</p>
+    ${on ? '<div class="acts"><button type="button" class="btn" data-act="pushtest">Enviar prueba</button><button type="button" class="btn" data-act="pushoff">Desactivar</button></div>' : can ? '<div class="acts"><button type="button" class="btn main" data-act="pushon">Activar avisos</button></div>' : ''}</section>`;
 }
 function vNews() {
   const l = S.news, nu = l.filter((n) => n.type === 'user').length, nb = l.length - nu;
@@ -268,9 +276,16 @@ function go(tab) { S.tab = tab; S.confirm = false; view(); scrollTo(0, 0); }
 // ---------- Acciones (delegadas) ----------
 const ACT = {
   tab: (v) => go(v),
+  bell: () => { S.bell = !S.bell; vBell(); scrollTo(0, 0); },
+  pushon: async (_, b) => {
+    b.disabled = true; S.bell = true;
+    try { vBell(await pushEnable(async () => (await api()).idToken()) ? '' : 'No se concedió el permiso para avisos.'); } catch { vBell('No se pudo conectar con el servidor de avisos. Inténtalo de nuevo.'); }
+  },
+  pushoff: async (_, b) => { b.disabled = true; await pushDisable().catch(() => {}); S.bell = true; vBell('Avisos desactivados en este dispositivo.'); },
+  pushtest: async (_, b) => { b.disabled = true; try { await pushTest(); toast('Enviado: en unos segundos te llega el aviso.'); } catch { toast('No se pudo enviar la prueba.', true); } b.disabled = false; },
   retry: () => load(), newsok: () => { clearNews(); S.news = []; vNews(); },
   reload: async (_, b) => { b.disabled = true; b.classList.add('spin'); const y = scrollY; await load(); scrollTo(0, y); },
-  logout: async () => { await (await api()).logout(); S.M = null; S.me = null; gate(); },
+  logout: async () => { await pushDisable().catch(() => {}); await (await api()).logout(); S.M = null; S.me = null; gate(); },
   days: (v) => { S.days = +v; vResumen(); }, measure: (v) => { S.measure = v; vResumen(); },
   uf: (v) => { S.uf = v; S.un = PAGE; vUsuarios(); },
   user: (v) => { if (!S.open.delete(v)) S.open.add(v); uList(); },
@@ -309,6 +324,13 @@ async function keepFresh(gap) {
     apply(raw); shell(); scrollTo(0, y);
   } catch { /* sin red: siguen los datos anteriores */ } finally { reading = false; }
 }
+// Tocar un aviso abre su pestaña
+const toTab = (t) => { if (!TABS.some(([id]) => id === t)) return; S.tab = t; if (S.M) { view(); scrollTo(0, 0); lastRead = 0; keepFresh(0); } };
+if (pushApp) {
+  toTab(new URLSearchParams(location.search).get('tab'));
+  if (location.search) history.replaceState(null, '', location.pathname);
+  navigator.serviceWorker?.addEventListener('message', (e) => toTab(e.data?.tab));
+}
 setInterval(() => keepFresh(EVERY), 30000);
 document.addEventListener('visibilitychange', () => keepFresh(BACK));
 
@@ -318,4 +340,5 @@ document.addEventListener('visibilitychange', () => keepFresh(BACK));
     if (e?.code === 'kromi/not-configured') { app.innerHTML = '<main class="gate"><div class="card"><h1>Falta configurar Firebase</h1><p class="mut">Agrega las claves VITE_FIREBASE_* en .env.local, o abre <code>/admin?betaMock</code> con <code>npm run dev</code> para ver el panel con datos de prueba.</p></div></main>'; return; }
   }
   if (S.me) await load(); else gate();
+  if (S.me && pushOn()) try { await pushSync(await (await api()).idToken()); } catch { /* se renueva al abrir otra vez */ }
 })();
