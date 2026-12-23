@@ -32,7 +32,8 @@ function current() {
 }
 function trimDays(d) { const ks = Object.keys(d).sort(); while (ks.length > MAX_DAYS) delete d[ks.shift()]; }
 
-// ---------- Recibos (save.orders, billing.js) → registro fechado sin tocar el cobro ----------
+// ---------- Recibos (save.orders, billing.js) → registro fechado ----------
+// Lo normal es que billing.js avise con noteOrder(); observeOrders() recupera los recibos anteriores a ese aviso.
 // El recibo simulado ya trae SKU y fecha. El de Google Play es opaco: la fecha es cuándo se vio por primera vez y
 // el SKU solo se anota si es seguro (un único artículo no consumible nuevo a la vez); si no, queda vacío.
 const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
@@ -49,6 +50,15 @@ function observeOrders(first = false) {
   rec.orders = rec.orders.slice(-MAX_ORDERS);
   rec.skus = [...save.purchases];
   return true;
+}
+
+// Compra recién acreditada (billing.js › grantSku): aquí sí se conoce el paquete y la hora
+export function noteOrder(token, sku, canal) {
+  if (!current()) return;
+  const id = hash(token), o = { id, sku, at: Date.now(), canal: canal === 'sim' ? 'sim' : 'play' }, i = rec.orders.findIndex((x) => x.id === id);
+  if (i >= 0) rec.orders[i] = o; else rec.orders.push(o);
+  rec.orders = rec.orders.slice(-MAX_ORDERS);
+  persist();
 }
 
 // VIP entregado por un regalo: el panel no debe contarlo como venta
