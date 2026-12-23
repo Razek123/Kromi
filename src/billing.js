@@ -14,6 +14,7 @@ import { save, writeSave } from './storage.js';
 import { WELCOME_PACK as W, isBetaBilling } from './data/seasons.js';
 import { grantAspect, grantTrail } from './customization.js';
 import { canUsePlayBilling, isNativeAndroid, nativePlugin, SIMULATOR } from './platform.js';
+import { noteOrder } from './telemetry.js';
 
 export const SKUS = {
   vip: { sku: 'kromi_vip_no_ads', kind: 'once', name: 'VIP Sin Anuncios', price: '$39 MXN', img: 'vip',
@@ -49,6 +50,7 @@ export function grantSku(key, token = '') {
     if (save.orders.includes(token)) return null;   // ese recibo ya se acreditó
     save.orders.push(token);
     if (save.orders.length > 30) save.orders.splice(0, save.orders.length - 30);
+    noteOrder(token, S.sku, payChannel());   // Panel Maestro: qué paquete fue (el recibo de Google Play no lo dice)
   }
   const got = { gems: 0, vip: false, welcome: false };
   if (S.kind === 'once') {

@@ -88,6 +88,8 @@ import { betaGate } from './ui/betaGateUI.js';
 import { openFeedback, feedbackOpen } from './ui/feedbackUI.js';
 import { isTyping } from './input.js';
 import { queueProgressSync, setPurchasesPulledHook } from './firebase/progressSync.js';
+import { startTelemetry } from './telemetry.js';
+import { checkGiftInbox } from './giftInbox.js';
 
 const canvasEl = document.getElementById('game');
 const ctx = initCanvas(canvasEl);
@@ -100,6 +102,7 @@ applyMoveMode();
 initAudio({ sfx: save.sfx, music: save.music });
 initFastTap();
 initShop(player);
+startTelemetry(queueProgressSync);   // tiempo de juego activo → player_progress/{uid}.playTimeSec
 const syncRes = () => setWorldResolution(view.scale * view.dpr);
 syncRes();
 onResize(syncRes);
@@ -347,6 +350,7 @@ function goLobby(tab = 'home') {
   maybeLobbyTour();   // Guía de Desbloqueos: mundos, Abismo, compañeros, Estelas, Formas Míticas
   checkAchievements();   // Logros por progreso (también los de guardados anteriores)
   queueProgressSync();   // Beta: copia del progreso en player_progress/{uid} (con pausa mínima entre envíos)
+  checkGiftInbox({ ready: () => state === 'lobby' && !homeBusy && !dungeon.busy && !unlockShown(), onClaimed: refreshLobby });   // regalos de ARKADEN
 }
 
 // "Volver al Santuario" desde la pausa (en cualquier modo)

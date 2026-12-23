@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadEnv } from 'vite';
 
-export const CLEAN = { '/jugar': '/jugar.html', '/privacidad': '/privacidad.html', '/terminos': '/terminos.html' };
+export const CLEAN = { '/jugar': '/jugar.html', '/privacidad': '/privacidad.html', '/terminos': '/terminos.html', '/admin': '/admin.html' };
 const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function siteValues(mode, root = process.cwd()) {
