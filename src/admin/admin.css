@@ -26,6 +26,7 @@ button:disabled { opacity: .55; cursor: default; }
 .page { max-width: 1120px; margin: 0 auto; padding: 16px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 88px) calc(env(safe-area-inset-left) + 16px); }
 #view { display: grid; gap: 14px; } #view > * { min-width: 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.news { margin-bottom: 14px; border-color: var(--gold); } .news ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; } .news li { display: flex; gap: 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; } .news .ic { color: var(--gold); flex: none; }
 .note { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; color: var(--mut); } .note b { color: var(--tx); } .note .ic { color: var(--gold); } .note.bad .ic { color: var(--bad); }
 .empty { padding: 28px 0; text-align: center; color: var(--mut); } .count { margin: 2px 0 8px; font-size: 13px; }
 .hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 6px; }

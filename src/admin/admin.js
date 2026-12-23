@@ -7,6 +7,8 @@ import { GIFT_MAX, GIFT_MSG_MAX, GIFT_MSG_MIN } from '../data/liveops.js';
 import { CATS, ESTADOS, PACKS, SKINS, UNKNOWN_PACK, USER_FILTERS, activeByDay, buildModel, channelName, filterUsers, packOf, sales, salesByDay, skinName } from './adminData.js';
 import { drawBars, shortDay } from './adminCharts.js';
 import { icon, stars } from './adminIcons.js';
+import { clearNews, updateNews } from './adminNews.js';
+import { updateIfNew } from './autoUpdate.js';
 
 const api = () => (MOCK ? import('./adminMock.js') : import('./adminService.js'));
 const app = document.getElementById('app');
@@ -28,7 +30,7 @@ const chips = (name, list, cur) => `<div class="chips" role="group">${list.map((
 const TABS = [['resumen', 'Resumen', 'chart'], ['usuarios', 'Usuarios', 'users'], ['compras', 'Compras', 'bag'], ['opiniones', 'Opiniones', 'chat'], ['regalos', 'Regalos', 'gift']];
 const PAGE = 40;
 const newGift = () => ({ user: '', uid: '', username: '', gems: '', essence: '', echoes: '', vip: false, skin: '', message: '' });
-const S = { me: null, M: null, failed: [], tab: 'resumen', days: 7, measure: 'mxn', uq: '', uf: 'all', un: PAGE, open: new Set(), bn: PAGE, bsku: 'all', fc: 'all', fs: 'all', fe: 'all', gift: newGift(), confirm: false, gn: PAGE };
+const S = { me: null, M: null, failed: [], news: [], tab: 'resumen', days: 7, measure: 'mxn', uq: '', uf: 'all', un: PAGE, open: new Set(), bn: PAGE, bsku: 'all', fc: 'all', fs: 'all', fe: 'all', gift: newGift(), confirm: false, gn: PAGE };
 
 // ---------- Acceso ----------
 function gate(msg = '') {
@@ -40,19 +42,28 @@ function gate(msg = '') {
     e.preventDefault();
     const f = e.target, b = $('.btn');
     b.disabled = true; b.textContent = 'Entrando…';
-    try { S.me = await (await api()).login(f.email.value, f.pass.value); await load(); } catch (x) {
+    try { S.me = await (await api()).login(f.email.value, f.pass.value); await load(true); } catch (x) {
       gate(x?.code === 'auth/network-request-failed' ? 'Sin conexión. Revisa tu red.' : x?.code === 'auth/too-many-requests' ? 'Demasiados intentos. Espera unos minutos.' : /^auth\//.test(x?.code || '') ? 'Correo o contraseña incorrectos.' : 'No se pudo entrar. Inténtalo de nuevo.');
     }
   };
 }
-async function load() {
+function apply(raw) { S.failed = raw.failed; S.M = buildModel(raw); S.news = updateNews(S.M, !raw.failed.length); }
+// La sesión solo se cierra con el botón Cerrar sesión, o si alguien acaba de entrar con una cuenta que no es la del estudio (fresh)
+async function readAll() {
+  const a = await api();
+  try { return await a.loadAll(); } catch (e) {
+    if (e?.code !== 'permission-denied') throw e;
+    await a.refresh();
+    return a.loadAll();
+  }
+}
+async function load(fresh = false) {
   try {
-    const raw = await (await api()).loadAll();
-    S.failed = raw.failed; S.M = buildModel(raw);
+    apply(await readAll());
   } catch (e) {
-    if (e?.code === 'permission-denied') { S.M = null; await (await api()).logout(); gate('Esta cuenta no es la administradora de KROMI (o su correo no está verificado).'); return; }
+    if (fresh && e?.code === 'permission-denied') { S.M = null; await (await api()).logout(); gate('Esta cuenta no es la administradora de KROMI (o su correo no está verificado).'); return; }
     if (S.M) { toast('No se pudo actualizar. Se muestran los datos anteriores.', true); return; }
-    app.innerHTML = '<main class="gate"><div class="card"><h1>Sin conexión</h1><p class="mut">No pudimos leer los datos.</p><button class="btn main" data-act="retry">Reintentar</button></div></main>';
+    app.innerHTML = '<main class="gate"><div class="card"><h1>No se pudieron leer los datos</h1><p class="mut">' + (e?.code === 'permission-denied' ? 'Firestore rechazó la lectura.' : 'Revisa tu conexión.') + ' Tu sesión sigue abierta.</p><button class="btn main" data-act="retry">Reintentar</button><button class="btn" data-act="logout">Cerrar sesión</button></div></main>';
     return;
   }
   shell();
@@ -64,9 +75,15 @@ function shell() {
       <button class="ibtn" data-act="reload" aria-label="Actualizar datos">${icon('reload')}</button><button class="ibtn" data-act="logout" aria-label="Cerrar sesión">${icon('out')}</button></div></header>
     <nav class="tabs" aria-label="Secciones">${TABS.map(([id, t, i]) => `<button type="button" data-act="tab" data-v="${id}">${icon(i)}<span>${t}</span></button>`).join('')}</nav>
     <main class="page">${MOCK ? `<p class="note">${icon('warn')}<span><b>Datos de prueba.</b> Usuarios, compras y opiniones son inventados; nada toca Firebase.</span></p>` : ''}
-    ${S.failed.length ? `<p class="note bad">${icon('warn')}<span>No se pudo leer: ${esc(S.failed.map((f) => f.name).join(', '))}. ${S.failed.some((f) => f.code === 'permission-denied') ? 'Faltan por publicar las reglas nuevas de firestore.rules.' : 'Toca Actualizar para reintentar.'}</span></p>` : ''}<div id="view"></div></main>
+    ${S.failed.length ? `<p class="note bad">${icon('warn')}<span>No se pudo leer: ${esc(S.failed.map((f) => f.name).join(', '))}. ${S.failed.some((f) => f.code === 'permission-denied') ? 'Faltan por publicar las reglas nuevas de firestore.rules.' : 'Toca Actualizar para reintentar.'}</span></p>` : ''}<div id="news"></div><div id="view"></div></main>
     <div class="toast" role="status" hidden></div>`;
+  vNews();
   view();
+}
+function vNews() {
+  const l = S.news, nu = l.filter((n) => n.type === 'user').length, nb = l.length - nu;
+  $('#news').innerHTML = l.length ? `<section class="card news" role="status"><div class="hd"><h2>${[nu && `${nu} ${nu === 1 ? 'usuario nuevo' : 'usuarios nuevos'}`, nb && `${nb} ${nb === 1 ? 'compra nueva' : 'compras nuevas'}`].filter(Boolean).join(' · ')}</h2><button type="button" class="btn" data-act="newsok">Entendido</button></div>
+    <ul>${l.slice(0, 5).map((n) => `<li>${icon(n.type === 'user' ? 'users' : 'bag')}<span>${n.type === 'user' ? `${handle(n)} se unió a KROMI` : `${handle(n)} compró <b>${esc(packOf(n.sku).name)}</b>${n.channel ? ` (${esc(channelName(n.channel))})` : ''}`}</span></li>`).join('')}</ul>${l.length > 5 ? `<p class="mut">y ${l.length - 5} más</p>` : ''}</section>` : '';
 }
 function view() {
   for (const b of app.querySelectorAll('.tabs button')) b.toggleAttribute('aria-current', b.dataset.v === S.tab);
@@ -251,7 +268,7 @@ function go(tab) { S.tab = tab; S.confirm = false; view(); scrollTo(0, 0); }
 // ---------- Acciones (delegadas) ----------
 const ACT = {
   tab: (v) => go(v),
-  retry: () => load(),
+  retry: () => load(), newsok: () => { clearNews(); S.news = []; vNews(); },
   reload: async (_, b) => { b.disabled = true; b.classList.add('spin'); const y = scrollY; await load(); scrollTo(0, y); },
   logout: async () => { await (await api()).logout(); S.M = null; S.me = null; gate(); },
   days: (v) => { S.days = +v; vResumen(); }, measure: (v) => { S.measure = v; vResumen(); },
@@ -275,6 +292,25 @@ const ACT = {
   gsend: (_, b) => doSend(b),
 };
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act]?.(b.dataset.v, b); });
+
+// ---------- Al día sin tocar nada ----------
+// Con el panel visible: datos cada 5 min y al volver a la app. Nunca interrumpe si se está escribiendo o armando un regalo.
+const EVERY = 300000, BACK = 60000;
+let lastRead = Date.now(), reading = false;
+const busy = () => S.tab === 'regalos' || !!document.activeElement?.matches?.('input, textarea, select') || (!S.M && [...app.querySelectorAll('input')].some((i) => i.value));
+async function keepFresh(gap) {
+  if (document.hidden || reading || Date.now() - lastRead < gap) return;
+  reading = true; lastRead = Date.now();
+  try {
+    if (await updateIfNew(busy) || !S.M || busy()) return;
+    const raw = await readAll();
+    if (!S.M || busy() || document.hidden) return;
+    const y = scrollY;
+    apply(raw); shell(); scrollTo(0, y);
+  } catch { /* sin red: siguen los datos anteriores */ } finally { reading = false; }
+}
+setInterval(() => keepFresh(EVERY), 30000);
+document.addEventListener('visibilitychange', () => keepFresh(BACK));
 
 (async () => {
   app.innerHTML = '<main class="gate"><p class="mut">Cargando…</p></main>';

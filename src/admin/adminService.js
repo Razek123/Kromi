@@ -8,12 +8,25 @@ import { firebaseConfig, isFirebaseConfigured } from '../firebase/firebaseConfig
 
 const NAME = 'kromi-admin';
 let auth = null, db = null;
+// Al arrancar, Firebase borra la sesión guardada ante cualquier error que no sea de red. Una caída pasajera del
+// servidor de cuentas (5xx) o su límite de uso (429) se trata como falta de red, para no perder la sesión.
+function keepSessionOnOutage() {
+  const real = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = async (input, opt) => {
+    const r = await real(input, opt), host = new URL(typeof input === 'string' ? input : input.url || String(input), location.href).hostname;
+    if ((r.status >= 500 || r.status === 429) && (host === 'identitytoolkit.googleapis.com' || host === 'securetoken.googleapis.com')) throw new TypeError('Servidor de cuentas no disponible');
+    return r;
+  };
+}
 function init() {
   if (auth) return;
   if (!isFirebaseConfigured()) throw Object.assign(new Error('config'), { code: 'kromi/not-configured' });
+  keepSessionOnOutage();
   const app = getApps().find((a) => a.name === NAME) || initializeApp(firebaseConfig, NAME);
   try { auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }); } catch { auth = getAuth(app); }
   db = getFirestore(app);
+  // Pide al celular no borrar la sesión guardada cuando falte espacio
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* no soportado */ }
 }
 
 export const mock = false;
@@ -22,6 +35,8 @@ export async function restore() {
   return new Promise((res) => { const off = onAuthStateChanged(auth, (u) => { off(); res(u ? { uid: u.uid, email: u.email || '' } : null); }, () => { off(); res(null); }); });
 }
 export async function login(email, pass) { init(); const { user } = await signInWithEmailAndPassword(auth, email.trim(), pass); return { uid: user.uid, email: user.email || '' }; }
+// Renueva el permiso de la sesión guardada (p. ej. tras un rechazo pasajero) sin cerrarla
+export async function refresh() { init(); await auth.currentUser?.getIdToken(true); }
 export async function logout() { init(); await signOut(auth); }
 
 const all = async (ref) => (await getDocs(ref)).docs.map((d) => ({ ...d.data(), id: d.id }));

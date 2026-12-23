@@ -52,6 +52,7 @@ function build() {
 export const mock = true;
 export async function restore() { return { uid: 'mock-admin', email: 'panel simulado' }; }
 export async function login() { return restore(); }
+export async function refresh() { /* sin sesión */ }
 export async function logout() { /* sin sesión */ }
 export async function loadAll() { await wait(); return build(); }
 export async function setFeedbackStatus(id, estado) { await wait(); let st = {}; try { st = JSON.parse(localStorage.getItem(FB)) || {}; } catch { /* nada */ } st[id] = estado; localStorage.setItem(FB, JSON.stringify(st)); }

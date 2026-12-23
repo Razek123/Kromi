@@ -32,7 +32,7 @@ export const ms = (t) => (typeof t?.toMillis === 'function' ? t.toMillis() : t i
 // Un VIP que llegó como regalo no es una venta.
 function purchasesOf(c, who) {
   const orders = (Array.isArray(c?.ordenes) ? c.ordenes : []).filter((o) => o && typeof o === 'object')
-    .map((o) => ({ sku: str(o.sku), at: n0(o.at), channel: str(o.canal), ...who }));
+    .map((o) => ({ id: str(o.id), sku: str(o.sku), at: n0(o.at), channel: str(o.canal), ...who }));
   for (const sku of new Set(Array.isArray(c?.skus) ? c.skus : [])) {
     if (orders.some((o) => o.sku === sku) || (c.vipRegalo === true && sku === 'kromi_vip_no_ads')) continue;
     orders.push({ sku: str(sku), at: 0, channel: '', ...who });
