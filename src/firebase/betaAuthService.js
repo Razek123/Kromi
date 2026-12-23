@@ -6,6 +6,7 @@
 //   usernames/{usernameLower}  reserva única de @usuario
 //   founder_rewards/{uid}      recompensas de Fundador (sobreviven al reseteo de la v1.0)
 //   player_progress/{uid}      progreso de la beta (se puede borrar en la v1.0 sin tocar lo anterior)
+import { pingStudio } from './studioPing.js';
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, linkWithCredential,
   EmailAuthProvider, verifyBeforeUpdateEmail, sendPasswordResetEmail, reauthenticateWithCredential, deleteUser, updatePassword,
@@ -206,6 +207,7 @@ export async function savePlayerProgress(snapshot) {
   if (!user) return false;
   try {
     await setDoc(doc(getDb(), 'player_progress', user.uid), { ...snapshot, uid: user.uid, appVersion: APP_VERSION, updatedAt: serverTimestamp() });
+    pingStudio(user, snapshot);   // avisos del Panel Maestro; sin await: no retrasa el guardado
     return true;
   } catch { return false; }
 }
