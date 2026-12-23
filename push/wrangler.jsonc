@@ -1,0 +1,18 @@
+{
+  // Kromi · servidor de avisos del Panel Maestro (Web Push) en Cloudflare Workers, plan gratis.
+  // Mismo diseño que el de Flux. Publicar: npx wrangler deploy (desde /push) o Workers Builds con raíz /push.
+  "name": "kromi-avisos",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PushHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://kromi-panel-maestro.web.app,https://kromi-beta.web.app,https://kromi.arkadenstudio.com,https://razek123.github.io,https://localhost",
+    "VAPID_SUBJECT": "https://kromi-panel-maestro.web.app/",
+    "PROJECT_ID": "kromi-beta",
+    // La misma cuenta del estudio que isAdmin() en firestore.rules
+    "ADMIN_UID": "R1jYBiiCtlSfNetMT9rMkDmsd9N2"
+  },
+  "observability": { "enabled": true }
+}

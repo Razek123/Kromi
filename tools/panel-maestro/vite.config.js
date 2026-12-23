@@ -9,6 +9,6 @@ const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   root: at('./'),
   envDir: at('../../'),
-  define: { 'import.meta.env.VITE_APP_STAGE': JSON.stringify('beta_final') },
+  define: { 'import.meta.env.VITE_APP_STAGE': JSON.stringify('beta_final'), 'import.meta.env.VITE_PANEL_APP': JSON.stringify('1') },
   build: { target: 'es2020', outDir: at('./dist'), emptyOutDir: true, modulePreload: { polyfill: false } },
 });

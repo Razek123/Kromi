@@ -37,6 +37,7 @@ export async function restore() {
 export async function login(email, pass) { init(); const { user } = await signInWithEmailAndPassword(auth, email.trim(), pass); return { uid: user.uid, email: user.email || '' }; }
 // Renueva el permiso de la sesión guardada (p. ej. tras un rechazo pasajero) sin cerrarla
 export async function refresh() { init(); await auth.currentUser?.getIdToken(true); }
+export async function idToken() { init(); return auth.currentUser.getIdToken(); }
 export async function logout() { init(); await signOut(auth); }
 
 const all = async (ref) => (await getDocs(ref)).docs.map((d) => ({ ...d.data(), id: d.id }));
