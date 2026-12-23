@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <!-- La app instalada (PWA) entra directo al juego: quien la instaló antes con inicio en «/» también -->
+  <!-- La app instalada (PWA) entra directo al juego: quien la instaló antes con inicio en «/» también.
+       En la app de Android (Capacitor) el servidor local no tiene rutas limpias: se abre jugar.html. -->
   <script>
-    if (window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true) location.replace('/jugar' + location.search);
+    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) location.replace('/jugar.html' + location.search);
+    else if (window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true) location.replace('/jugar' + location.search);
   </script>
   <title>Kromi — Roguelite de Alquimia de Colores | Arkaden Games</title>
   <meta name="description" content="Kromi es un roguelite de acción y alquimia de colores para celular: mezcla 5 pigmentos, detona reacciones elementales, vence jefes tácticos en 3 mundos y juega gratis desde tu navegador en iPhone, Android o PC." />

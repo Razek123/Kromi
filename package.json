@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "android:sync": "vite build && cap sync android",
+    "android:open": "cap open android",
     "preview": "vite preview --host",
     "optimize": "node scripts/optimize-assets.mjs",
     "slice-kromi": "node scripts/slice-kromi.mjs",
@@ -38,11 +40,16 @@
     "slice-lienzo": "node scripts/slice-lienzo-beta.mjs"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
     "firebase-admin": "^13.10.0",
     "sharp": "^0.35.6",
     "vite": "^6.0.0"
   },
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capgo/native-purchases": "8.11.2",
     "firebase": "^12.19.0"
   }
 }

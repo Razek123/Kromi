@@ -48,6 +48,7 @@ import { rushUnlocked, rushBestTxt } from './bossRush.js';
 import { openLeaderboard } from './leaderboard.js';
 import { STAGES, stageById, stageMode } from './data/stages.js';
 import { MASTERY_LV, MASTERY_WORLDS, worldOfMode, stars, maxLevel, selLevel, setLevel, nextMilestone, nightmareOpen } from './mastery.js';
+import { legalHref } from './siteConfig.js';
 
 // Ícono de Esencia con respaldo (moneda CSS) si la imagen falta
 const ESS_IMG = `<img src="${ESSENCE_URL}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'coin-fb'}))">`;
@@ -774,7 +775,7 @@ function buildSettings() {
         </div>
         <div class="dev-slot"></div>
       </div>
-      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small><span class="legal"><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a></span></div>
+      <div class="ver">KROMI · ${VERSION_LABEL} · Arkaden Games<small>${EDITION_LABEL}</small><span class="legal"><a href="${legalHref('privacy')}" target="_blank" rel="noopener">Privacidad</a> · <a href="${legalHref('terms')}" target="_blank" rel="noopener">Términos</a></span></div>
     </div>`;
   document.body.appendChild(set);
   set.addEventListener('pointerdown', (e) => e.stopPropagation());

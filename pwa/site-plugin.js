@@ -12,8 +12,8 @@ const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<':
 export function siteValues(mode, root = process.cwd()) {
   const env = { ...loadEnv(mode, root, 'VITE_'), ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('VITE_'))) };
   return {
-    url: (env.VITE_SITE_URL || 'https://kromi-beta.web.app').trim().replace(/\/+$/, ''),
-    email: (env.VITE_SUPPORT_EMAIL || '').trim() || '[TU_CORREO_DE_SOPORTE]',
+    url: (env.VITE_SITE_URL || 'https://kromi.arkadenstudio.com').trim().replace(/\/+$/, ''),
+    email: (env.VITE_SUPPORT_EMAIL || '').trim() || 'soporte@arkadenstudio.com',
   };
 }
 export const fillSite = (text, v) => text.replaceAll('__SITE_URL__', htmlEsc(v.url)).replaceAll('__SUPPORT_EMAIL__', htmlEsc(v.email));

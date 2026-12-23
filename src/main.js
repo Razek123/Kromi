@@ -90,6 +90,7 @@ import { isTyping } from './input.js';
 import { queueProgressSync, setPurchasesPulledHook } from './firebase/progressSync.js';
 import { startTelemetry } from './telemetry.js';
 import { checkGiftInbox } from './giftInbox.js';
+import { IS_NATIVE_APP } from './siteConfig.js';
 
 const canvasEl = document.getElementById('game');
 const ctx = initCanvas(canvasEl);
@@ -748,7 +749,10 @@ function frame(now) {
 
 boot();
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// En la app de Android (Capacitor) no hay service worker: las versiones llegan por Google Play y un precaché viejo
+// serviría el juego anterior. Si quedó uno de antes, se da de baja.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && IS_NATIVE_APP) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Ruta relativa: funciona en la raíz del dominio o dentro de /repo/ (GitHub Pages)
   window.addEventListener('load', () => {
     const sw = navigator.serviceWorker, had = !!sw.controller;

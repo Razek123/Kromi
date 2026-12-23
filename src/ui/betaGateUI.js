@@ -18,6 +18,7 @@ import { FORGOT_BTN, bindForgot } from './forgotPassword.js';
 import { LOCAL_DEV, enterLocalDev } from '../firebase/localDev.js';
 import { sfxTap, sfxDeny, sfxFanfare } from '../audio.js';
 import { haptic } from '../fx.js';
+import { legalHref } from '../siteConfig.js';
 
 const LOGO = spriteUrl('logo-arkaden-games.webp');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -111,7 +112,7 @@ function screenLogin(err = '', email = '') {
       <div class="bg-err" role="alert" aria-live="assertive">${esc(err)}</div>
       <button class="bg-btn bg-go" type="submit">Entrar a la Beta</button>
       ${FORGOT_BTN}
-      <p class="bg-legal"><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a></p>
+      <p class="bg-legal"><a href="${legalHref('privacy')}" target="_blank" rel="noopener">Privacidad</a> · <a href="${legalHref('terms')}" target="_blank" rel="noopener">Términos</a></p>
     </form>`;
   const f = card().querySelector('form'), go = f.querySelector('.bg-go'), errEl = f.querySelector('.bg-err');
   const pw = f.password;
