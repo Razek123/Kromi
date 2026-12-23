@@ -1,4 +1,5 @@
 // Panel Maestro como app para celular, en su propio sitio (no incluye el juego):
+// Se publica solo con cada push a v1-official-dev (.github/workflows/panel-maestro.yml). A mano:
 //   npx vite build --config tools/panel-maestro/vite.config.js   →   tools/panel-maestro/dist
 //   npx -y firebase-tools deploy --only hosting --config tools/panel-maestro/firebase.json --project kromi-beta
 import { fileURLToPath } from 'node:url';
